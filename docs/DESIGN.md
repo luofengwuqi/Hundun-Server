@@ -144,8 +144,8 @@
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `assets/logo.svg` | 浅色页面、文档、浅底 | 红色馄饨 + 红色 `Server` |
-| `assets/logo-reverse.svg` | 红底、深色底、favicon | 米白馄饨 + 米白 `Server` |
+| `assets/logo.svg` | 浅色页面、文档、浅底 | 米白实心馄饨（`#FFF8E8`）+ 红色轮廓与 `Server` |
+| `assets/logo-reverse.svg` | 红底、深色底、favicon | 米白线稿馄饨 + 米白 `Server`，褶皱透出底色 |
 
 用法约定：
 

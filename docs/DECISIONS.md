@@ -289,7 +289,7 @@
 - 适用版本：v0.1 起
 - 影响：Hermes 运维权限边界、服务器安全
 - 替代：无
-- 影响文档：`AGENTS.md` §2、服务器 `HANDOVER.md`
+- 影响文档：`AGENTS.md` §2、服务器交接文档 HANDOVER（在服务器 `/srv/data/hermes/`，不在本仓库）
 - 执行授权：root 已授权；护栏细化待确认
 
 ## 2. 未决问题（Q）

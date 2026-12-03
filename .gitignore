@@ -1,0 +1,32 @@
+# Local config and secrets. Never commit real values.
+.env.local
+.env.*.local
+
+# 环境变量与本地密钥配置：真实值只写进这些被忽略的文件
+.env
+.env.*
+!.env.example
+application-secret.yml
+**/application-secret.yml
+*.local.yml
+
+# Dependencies and build output
+node_modules/
+.next/
+dist/
+build/
+target/
+__pycache__/
+.venv/
+*.log
+
+# Local data, uploads and evidence
+.local/
+
+# AI local memory: NOT in Git, carry it over manually when switching machines.
+# See docs/DECISIONS.md -> "换机与续聊恢复".
+.workbuddy/memory/
+.workbuddy/tmp/
+
+# Backups made by scaffold.py --force (may contain old local notes)
+.scaffold-backup/

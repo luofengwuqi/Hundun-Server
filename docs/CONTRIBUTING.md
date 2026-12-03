@@ -64,7 +64,20 @@
 | 共享文件 | 契约、迁移、锁文件、根配置由一位明确作者修改，先说明用途与影响 |
 
 启动子代理前取得用户授权，明确任务边界、允许写入的文件与验收标准；详见 `AGENT_HANDOFF.md`。
-本机 GitHub SSH 22 端口被网络环境挡，推送走 443：`GIT_SSH_COMMAND='ssh -p 443 -o StrictHostKeyChecking=accept-new' git push ssh://git@ssh.github.com:443/luofengwuqi/Hundun-Server.git <branch>`。
+
+### 本机 GitHub 推送网络实况（2026-12-03 实测）
+
+| 通道 | 结果 | 备注 |
+| --- | --- | --- |
+| SSH 22 | 不通 | 老问题，被网络环境挡 |
+| SSH 443（`ssh.github.com`） | TCP 握手通、SSH 层被断 | 本次 `Connection closed by 20.205.243.166 port 443`，曾可用的旧结论已失效 |
+| 直连 HTTPS | 通（`curl 200`） | 但 git 推送偶发 TLS 断连，需重试 |
+| 本地代理 `2091` | 通 | `2080` 本次不可用；代理可加速但也可能间歇 TLS 断连 |
+
+当前 `github` remote 仍是 SSH URL（`git@github.com:...`）。推送前先探活，按当天网络选通道；
+HTTPS + 代理推送若报 `TLS connection was non-properly terminated`，重试即可，返回 `Everything up-to-date`
+时以 `gh api repos/luofengwuqi/Hundun-Server/commits` 核对远端提交号为准，不信单次命令输出。
+Gitee remote 为 HTTPS，推送正常。
 
 ## 复核
 

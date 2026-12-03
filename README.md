@@ -27,11 +27,6 @@
 | [提交手册](docs/CONTRIBUTING.md) | 分支、提交与 PR 约定 |
 | [来源清单](docs/SOURCES.md) | 底座仓库与输入来源、效力与校验 |
 | [外部核查](docs/RESEARCH.md) | 底座安全审计结论与环境核查 |
-| [团队分工](docs/TEAM_PLAN.md) | 三人主责、目录归属与交接依赖 |
-| [内容包](docs/CONTENT_PACK.md) | 用户原话、服务清单与素材来源 |
-| [agent 交接单](docs/AGENT_HANDOFF.md) | 任务边界、白名单与可复制提示词 |
-| [对外核实单](docs/CLIENT-CONFIRMATION.md) | 本项目无甲方，本件仅占位说明 |
-| [证据链入口](docs/prd/README.md) | 留给 prd-creator 的编号证据链 |
 
 > 本页不写待答题数、决策号或验收结论等会变的状态。它们属于台账与验收清单，
 > 手抄一次就会出现两个进度。当前状态见 `docs/DECISIONS.md` 头部状态行。
@@ -41,7 +36,7 @@
 - 阶段：立项 / 需求澄清
 - 已确定：四类身份 + 服务字母分类；底座只参考不复制；GitHub/Gitee 双公开远端；域名 + Nginx 反代
 - 尚未确定：见 `docs/DECISIONS.md` §2 的 Q 编号，不在本页抄题号
-- 外部缺件与签认项：见 `docs/DECISIONS.md` §3 的 O 编号
+- 外部缺件与待办：见 `docs/DECISIONS.md` §3 的 O 编号
 
 ## 项目结构
 

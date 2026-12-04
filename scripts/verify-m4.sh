@@ -98,6 +98,29 @@ check "非 Admin 个人开通 A 类也不可见"   "F1,O1,O2"       "$(svc "$TOK
 GRANT admin S1 0
 check "Admin 单独关闭 S1 后不可见"       "A1,A2,F1,F2,O1,O2" "$(svc "$TOKEN_ADMIN")"
 
+# ---------- entry 接口（D018 / A02 / A18） ----------
+en() { req GET "/api/services/$1/entry" '' "$2"; }
+code=$(en A2 "$TOKEN_ADMIN"); check "D018 Admin 取 A2 入口 → 200" "200" "$code"
+URL=$(json_field "$(body)" url); check "D018 入口响应只含 code + url" "/admin" "$URL"
+if grep -q '"name"\|"description"\|"status"\|"category"\|"sortOrder"' /tmp/m4-body; then
+  FAIL=$((FAIL + 1)); printf 'FAIL  D018 入口响应泄露服务详情\n        body=%s\n' "$(body)" >>"$OUT"
+else
+  PASS=$((PASS + 1)); printf 'PASS  D018 入口响应不含服务详情\n' >>"$OUT"
+fi
+code=$(en A2 "$TOKEN_GUEST"); check "A02 Guest 取 A 类 A2 入口 → 403" "403" "$code"
+if grep -q '"name"\|"description"\|/admin' /tmp/m4-body; then
+  FAIL=$((FAIL + 1)); printf 'FAIL  A02 403 响应泄露服务详情\n        body=%s\n' "$(body)" >>"$OUT"
+else
+  PASS=$((PASS + 1)); printf 'PASS  A02 403 响应不泄露服务详情\n' >>"$OUT"
+fi
+code=$(en A1 "$TOKEN_GUEST"); check "非 Admin 取 A1（A 类）入口 → 403" "403" "$code"
+check "Guest 取 F1（A10 已单独开通）入口 → 200" "200" "$(en F1 "$TOKEN_GUEST")"
+code=$(en O1 "$TOKEN_FRIEND"); check "A02 Friend 取 O1（不可见）入口 → 403" "403" "$code"
+code=$(en F1 "$TOKEN_FRIEND"); check "Friend 取 F1 入口 → 200" "200" "$code"
+code=$(en F2 "$TOKEN_FRIEND"); check "A18 Friend 关闭 F2 后取入口 → 403" "403" "$code"
+code=$(en Z9 "$TOKEN_ADMIN"); check "D018 不存在的服务 → 404" "404" "$code"
+code=$(en A2 ''); check "未登录取 A2 入口 → 401" "401" "$code"
+
 # ---------- 撤销身份即时生效（A03 相邻能力） ----------
 sql "DELETE i FROM identities i JOIN users u ON u.id = i.user_id WHERE u.username = '${RUN}_mix' AND i.type = 'ENGINEER'"
 check "撤销 Engineer 身份后原会话可见集立即缩小" "F1,F2" "$(svc "$TOKEN_MIX")"

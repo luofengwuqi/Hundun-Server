@@ -59,7 +59,7 @@ mvn -q -f backend/pom.xml spring-boot:run -DskipTests \
 | `curl -s http://localhost:5757/api/me` | 未带会话请求受保护接口 | 已通过（HTTP 401「未登录或会话已失效」） |
 | `curl -s http://localhost:5757/api/services` | 服务列表接口（未带会话） | 已通过（HTTP 401） |
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m3.sh` | M3 注册/登录/会话/验证码/限流实测 | 已通过（2026-12-04，PASS=36 FAIL=0，见下） |
-| `BASE=http://127.0.0.1:5757 ./scripts/verify-m4.sh` | M4 服务可见性实测 | 已通过（2026-12-04，PASS=13 FAIL=0） |
+| `BASE=http://127.0.0.1:5757 ./scripts/verify-m4.sh` | M4 服务可见性与 D018 entry 接口实测 | 已通过（2026-12-04，PASS=25 FAIL=0） |
 
 两个 `verify-*.sh` 都需要能读 `.env.local`（用它连 MySQL / Redis 建测试数据与验证码），
 会在 `hundun_server` 库里写入并清理自己的 `m3test%` / `m4test%` 用户与邀请码，也会清 `rl:login:*` 限流计数；

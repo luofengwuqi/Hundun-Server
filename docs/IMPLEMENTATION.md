@@ -145,6 +145,7 @@ CREATE TABLE service_grants (
 | POST | `/api/auth/logout` | 登录 | 删除 Redis 会话 |
 | GET | `/api/me` | 登录 | `{id,username,email,identities:[]}` |
 | GET | `/api/services` | 登录 | 按可见性返回服务列表 |
+| GET | `/api/services/{code}/entry` | 登录 | 服务入口：可见 → 200 `{code,url}`；存在但不可见 → 403（不含服务详情）；不存在 → 404（D018） |
 | GET | `/api/admin/users` | ADMIN | `?page&size&keyword` |
 | PATCH | `/api/admin/users/{id}/identities` | ADMIN | `{identities:["FRIEND"]}` 覆盖式设置 |
 | PATCH | `/api/admin/users/{id}/services` | ADMIN | `{serviceId, allow}` 个人覆盖 |

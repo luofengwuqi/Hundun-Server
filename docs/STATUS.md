@@ -21,7 +21,7 @@
 | 双远端仓库 | 已完成：GitHub + Gitee 均公开且已推送 | — |
 | M1/M2 骨架与数据模型 | 已完成（`c3033d2`） | — |
 | M3 注册登录与会话 | 已完成并 HTTP 实测 | 真实 SMTP 发信路径未验（环境无 SMTP） |
-| M4 服务目录与可见性 | 核心已完成并实测（`/api/services`） | 「按服务请求 → 403」的接口形态待 Q007；A17 浏览器流程待 M6 |
+| M4 服务目录与可见性 | 已完成并 HTTP 实测（列表 + D018 entry 接口） | A17 浏览器首页点击流程待 M6 |
 | M5–M7 页面（注册/首页/管理） | 未实现 | 前端需先加载 `frontend-design` skill |
 
 ## 本轮增量（2026-12-04）
@@ -30,18 +30,17 @@
   登出/禁用/删号即吊销）、发验证码（SMTP 未配置优雅降级 503）、登录与发码限流、手写会话鉴权 Filter、
   `GET /api/me`。口令 BCrypt rounds=12（只用 spring-security-crypto，不启用 Spring Security 鉴权链）。
 - 实测脚本 `scripts/verify-m3.sh`（36 条断言全通过），断言逐条对应 A07–A09、A12–A16。
-- **M4 核心完成**：`GET /api/services` 按「各身份默认分类并集 ∪ 个人开通 − 个人关闭」实时计算可见集，
-  A 类只对 ADMIN、个人开通也不放行；按 `sort_order` 升序返回，含跳转字段。实测脚本 `scripts/verify-m4.sh`
-  （13 条断言全通过），对应 A01/A07/A08/A10/A11 与 A03 的相邻能力。
-- **待裁决 Q007**：`IMPLEMENTATION.md` §4 无「按服务取入口」的端点，但 A02/A03/A18 要求「请求 A 类服务 → 403」，
-  接口形态未定，未自行发明。
+- **M4 已完成**：`GET /api/services` 按「各身份默认分类并集 ∪ 个人开通 − 个人关闭」实时计算可见集，
+  A 类只对 ADMIN、个人开通也不放行；按 `sort_order` 升序返回，含跳转字段。并按 D018 补 `GET /api/services/{code}/entry`
+  （可见 → 200 `{code,url}`，存在但不可见 → 403 无详情，不存在 → 404），使 A02/A03/A18 成为可判定的 HTTP 行。
+  实测脚本 `scripts/verify-m4.sh`（25 条断言全通过），对应 A01/A02/A03/A07/A08/A10/A11/A18。
 
 ## 验证与复查边界
 
 - 已通过：骨架文件生成、结构校验、M3 全链路 HTTP 实测（`scripts/verify-m3.sh`，PASS=36 FAIL=0）、
-  M4 可见性 HTTP 实测（`scripts/verify-m4.sh`，PASS=13 FAIL=0），2026-12-04
+  M4 与 D018 entry 接口 HTTP 实测（`scripts/verify-m4.sh`，PASS=25 FAIL=0），2026-12-04
 - 失败：暂无
-- 未执行：A02/A03/A05/A17/A18（A02/A03/A18 的接口形态待 Q007；A17 待 M6；A05 待生产部署）
+- 未执行：A05/A17（A17 待 M6 浏览器流程；A05 待生产部署）
 - 受环境阻塞：A14（本机无 SMTP，无法真实发信；验证码校验链路已用种码方式验过）
 
 本页按 `PROJECT_PLAN.md` 的复核口径记录；编码助手检查不记作独立验收。
@@ -52,8 +51,7 @@
 | --- | --- | --- |
 | 补答 Q004（认领语义）/ Q006（接入方式） | 用户裁决 | 芜柒 |
 | 构建环境（JDK17/Maven/Node + MySQL/Redis 容器） | 服务器资源 | Hermes（运维） |
-| Q007 接口形态裁决（按服务请求 → 403） | 阿渡/芜柒 | 阿渡 |
-| M5/M6/M7 注册页、首页服务网格、管理页 | M4 核心已完成 | Claude（编码，先加载 frontend-design skill） |
+| M5/M6/M7 注册页、首页服务网格、管理页 | M4 已完成 | Claude（编码，先加载 frontend-design skill） |
 | 邀请码与个人授权的字段细化 | 数据模型 | 阿渡（规格）；Claude（实现） |
 | 逐项验收执行 | 代码就绪 | Hermes（监工复核）；阿渡（裁决） |
 | F1 大肥鱼接入 | 壳子完成 | 待议 |

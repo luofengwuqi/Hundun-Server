@@ -1,0 +1,51 @@
+package com.hundun.server.common;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * 应用级必填配置。绑定失败或校验不通过时启动失败，避免带着空配置运行。
+ */
+@Data
+@Validated
+@Component
+@ConfigurationProperties(prefix = "app")
+public class AppProperties {
+
+    /** 对外域名，如 https://www.example.com */
+    @NotBlank(message = "APP_ORIGIN 必填")
+    private String origin;
+
+    @Valid
+    private Jwt jwt = new Jwt();
+
+    @Valid
+    private Mail mail = new Mail();
+
+    @Data
+    public static class Jwt {
+
+        @NotBlank(message = "JWT_SECRET 必填")
+        @Size(min = 32, message = "JWT_SECRET 至少 32 字节")
+        private String secret;
+
+        @Min(1)
+        private int expirationHours = 24;
+    }
+
+    /** 邮件验证码为可选能力；SMTP 未配置时 M3 需优雅降级。 */
+    @Data
+    public static class Mail {
+        private boolean enabled = false;
+        private String smtpHost = "";
+        private int smtpPort = 587;
+        private String username = "";
+        private String authCode = "";
+    }
+}

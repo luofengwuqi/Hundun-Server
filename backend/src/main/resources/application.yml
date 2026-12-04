@@ -1,0 +1,53 @@
+# 所有配置经环境变量注入；无默认值的是必填项，缺失时启动失败。
+# 真实值只写 .env.local（已被 .gitignore 忽略），仓库内不出现真实密码与服务地址。
+server:
+  port: 5757
+
+spring:
+  application:
+    name: hundun-server
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST}:${DB_PORT}/${DB_NAME}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 1
+      connection-timeout: 5000
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+app:
+  # 对外域名，如 https://www.example.com
+  origin: ${APP_ORIGIN}
+  jwt:
+    # 至少 32 字节；仅从此处读取，不写默认值
+    secret: ${JWT_SECRET}
+    expiration-hours: 24
+  # 邮件验证码为可选能力；不配置时 M3 需优雅降级（503「暂未开启」）
+  mail:
+    enabled: ${MAIL_ENABLED:false}
+    smtp-host: ${MAIL_SMTP_HOST:}
+    smtp-port: ${MAIL_SMTP_PORT:587}
+    username: ${MAIL_USERNAME:}
+    auth-code: ${MAIL_AUTH_CODE:}
+
+logging:
+  level:
+    com.hundun.server: info

@@ -36,6 +36,16 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
+        <!-- 仅用 BCrypt 口令哈希模块，不引入 Spring Security 的鉴权链；会话鉴权仍手写 Filter（IMPLEMENTATION §1/§5） -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <!-- 邮箱验证码发送；SMTP 未配置时优雅降级为 503（IMPLEMENTATION §4） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>com.baomidou</groupId>

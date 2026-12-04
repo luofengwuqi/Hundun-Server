@@ -1,0 +1,218 @@
+package com.hundun.server.auth;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.hundun.server.auth.dto.AuthResponse;
+import com.hundun.server.auth.dto.EmailCodeLoginRequest;
+import com.hundun.server.auth.dto.EmailLoginRequest;
+import com.hundun.server.auth.dto.RegisterRequest;
+import com.hundun.server.auth.dto.UsernameLoginRequest;
+import com.hundun.server.common.BusinessException;
+import com.hundun.server.common.ErrorCode;
+import com.hundun.server.common.RateLimiter;
+import com.hundun.server.common.RedisKeys;
+import com.hundun.server.user.Identity;
+import com.hundun.server.user.IdentityMapper;
+import com.hundun.server.user.IdentityType;
+import com.hundun.server.user.User;
+import com.hundun.server.user.UserMapper;
+import com.hundun.server.user.dto.UserResponse;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 注册与登录（IMPLEMENTATION §4/§7）。
+ * 口令只存 BCrypt（rounds=12）哈希；登录失败一律 401，不区分「用户不存在」与「密码错」。
+ */
+@Service
+public class AuthService {
+
+    static final int LOGIN_LIMIT = 10;
+    static final int LOGIN_WINDOW_SECONDS = 60;
+
+    private final UserMapper userMapper;
+    private final IdentityMapper identityMapper;
+    private final InviteCodeMapper inviteCodeMapper;
+    private final InviteUseMapper inviteUseMapper;
+    private final SessionService sessionService;
+    private final EmailCodeService emailCodeService;
+    private final RateLimiter rateLimiter;
+    private final PasswordEncoder passwordEncoder;
+
+    public AuthService(UserMapper userMapper,
+                       IdentityMapper identityMapper,
+                       InviteCodeMapper inviteCodeMapper,
+                       InviteUseMapper inviteUseMapper,
+                       SessionService sessionService,
+                       EmailCodeService emailCodeService,
+                       RateLimiter rateLimiter,
+                       PasswordEncoder passwordEncoder) {
+        this.userMapper = userMapper;
+        this.identityMapper = identityMapper;
+        this.inviteCodeMapper = inviteCodeMapper;
+        this.inviteUseMapper = inviteUseMapper;
+        this.sessionService = sessionService;
+        this.emailCodeService = emailCodeService;
+        this.rateLimiter = rateLimiter;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    /**
+     * 注册。无邀请码 → 仅 GUEST；有邀请码 → 按预设身份写入并原子占用一次额度。
+     * 邀请码无效 / 过期 / 用尽 → 409，用户可改无码注册（前端负责引导）。
+     */
+    @Transactional
+    public AuthResponse register(RegisterRequest request) {
+        String username = request.username().trim();
+        String email = request.email().trim().toLowerCase();
+        String inviteCode = request.inviteCode() == null ? "" : request.inviteCode().trim();
+
+        if (userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getUsername, username)) > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "用户名已被占用");
+        }
+        if (userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getEmail, email)) > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "邮箱已被注册");
+        }
+
+        List<IdentityType> identityTypes = inviteCode.isEmpty()
+                ? List.of(IdentityType.GUEST)
+                : List.of();
+        Long inviteId = null;
+        if (!inviteCode.isEmpty()) {
+            InviteClaim claim = claimInviteCode(inviteCode);
+            identityTypes = claim.identityTypes();
+            inviteId = claim.inviteId();
+        }
+
+        User user = new User();
+        user.setUsername(username);
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setStatus(1);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException ex) {
+            // 并发注册撞上唯一索引
+            throw new BusinessException(ErrorCode.CONFLICT, "用户名或邮箱已被占用");
+        }
+
+        for (IdentityType type : identityTypes) {
+            Identity identity = new Identity();
+            identity.setUserId(user.getId());
+            identity.setType(type.name());
+            identityMapper.insert(identity);
+        }
+
+        if (inviteId != null) {
+            InviteUse inviteUse = new InviteUse();
+            inviteUse.setInviteId(inviteId);
+            inviteUse.setUserId(user.getId());
+            inviteUseMapper.insert(inviteUse);
+        }
+
+        String token = sessionService.issue(user);
+        return new AuthResponse(token, UserResponse.of(user, identityTypes.stream().map(IdentityType::name).toList()));
+    }
+
+    /** 用户名 + 密码登录。 */
+    public AuthResponse loginByUsername(UsernameLoginRequest request, String clientIp) {
+        String username = request.username().trim();
+        checkLoginRate(clientIp, username);
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+        return authenticate(user, request.password());
+    }
+
+    /** 邮箱 + 密码登录。 */
+    public AuthResponse loginByEmail(EmailLoginRequest request, String clientIp) {
+        String email = request.email().trim().toLowerCase();
+        checkLoginRate(clientIp, email);
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getEmail, email));
+        return authenticate(user, request.password());
+    }
+
+    /** 邮箱验证码登录（已注册邮箱 + 有效验证码）。 */
+    public AuthResponse loginByEmailCode(EmailCodeLoginRequest request, String clientIp) {
+        String email = request.email().trim().toLowerCase();
+        checkLoginRate(clientIp, email);
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getEmail, email));
+        if (user == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "该邮箱尚未注册");
+        }
+        emailCodeService.verifyCode(email, request.code());
+        checkUsable(user);
+        return issueFor(user);
+    }
+
+    /** 登出：删 Redis 会话，票据立即失效。 */
+    public void logout(long userId) {
+        sessionService.revoke(userId);
+    }
+
+    private AuthResponse authenticate(User user, String rawPassword) {
+        // 不区分「用户不存在」与「密码错误」，避免账号枚举
+        if (user == null || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号或密码不对");
+        }
+        checkUsable(user);
+        return issueFor(user);
+    }
+
+    private void checkUsable(User user) {
+        if (user.getStatus() == null || user.getStatus() != 1) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "账号已被禁用");
+        }
+    }
+
+    private AuthResponse issueFor(User user) {
+        String token = sessionService.issue(user);
+        return new AuthResponse(token, UserResponse.of(user, identityTypesOf(user.getId())));
+    }
+
+    private List<String> identityTypesOf(long userId) {
+        return identityMapper.selectList(new LambdaQueryWrapper<Identity>().eq(Identity::getUserId, userId))
+                .stream()
+                .map(Identity::getType)
+                .toList();
+    }
+
+    /** 邀请码占用结果：额度已原子扣减，调用方负责落 invite_uses。 */
+    private record InviteClaim(Long inviteId, List<IdentityType> identityTypes) {
+    }
+
+    /**
+     * 校验并占用邀请码额度。
+     * 先做可读性预检，再用原子 UPDATE 扣减，保证 max_uses 不被并发超用。
+     */
+    private InviteClaim claimInviteCode(String inviteCode) {
+        InviteCode invite = inviteCodeMapper.selectOne(
+                new LambdaQueryWrapper<InviteCode>().eq(InviteCode::getCode, inviteCode));
+        if (invite == null) {
+            throw new BusinessException(ErrorCode.CONFLICT, "邀请码无效");
+        }
+        if (invite.getExpiresAt() != null && invite.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "邀请码已过期");
+        }
+        if (invite.getUsedCount() != null && invite.getMaxUses() != null
+                && invite.getUsedCount() >= invite.getMaxUses()) {
+            throw new BusinessException(ErrorCode.CONFLICT, "邀请码已用尽");
+        }
+
+        List<IdentityType> identityTypes = IdentityType.parsePreset(invite.getPresetIdentities());
+
+        if (inviteCodeMapper.claim(invite.getId()) == 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "邀请码已用尽");
+        }
+        return new InviteClaim(invite.getId(), identityTypes);
+    }
+
+    private void checkLoginRate(String clientIp, String account) {
+        if (!rateLimiter.tryAcquire(RedisKeys.rateLimit("login", "ip", clientIp), LOGIN_LIMIT, LOGIN_WINDOW_SECONDS)
+                || !rateLimiter.tryAcquire(RedisKeys.rateLimit("login", "acct", account), LOGIN_LIMIT, LOGIN_WINDOW_SECONDS)) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, "尝试太频繁，请稍后再试");
+        }
+    }
+}

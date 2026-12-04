@@ -1,9 +1,9 @@
 # 运行说明
 
-版本：v0.1
-更新日期：2026-12-03
+版本：v0.2
+更新日期：2026-12-04
 适用基准：AGENTS.md v0.1、提交手册 v0.1
-状态：工程初始化前无有效命令；以下表格均为待确认
+状态：开发环境命令已跑通（2026-12-04，单机验证）；CI / 部署仍为待确认
 本文维护：**真实存在、跑得通**的命令与环境边界。
 本文不维护：规划中的命令、目标描述、产品范围（见 `PROJECT_PLAN.md`）。
 规划态声明：本文只记录已实际跑通的命令；未填写的入口不代表工具链已建立。
@@ -17,25 +17,52 @@
 
 | 项 | 版本 / 取值 | 依据 |
 | --- | --- | --- |
-| 运行时 | [待确认；写入版本文件] | 用户建议 Spring Boot + Vue；底座用 Java 17 |
-| 包管理器 / 构建工具 | [待确认；锁文件为准] | 底座用 pnpm / Maven，本项目未确认沿用 |
-| 数据库 | [待确认] | MySQL（用户建议） |
-| 系统依赖 | [待确认] | Redis 可选，见 D006 与性能评估 |
+| 运行时（后端） | OpenJDK 17.0.20 | 已跑通 |
+| 构建工具（后端） | Maven 3.9.12 | 已跑通 |
+| 运行时（前端） | Node.js 22 + npm | 已跑通；锁文件为 `package-lock.json`，pnpm 未确认，见下 |
+| 前端框架 | Vue 3.5 + Vite 7 + Vue Router 4 + Pinia 3 | 已跑通 |
+| 数据库 | MySQL 8.4（本机 127.0.0.1:3306） | 已跑通 |
+| 系统依赖 | Redis（本机 127.0.0.1:6379） | 已连通；pom 已引入 spring-data-redis |
 
 配置样例见 `.env.example`。开发与测试环境使用隔离数据库；测试账号不得拥有开发或生产库的写权限。
 真实配置、凭据、数据库与用户素材不进入 Git、日志或截图。
 
+**本地配置**：把 `.env.example` 复制为根目录 `.env.local` 并填入真实值（已被 `.gitignore` 忽略，
+权限建议 600）。后端启动前须先加载：`set -a && . ./.env.local && set +a`。
+必填项：`DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `APP_ORIGIN` / `JWT_SECRET`（≥32 字节）。
+
 ## 启动
 
 ```sh
-<工程初始化后按实际填写；当前留空是刻意的>
+# 前端（端口 5577；/api 代理到后端 5757）
+cd frontend && npm install && npm run dev
+
+# 后端（端口 5757；先加载 .env.local）
+set -a && . ./.env.local && set +a
+mvn -q -f backend/pom.xml spring-boot:run -DskipTests \
+  -Dspring-boot.run.arguments="--server.port=5757 --server.address=127.0.0.1"
 ```
+
+实际结果（2026-12-04，单机开发环境）：前后端均可启动，`/api/health` 与经 Vite 代理的链路均返回正常。
+
+> [!IMPORTANT]
+> 后端**必须**带 `--server.address=127.0.0.1`。不带时 Tomcat 默认双栈绑定在部分机器上会报
+> `BindException: 地址已在使用`（而 `ss` / `lsof` 查不到占用者，实测该端口可绑）；
+> 显式只绑 IPv4 后即正常。开发期后端默认只监听 127.0.0.1。
 
 ## 检查
 
 | 命令 | 说明 | 实际结果 |
 | --- | --- | --- |
-| [待确认] | | 未执行 |
+| `curl -s http://localhost:5757/api/health` | 后端健康检查 | 已通过（`{"code":0,"message":"ok","data":"ok"}`） |
+| `curl -s http://localhost:5577/api/health` | 经 Vite 代理的链路 | 已通过（同上） |
+| `curl -s http://localhost:5757/api/me` | 未带会话请求受保护接口 | 已通过（HTTP 401「未登录或会话已失效」） |
+| `curl -s http://localhost:5757/api/services` | 服务列表接口 | 404——M4 未实现，属预期 |
+| `BASE=http://127.0.0.1:5757 ./scripts/verify-m3.sh` | M3 注册/登录/会话/验证码/限流实测 | 已通过（2026-12-04，PASS=36 FAIL=0，见下） |
+
+`scripts/verify-m3.sh` 需要能读 `.env.local`（用它连 MySQL / Redis 建测试数据与验证码），
+会在 `hundun_server` 库里写入并清理 `m3test%` 用户与 `M3TEST%` 邀请码，也会清 `rl:login:*` 限流计数；
+跑之前确认连的是开发库。断言逐条对应 `docs/ACCEPTANCE.md` 的 A07–A09、A12–A16。
 
 以 CI 配置（`.github/workflows/`）为权威检查清单；项目根目录的 `check.sh` 与它保持一致，
 不产生两套真相。命令存在但没跑过时写「未执行」，不写「通过」。
@@ -44,7 +71,18 @@
 
 - 迁移连续编号，已应用迁移不随意重写；清库不作为正常迁移方式。
 - 破坏性变化先准备可验证的备份与恢复方式，并取得覆盖该操作的授权。
-- [待确认：实际迁移命令与备份恢复步骤]
+- 表结构与初始数据（已跑通）：
+
+```sh
+mysql -h127.0.0.1 -P3306 -u"$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" \
+  < backend/src/main/resources/db/schema.sql
+mysql -h127.0.0.1 -P3306 -u"$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" \
+  < backend/src/main/resources/db/seed.sql
+```
+
+实际结果：6 张表（users / identities / invite_codes / invite_uses / services / service_grants）
+与 7 条服务种子数据（A1、A2、S1、O1、O2、F1、F2）导入成功。
+
 
 ## 部署
 

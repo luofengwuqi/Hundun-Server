@@ -5,6 +5,7 @@ import HandWave from '@/components/HandWave.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import logoUrl from '@/assets/brand/logo.svg'
 import { logout as logoutRequest } from '@/api/auth'
+import { getServiceEntry, getServices } from '@/api/services'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -13,15 +14,35 @@ const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
 
-const loading = ref(false)
-const signingOut = ref(false)
+const loading = ref(true)
 const loadError = ref('')
+const signingOut = ref(false)
+
+const services = ref([])
+const servicesLoading = ref(true)
+const servicesError = ref('')
+const opening = ref('')
 
 const IDENTITY_LABELS = {
   ADMIN: '管理员',
   FRIEND: '朋友',
   ENGINEER: '工程师',
   GUEST: '访客',
+}
+
+/* 分组顺序按 DESIGN.md §6.2：O → S → F → A。 */
+const CATEGORY_ORDER = ['O', 'S', 'F', 'A']
+const CATEGORY_LABELS = {
+  A: '管理',
+  S: '服务器',
+  O: '开放',
+  F: '朋友',
+}
+
+const STATUS_LABELS = {
+  online: { label: '在线', tone: 'online' },
+  preparing: { label: '筹备中', tone: 'idle' },
+  offline: { label: '未上线', tone: 'idle' },
 }
 
 const displayName = computed(() => auth.user?.username || '朋友')
@@ -40,6 +61,62 @@ const greeting = computed(() => {
   return '晚上好'
 })
 
+const totalServices = computed(() => services.value.length)
+
+const groups = computed(() => {
+  const buckets = new Map()
+  for (const service of services.value) {
+    const category = categoryOf(service)
+    if (!buckets.has(category)) buckets.set(category, [])
+    buckets.get(category).push(service)
+  }
+
+  const known = CATEGORY_ORDER.filter((key) => buckets.has(key))
+  const rest = [...buckets.keys()]
+    .filter((key) => !CATEGORY_ORDER.includes(key))
+    .sort()
+
+  return [...known, ...rest].map((key) => ({
+    key,
+    label: categoryLabel(key),
+    items: buckets.get(key),
+    className: `group--${(key || 'unknown').toLowerCase()}`,
+  }))
+})
+
+const footerText = computed(() =>
+  servicesLoading.value ? '正在取服务清单…' : `共 ${totalServices.value} 个服务 · 按身份显示`,
+)
+
+function categoryOf(service) {
+  return String(service?.category || '').toUpperCase()
+}
+
+function categoryLabel(category) {
+  return CATEGORY_LABELS[category] || category || '其他'
+}
+
+function categoryClass(category) {
+  const key = String(category || '').toLowerCase()
+  return key ? `card--${key}` : 'card--unknown'
+}
+
+function statusOf(service) {
+  const key = String(service?.status || '').toLowerCase()
+  return STATUS_LABELS[key] || { label: '状态未知', tone: 'warn' }
+}
+
+function descriptionOf(service) {
+  const text = String(service?.description || '').trim()
+  return text || '这个服务还没写简介，先进去看看。'
+}
+
+function handleUnauthorized() {
+  auth.logout()
+  toast.push('登录状态已失效，请重新登录。', 'error')
+  router.replace({ name: 'login', query: { redirect: '/home' } })
+}
+
 async function loadMe() {
   loading.value = true
   loadError.value = ''
@@ -47,14 +124,70 @@ async function loadMe() {
     await auth.fetchMe()
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      auth.logout()
-      toast.push('登录状态已失效，请重新登录。', 'error')
-      router.replace({ name: 'login', query: { redirect: '/home' } })
+      handleUnauthorized()
       return
     }
     loadError.value = error?.message || '没能取到你的信息，稍后再试。'
   } finally {
     loading.value = false
+  }
+}
+
+async function loadServices() {
+  servicesLoading.value = true
+  servicesError.value = ''
+  try {
+    const list = await getServices()
+    services.value = Array.isArray(list) ? list : []
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      handleUnauthorized()
+      return
+    }
+    services.value = []
+    servicesError.value = error?.network
+      ? '连不上服务器，服务清单没取到。'
+      : error?.message || '没能取到服务清单，稍后再试。'
+  } finally {
+    servicesLoading.value = false
+  }
+}
+
+async function openService(service) {
+  if (opening.value) return
+  opening.value = service.code
+  try {
+    const entry = await getServiceEntry(service.code)
+    if (!entry?.url) {
+      toast.push('这个服务还没配好入口，晚点再来。', 'error')
+      return
+    }
+    const opened = window.open(entry.url, '_blank', 'noopener')
+    if (!opened) {
+      toast.push('浏览器拦下了新标签，允许弹窗后再试一次。', 'info')
+    }
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 401) {
+        handleUnauthorized()
+        return
+      }
+      if (error.status === 403) {
+        toast.push('这个服务你还没有开通。', 'error')
+        return
+      }
+      if (error.status === 404) {
+        toast.push('服务不存在或已下线。', 'error')
+        return
+      }
+      if (error.network) {
+        toast.push('网络不太顺，稍后再试一次。', 'error')
+        return
+      }
+    }
+    toast.push(error?.message || '没能打开这个服务，稍后再试。', 'error')
+  } finally {
+    opening.value = ''
   }
 }
 
@@ -73,7 +206,10 @@ async function handleLogout() {
   }
 }
 
-onMounted(loadMe)
+onMounted(() => {
+  loadMe()
+  loadServices()
+})
 </script>
 
 <template>
@@ -115,32 +251,108 @@ onMounted(loadMe)
         </p>
       </section>
 
-      <section class="grid" aria-labelledby="grid-title">
-        <header class="grid__head">
+      <section class="catalog" aria-labelledby="catalog-title">
+        <header class="catalog__head">
           <div>
-            <h2 id="grid-title" class="grid__title">你的服务</h2>
-            <p class="grid__sub">按身份归置，各就各位。</p>
+            <h2 id="catalog-title" class="catalog__title">你的服务</h2>
+            <p class="catalog__sub">按身份归置，各就各位。</p>
           </div>
-          <span class="grid__badge">服务网格 · M6</span>
+          <span class="catalog__count">
+            {{ servicesLoading ? '…' : `${totalServices} 个` }}
+          </span>
         </header>
 
-        <div class="grid__ghosts" aria-hidden="true">
-          <div v-for="n in 6" :key="n" class="ghost" :style="{ '--i': n - 1 }">
-            <span class="ghost__badge">{{ String(n).padStart(2, '0') }}</span>
-            <span class="ghost__line" />
-            <span class="ghost__line ghost__line--short" />
+        <div v-if="servicesLoading" class="catalog__loading">
+          <p class="sr-only" role="status">正在取服务清单…</p>
+          <div v-for="g in 2" :key="g" class="sk-group" aria-hidden="true">
+            <div class="sk-group__head">
+              <span class="sk sk--mark" />
+              <span class="sk sk--title" />
+              <span class="sk sk--pill" />
+            </div>
+            <div class="cards">
+              <div v-for="n in 3" :key="n" class="sk-card">
+                <span class="sk sk--code" />
+                <span class="sk sk--name" />
+                <span class="sk sk--line" />
+                <span class="sk sk--line sk--line-short" />
+              </div>
+            </div>
           </div>
         </div>
 
-        <p class="grid__note">
-          服务网格 M6 建设中。现在先把门、座位和灯光备好，等清单挂上来。
-        </p>
+        <div v-else-if="servicesError" class="state" role="alert">
+          <p class="state__title">服务清单没取到</p>
+          <p class="state__copy">{{ servicesError }}</p>
+          <AppButton variant="secondary" @click="loadServices">再试一次</AppButton>
+        </div>
+
+        <div v-else-if="groups.length === 0" class="state state--empty">
+          <svg class="state__art" viewBox="0 0 148 104" fill="none" aria-hidden="true" focusable="false">
+            <path class="a-line" d="M10 88c20-4 38-5 62-4 26 1 44 4 66 2" stroke-width="1.5" stroke-linecap="round" />
+            <path class="a-frame" d="M38 84V34a4 4 0 0 1 4-4h64a4 4 0 0 1 4 4v50" stroke-width="1.5" stroke-dasharray="4 6" stroke-linecap="round" />
+            <path class="a-door" d="M54 84V48h40v36" stroke-width="1.8" stroke-linejoin="round" />
+            <circle class="a-dot" cx="86" cy="67" r="2" />
+            <path class="a-wave" d="M28 38c5-7 11-9 17-7" stroke-width="1.6" stroke-linecap="round" />
+            <path class="a-spark" d="m116 30 3.2 6.8L126 40l-6.8 3.2L116 50l-3.2-6.8L106 40l6.8-3.2L116 30Z" stroke-width="1.2" stroke-linejoin="round" />
+          </svg>
+          <p class="state__title">这里还没有你能看的服务。</p>
+          <p class="state__copy">找管理员要个邀请码，或者过一会儿再来看看。</p>
+        </div>
+
+        <div v-else class="catalog__groups">
+          <section
+            v-for="group in groups"
+            :key="group.key"
+            class="group"
+            :class="group.className"
+            :aria-labelledby="`group-${group.key || 'unknown'}`"
+          >
+            <header class="group__head">
+              <span class="group__mark" aria-hidden="true">{{ group.key || '·' }}</span>
+              <h3 :id="`group-${group.key || 'unknown'}`" class="group__title">{{ group.label }}</h3>
+              <span class="group__count">{{ group.items.length }} 个</span>
+            </header>
+
+            <div class="cards">
+              <button
+                v-for="(service, index) in group.items"
+                :key="service.code"
+                type="button"
+                class="card"
+                :class="categoryClass(service.category)"
+                :style="{ '--i': index }"
+                :disabled="opening === service.code"
+                :aria-busy="opening === service.code ? 'true' : undefined"
+                :aria-label="`打开 ${service.name || service.code}`"
+                @click="openService(service)"
+              >
+                <span class="card__top">
+                  <span class="card__code">{{ service.code }}</span>
+                  <span class="card__status" :class="`card__status--${statusOf(service).tone}`">
+                    <span class="card__dot" aria-hidden="true" />
+                    {{ statusOf(service).label }}
+                  </span>
+                </span>
+
+                <span class="card__name">{{ service.name || service.code }}</span>
+                <span class="card__tag">{{ categoryLabel(categoryOf(service)) }}</span>
+                <span class="card__desc">{{ descriptionOf(service) }}</span>
+
+                <span class="card__foot">
+                  <span class="card__action">{{ opening === service.code ? '正在打开…' : '打开服务' }}</span>
+                  <span class="card__arrow" aria-hidden="true">↗</span>
+                </span>
+              </button>
+            </div>
+          </section>
+        </div>
       </section>
     </main>
 
     <footer class="home-foot">
       <span class="home-foot__rule" aria-hidden="true" />
-      共 0 个服务 · 按身份显示
+      {{ footerText }}
     </footer>
   </div>
 </template>
@@ -308,8 +520,8 @@ onMounted(loadMe)
   text-underline-offset: 3px;
 }
 
-.grid {
-  padding: clamp(20px, 3vw, 28px);
+.catalog {
+  padding: clamp(20px, 3vw, 30px);
   border: 1px solid var(--c-line);
   border-radius: var(--r-card);
   background-color: var(--c-card);
@@ -318,88 +530,448 @@ onMounted(loadMe)
   animation: rise 0.62s 0.22s var(--ease-out) both;
 }
 
-.grid__head {
+.catalog__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
 
-.grid__title {
+.catalog__title {
   color: var(--c-ink);
   font-size: 20px;
   font-weight: 500;
   letter-spacing: 0.01em;
 }
 
-.grid__sub {
+.catalog__sub {
   margin-top: 2px;
   color: var(--c-ink-2);
   font-size: var(--fs-small);
 }
 
-.grid__badge {
+.catalog__count {
   flex: none;
-  padding: 4px 10px;
-  border: 1px solid rgba(181, 118, 42, 0.35);
+  padding: 4px 12px;
+  border: 1px solid var(--c-line);
   border-radius: var(--r-pill);
-  background: var(--c-f-bg);
-  color: var(--c-f-ink);
+  background: var(--c-bg);
+  color: var(--c-ink-2);
+  font-family: var(--font-mono);
   font-size: var(--fs-label);
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
 
-.grid__ghosts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 22px;
-}
-
-.ghost {
+.catalog__groups,
+.catalog__loading {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 112px;
-  padding: 16px 14px;
-  border: 1px dashed var(--c-line);
-  border-radius: 12px;
-  background: var(--c-bg);
-  opacity: 0;
-  animation: ghost-in 0.5s calc(0.28s + var(--i) * 0.06s) var(--ease-out) forwards;
+  gap: 26px;
+  margin-top: 24px;
 }
 
-.ghost__badge {
-  width: max-content;
-  padding: 2px 6px;
+.group + .group,
+.sk-group + .sk-group {
+  padding-top: 24px;
+  border-top: 1px dashed var(--c-line);
+}
+
+.group__head,
+.sk-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.group__mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
   border: 1px solid var(--c-line);
   border-radius: 5px;
-  color: var(--c-ink-3);
+  background: var(--c-bg);
+  color: var(--c-ink-2);
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  line-height: 1;
+  transform: translateY(1px) rotate(-3deg);
 }
 
-.ghost__line {
+.group--a .group__mark {
+  border-color: var(--c-a-line);
+  background: var(--c-a-bg);
+  color: var(--c-a-ink);
+}
+
+.group--s .group__mark {
+  border-color: var(--c-s-line);
+  background: var(--c-s-bg);
+  color: var(--c-s-ink);
+}
+
+.group--o .group__mark {
+  border-color: var(--c-o-line);
+  background: var(--c-o-bg);
+  color: var(--c-o-ink);
+}
+
+.group--f .group__mark {
+  border-color: var(--c-f-line);
+  background: var(--c-f-bg);
+  color: var(--c-f-ink);
+}
+
+.group__title {
+  color: var(--c-ink);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.group__count {
+  margin-left: auto;
+  color: var(--c-ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.card {
+  --cat-line: var(--c-line);
+  --cat-ink: var(--c-ink-2);
+  --cat-bg: var(--c-bg);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   width: 100%;
-  height: 8px;
+  min-height: 178px;
+  padding: 14px 16px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  background-color: var(--c-card);
+  background-image: var(--texture-grain);
+  color: var(--c-ink);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out),
+    border-color 0.18s var(--ease-out);
+  animation: card-in 0.48s calc(0.08s + var(--i, 0) * 0.05s) var(--ease-out) both;
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: -1px;
+  width: 3px;
   border-radius: var(--r-pill);
-  background: var(--c-line);
+  background: var(--cat-line);
+  opacity: 0;
+  transition: opacity 0.18s var(--ease-out);
+}
+
+.card--a {
+  --cat-line: var(--c-a-line);
+  --cat-ink: var(--c-a-ink);
+  --cat-bg: var(--c-a-bg);
+}
+
+.card--s {
+  --cat-line: var(--c-s-line);
+  --cat-ink: var(--c-s-ink);
+  --cat-bg: var(--c-s-bg);
+}
+
+.card--o {
+  --cat-line: var(--c-o-line);
+  --cat-ink: var(--c-o-ink);
+  --cat-bg: var(--c-o-bg);
+}
+
+.card--f {
+  --cat-line: var(--c-f-line);
+  --cat-ink: var(--c-f-ink);
+  --cat-bg: var(--c-f-bg);
+}
+
+.card:disabled {
+  cursor: progress;
   opacity: 0.7;
 }
 
-.ghost__line--short {
-  width: 58%;
+.card:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 3px;
+  box-shadow: var(--shadow-card-hover);
 }
 
-.grid__note {
-  margin-top: 20px;
+@media (hover: hover) {
+  .card:hover:not(:disabled) {
+    border-color: var(--cat-line);
+    box-shadow: var(--shadow-card-hover);
+    transform: translateY(-3px);
+  }
+
+  .card:hover:not(:disabled)::before {
+    opacity: 0.75;
+  }
+
+  .card:hover:not(:disabled) .card__action {
+    color: var(--c-ink-2);
+  }
+
+  .card:hover:not(:disabled) .card__arrow {
+    transform: translate(2px, -2px);
+  }
+}
+
+.card:active:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.card__code {
+  padding: 2px 7px;
+  border: 1px solid var(--cat-line);
+  border-radius: 5px;
+  background: var(--cat-bg);
+  color: var(--cat-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+}
+
+.card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--c-ink-2);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+
+.card__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.card__status--online {
+  color: var(--c-success);
+}
+
+.card__status--idle {
+  color: var(--c-ink-2);
+}
+
+.card__status--warn {
+  color: var(--c-warn);
+}
+
+.card__name {
+  display: block;
+  margin-top: 12px;
+  color: var(--c-ink);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.card__tag {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 1px 9px;
+  border: 1px solid var(--cat-line);
+  border-radius: var(--r-pill);
+  background: var(--cat-bg);
+  color: var(--cat-ink);
+  font-size: var(--fs-label);
+  line-height: 1.6;
+}
+
+.card__desc {
+  display: -webkit-box;
+  margin-top: 8px;
+  overflow: hidden;
+  color: var(--c-ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-top: auto;
   padding-top: 14px;
-  border-top: 1px dashed var(--c-line);
+  color: var(--c-ink-2);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.02em;
+}
+
+.card__action {
+  transition: color 0.18s var(--ease-out);
+}
+
+.card__arrow {
+  color: var(--cat-ink);
+  font-size: 16px;
+  line-height: 1;
+  transition: transform 0.18s var(--ease-out);
+}
+
+.sk {
+  display: block;
+  border-radius: var(--r-pill);
+  background: var(--c-line);
+  animation: sk-pulse 1.4s ease-in-out infinite;
+}
+
+.sk--mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+.sk--title {
+  width: 64px;
+  height: 14px;
+}
+
+.sk--pill {
+  width: 38px;
+  height: 14px;
+  margin-left: auto;
+}
+
+.sk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 178px;
+  padding: 16px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  background: var(--c-bg);
+}
+
+.sk--code {
+  width: 34px;
+  height: 18px;
+  border-radius: 5px;
+}
+
+.sk--name {
+  width: 60%;
+  height: 18px;
+  margin-top: 6px;
+}
+
+.sk--line {
+  width: 100%;
+  height: 10px;
+}
+
+.sk--line-short {
+  width: 64%;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 24px;
+  padding: 28px 24px;
+  border: 1px dashed var(--c-line);
+  border-radius: var(--r-card);
+  background: var(--c-bg);
+}
+
+.state--empty {
+  align-items: center;
+  padding: 36px 24px;
+  text-align: center;
+}
+
+.state__art {
+  width: 148px;
+  max-width: 58%;
+  height: auto;
+  margin-bottom: 2px;
+}
+
+.state__art .a-line {
+  stroke: var(--c-line);
+}
+
+.state__art .a-frame {
+  stroke: var(--c-ink-3);
+}
+
+.state__art .a-door {
+  stroke: var(--c-ink-2);
+}
+
+.state__art .a-dot {
+  fill: var(--c-primary);
+}
+
+.state__art .a-wave {
+  stroke: var(--c-primary);
+}
+
+.state__art .a-spark {
+  stroke: var(--c-ink-3);
+}
+
+.state__title {
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.state__copy {
+  max-width: 42ch;
   color: var(--c-ink-2);
   font-size: var(--fs-small);
   line-height: 1.7;
+}
+
+.state .btn {
+  margin-top: 6px;
 }
 
 .home-foot {
@@ -412,7 +984,7 @@ onMounted(loadMe)
   margin: 0 auto;
   padding: 18px 0 28px;
   border-top: 1px dashed var(--c-line);
-  color: var(--c-ink-3);
+  color: var(--c-ink-2);
   font-size: var(--fs-micro);
 }
 
@@ -421,6 +993,18 @@ onMounted(loadMe)
   height: 1px;
   background: var(--c-primary);
   opacity: 0.6;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @keyframes rise {
@@ -434,7 +1018,7 @@ onMounted(loadMe)
   }
 }
 
-@keyframes ghost-in {
+@keyframes card-in {
   from {
     opacity: 0;
     transform: translateY(6px);
@@ -445,8 +1029,18 @@ onMounted(loadMe)
   }
 }
 
+@keyframes sk-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 @media (max-width: 1023px) {
-  .grid__ghosts {
+  .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -472,18 +1066,37 @@ onMounted(loadMe)
     font-size: 26px;
   }
 
-  .grid__head {
+  .catalog {
+    padding: 18px 16px;
+  }
+
+  .catalog__head {
     flex-direction: column;
     gap: 10px;
   }
 
-  .grid__ghosts {
-    grid-template-columns: minmax(0, 1fr);
-    margin-top: 18px;
+  .catalog__groups,
+  .catalog__loading {
+    gap: 22px;
+    margin-top: 20px;
   }
 
-  .ghost:nth-child(n + 4) {
-    display: none;
+  .group + .group,
+  .sk-group + .sk-group {
+    padding-top: 20px;
+  }
+
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card,
+  .sk-card {
+    min-height: 0;
+  }
+
+  .state--empty {
+    padding: 30px 18px;
   }
 }
 </style>

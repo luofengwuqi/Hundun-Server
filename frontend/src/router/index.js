@@ -1,26 +1,49 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { getToken } from '@/api/session'
 import LoginView from '@/views/LoginView.vue'
 
+const landing = () => (getToken() ? { name: 'home' } : { name: 'login' })
+
 const routes = [
-  { path: '/', redirect: '/login' },
+  { path: '/', redirect: landing },
   {
     path: '/login',
     name: 'login',
     component: LoginView,
-    meta: { title: '登录' },
+    meta: { title: '登录', guestOnly: true },
   },
   {
     path: '/register',
     name: 'register',
-    component: () => import('@/views/RegisterPlaceholder.vue'),
-    meta: { title: '注册' },
+    component: () => import('@/views/RegisterView.vue'),
+    meta: { title: '注册', guestOnly: true },
   },
-  { path: '/:pathMatch(.*)*', redirect: '/login' },
+  {
+    path: '/home',
+    name: 'home',
+    component: () => import('@/views/HomeView.vue'),
+    meta: { title: '首页', requiresAuth: true },
+  },
+  { path: '/:pathMatch(.*)*', redirect: landing },
 ]
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
+})
+
+router.beforeEach((to) => {
+  const authed = Boolean(getToken())
+
+  if (to.meta.requiresAuth && !authed) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+
+  if (authed && to.meta.guestOnly) {
+    return { name: 'home' }
+  }
+
+  return true
 })
 
 router.afterEach((to) => {

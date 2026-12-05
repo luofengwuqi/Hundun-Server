@@ -1,8 +1,23 @@
 <script setup>
+import { useRoute, useRouter } from 'vue-router'
 import BrandPanel from '@/components/BrandPanel.vue'
 import LoginForm from '@/components/LoginForm.vue'
 import SealStamp from '@/components/SealStamp.vue'
 import { smtpEnabled } from '@/config'
+
+const route = useRoute()
+const router = useRouter()
+
+// 只接受站内路径，避免 redirect 参数被拿去做外跳。
+function safeRedirect(value) {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+    ? value
+    : '/home'
+}
+
+function handleSuccess() {
+  router.replace(safeRedirect(route.query.redirect))
+}
 </script>
 
 <template>
@@ -22,7 +37,7 @@ import { smtpEnabled } from '@/config'
             <p class="login-card__sub">用你惯用的方式进来。</p>
           </header>
 
-          <LoginForm :smtp-enabled="smtpEnabled" />
+          <LoginForm :smtp-enabled="smtpEnabled" @success="handleSuccess" />
 
           <p class="login-card__foot">
             还没有账号？

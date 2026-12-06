@@ -33,10 +33,78 @@ const displayCount = ref(0)
 const visibleGroups = reactive({})
 const groupSections = ref([])
 
+const gridRef = ref(null)
+
 let countRaf = 0
 let scrollRaf = 0
+let bentoRaf = 0
+let bentoPointer = null
+let bentoActive = false
 let groupObserver = null
 let motionQuery = null
+
+/* 网格光斑：只挂一个 pointermove，按卡片中心距离写 CSS 变量。 */
+const BENTO_RADIUS = 240
+
+function smoothstep(value) {
+  const x = Math.max(0, Math.min(1, value))
+  return x * x * (3 - 2 * x)
+}
+
+function paintBento() {
+  bentoRaf = 0
+  const grid = gridRef.value
+  const pointer = bentoPointer
+  if (!grid || !pointer || reducedMotion.value) return
+
+  const cards = grid.querySelectorAll('.card')
+  if (cards.length === 0) return
+
+  // 先批量读，再批量写，避免同帧内读写交错。
+  const reads = []
+  for (const card of cards) {
+    const rect = card.getBoundingClientRect()
+    reads.push({
+      card,
+      cx: rect.left + rect.width / 2,
+      cy: rect.top + rect.height / 2,
+      left: rect.left,
+      top: rect.top,
+    })
+  }
+
+  for (const item of reads) {
+    const distance = Math.hypot(item.cx - pointer.x, item.cy - pointer.y)
+    const lit = 1 - smoothstep(distance / BENTO_RADIUS)
+    item.card.style.setProperty('--bento-lit', lit.toFixed(3))
+    item.card.style.setProperty('--bento-x', `${(pointer.x - item.left).toFixed(1)}px`)
+    item.card.style.setProperty('--bento-y', `${(pointer.y - item.top).toFixed(1)}px`)
+  }
+}
+
+function onGridPointerMove(event) {
+  if (reducedMotion.value || event.pointerType === 'touch' || !gridRef.value) return
+  bentoPointer = { x: event.clientX, y: event.clientY }
+  if (!bentoActive) {
+    bentoActive = true
+    gridRef.value.classList.add('is-tracking')
+  }
+  if (!bentoRaf) bentoRaf = requestAnimationFrame(paintBento)
+}
+
+function onGridPointerLeave() {
+  bentoPointer = null
+  cancelAnimationFrame(bentoRaf)
+  bentoRaf = 0
+  if (!bentoActive) return
+  bentoActive = false
+  const grid = gridRef.value
+  if (!grid) return
+  grid.classList.remove('is-tracking')
+  for (const card of grid.querySelectorAll('.card')) {
+    card.style.setProperty('--bento-lit', '0')
+  }
+}
 
 const IDENTITY_LABELS = {
   ADMIN: '管理员',
@@ -203,6 +271,7 @@ function onScroll() {
 function handleMotion(event) {
   reducedMotion.value = event.matches
   if (reducedMotion.value) {
+    onGridPointerLeave()
     for (const group of groups.value) visibleGroups[group.key] = true
     for (const el of groupSections.value) el?.style.removeProperty('--parallax')
   } else {
@@ -328,6 +397,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cancelAnimationFrame(countRaf)
   cancelAnimationFrame(scrollRaf)
+  cancelAnimationFrame(bentoRaf)
   groupObserver?.disconnect()
   motionQuery?.removeEventListener?.('change', handleMotion)
   window.removeEventListener('scroll', onScroll)
@@ -443,7 +513,13 @@ onBeforeUnmount(() => {
           <p class="state__copy">找管理员要个邀请码，或者过一会儿再来看看。</p>
         </div>
 
-        <div v-else class="catalog__groups">
+        <div
+          v-else
+          ref="gridRef"
+          class="catalog__groups"
+          @pointermove="onGridPointerMove"
+          @pointerleave="onGridPointerLeave"
+        >
           <section
             v-for="(group, groupIndex) in groups"
             :key="group.key"
@@ -903,11 +979,36 @@ onBeforeUnmount(() => {
   font: inherit;
   text-align: left;
   box-shadow: var(--shadow-card);
+  isolation: isolate;
   transition:
     transform 0.18s var(--ease-out),
-    translate 0.18s var(--ease-out),
+    translate 0.22s var(--ease-out),
+    opacity 0.24s var(--ease-out),
     box-shadow 0.18s var(--ease-out),
     border-color 0.18s var(--ease-out);
+}
+
+/* MagicBento：网格作为一张底板，靠近光标的卡片点亮、轻微上浮，远处压到 92%。 */
+.catalog__groups.is-tracking .card {
+  opacity: calc(0.92 + var(--bento-lit, 0) * 0.08);
+  translate: 0 calc(var(--bento-lit, 0) * -2px);
+}
+
+.card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    220px circle at var(--bento-x, 50%) var(--bento-y, 50%),
+    color-mix(in srgb, var(--c-primary) 14%, transparent),
+    transparent 70%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-primary) 42%, transparent);
+  opacity: calc(var(--bento-lit, 0) * 0.9);
+  pointer-events: none;
+  transition: opacity 0.18s var(--ease-out);
 }
 
 .card::before {

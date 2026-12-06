@@ -17,6 +17,10 @@ const props = defineProps({
   minFontSize: { type: Number, default: 16 },
   /** 0 表示自动取文本宽度的 0.5 倍。 */
   radius: { type: Number, default: 0 },
+  /** 大于 0 时按「字符高度 × 该比例」计算影响半径，优先于 radius。 */
+  radiusRatio: { type: Number, default: 0 },
+  /** 光标正压时的最大缩放，用来避免超大字号被撑破版心。 */
+  maxScale: { type: Number, default: 1.14 },
   smoothing: { type: Number, default: 0.14 },
   idle: { type: Boolean, default: true },
   className: { type: String, default: '' },
@@ -64,10 +68,10 @@ function isLatin(char) {
   return /[A-Za-z0-9]/.test(char)
 }
 
-/** 距离 → 缩放：中心鼓起，radius 处压到 0.92，再平滑收回 1。 */
-function scaleForDistance(distance, radius) {
+/** 距离 → 缩放：中心鼓到 maxScale，radius 处压到 0.92，再平滑收回 1。 */
+function scaleForDistance(distance, radius, maxScale) {
   const r = Math.max(1, radius)
-  if (distance <= r) return 1.14 - 0.22 * smoothstep(distance / r)
+  if (distance <= r) return maxScale - (maxScale - 0.92) * smoothstep(distance / r)
   return 0.92 + 0.08 * smoothstep((distance - r) / (r * 0.6))
 }
 
@@ -157,7 +161,13 @@ function tick(now) {
   // 帧率无关的阻尼插值，60fps 下约等于 props.smoothing。
   const ease = 1 - Math.pow(1 - props.smoothing, delta * 60)
   const width = rootRect.width || root.value?.offsetWidth || 320
-  const radius = props.radius > 0 ? props.radius : Math.max(80, width * 0.5)
+  const height = rootRect.height || root.value?.offsetHeight || width
+  const radius =
+    props.radiusRatio > 0
+      ? Math.max(24, height * props.radiusRatio)
+      : props.radius > 0
+        ? props.radius
+        : Math.max(80, width * 0.5)
   const time = now / 1000
   const idleMix = pointer.active ? 0.35 : 1
 
@@ -183,7 +193,7 @@ function tick(now) {
       const dy = box.y - pointer.y
       const distance = Math.hypot(dx, dy)
       influence = 1 - smoothstep(clamp(distance / radius, 0, 1))
-      targetScale = scaleForDistance(distance, radius) +
+      targetScale = scaleForDistance(distance, radius, props.maxScale) +
         (props.idle ? Math.sin((time / IDLE_PERIOD) * Math.PI * 2 + i * 0.62) *
           IDLE_AMPLITUDE * idleMix : 0)
 
@@ -205,10 +215,14 @@ function tick(now) {
         const band = Math.exp(-Math.pow((distance - ringRadius) / spread, 2))
         const strength = band * (1 - progress)
         if (strength > 0.001) {
-          targetScale += (WAVE_PEAK - targetScale) * strength
+          const peak = Math.min(WAVE_PEAK, Math.max(props.maxScale, 1))
+          targetScale += (peak - targetScale) * strength
         }
       }
     }
+
+    // 超大标题不允许被光标或波纹推过 cap。
+    targetScale = Math.min(targetScale, props.maxScale)
 
     const targetWeight = latin ? 400 + influence * 340 : 400
     const targetWidth = latin ? 100 + influence * 20 : 100

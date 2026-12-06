@@ -5,6 +5,9 @@ import AmbientField from '@/components/motion/AmbientField.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import HeroStage from '@/components/home/HeroStage.vue'
 import BentoGrid from '@/components/home/BentoGrid.vue'
+import StatsStrip from '@/components/home/StatsStrip.vue'
+import SealStamp from '@/components/SealStamp.vue'
+import { buildLabel } from '@/config'
 import logoUrl from '@/assets/brand/logo.svg'
 import { logout as logoutRequest } from '@/api/auth'
 import { getServiceEntry, getServices } from '@/api/services'
@@ -62,6 +65,18 @@ const greeting = computed(() => {
 
 const totalServices = computed(() => services.value.length)
 
+const onlineCount = computed(
+  () => services.value.filter((service) => String(service?.status).toLowerCase() === 'online').length,
+)
+
+const preparingCount = computed(
+  () => services.value.filter((service) => String(service?.status).toLowerCase() === 'preparing').length,
+)
+
+const identityCount = computed(() =>
+  Array.isArray(auth.user?.identities) ? auth.user.identities.length : 0,
+)
+
 const groups = computed(() => {
   const buckets = new Map()
   for (const service of services.value) {
@@ -83,18 +98,48 @@ const groups = computed(() => {
   }))
 })
 
+const MARQUEE_BRANDS = ['HUNDUN SERVER', '自托管服务目录', '按身份显示', '开源自托管']
+const MARQUEE_FALLBACK = [
+  '大肥鱼',
+  'HUNDUN SERVER',
+  '文件存档',
+  '自托管服务目录',
+  'Uptime Kuma',
+  '按身份显示',
+  '混沌服务器',
+  'SELF-HOSTED',
+]
+const MARQUEE_IDENTITIES = ['管理员', '服务器', '朋友', '开放', '访客']
+
+/** 服务名与品牌词交替，至少 8 条一轮，避免读起来只有两个名字在循环。 */
 const marqueeItems = computed(() => {
-  const names = services.value
-    .map((service) => service?.name || service?.code)
-    .filter(Boolean)
-  return names.length
-    ? [...new Set(names)]
-    : ['混沌服务器', 'HUNDUN SERVER', '自托管服务目录', '按身份显示']
+  const names = [
+    ...new Set(
+      services.value
+        .map((service) => service?.name || service?.code)
+        .filter(Boolean),
+    ),
+  ]
+  if (names.length === 0) return MARQUEE_FALLBACK
+
+  const rounds = Math.max(names.length, MARQUEE_BRANDS.length, 4)
+  const merged = []
+  for (let i = 0; i < rounds; i += 1) {
+    merged.push(names[i % names.length])
+    merged.push(MARQUEE_BRANDS[i % MARQUEE_BRANDS.length])
+  }
+
+  const items = [...new Set(merged)]
+  for (const word of MARQUEE_FALLBACK) {
+    if (items.length >= 8) break
+    if (!items.includes(word)) items.push(word)
+  }
+  return items
 })
 
-const footerText = computed(() =>
-  servicesLoading.value ? '正在取服务清单…' : `共 ${totalServices.value} 个服务 · 按身份显示`,
-)
+const marqueeSubItems = MARQUEE_IDENTITIES
+
+const footerText = `HUNDUN SERVER · SELF-HOSTED · ${buildLabel} · 按身份显示 · 2026`
 
 function onScroll() {
   if (scrollRaf) return
@@ -215,6 +260,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="home">
     <AmbientField />
+    <div class="home__halftone" aria-hidden="true" />
 
     <header class="site-bar" :class="{ 'site-bar--scrolled': scrolled }">
       <div class="site-bar__inner">
@@ -247,7 +293,19 @@ onBeforeUnmount(() => {
         :loading="loading"
         :load-error="loadError"
         :marquee-items="marqueeItems"
+        :marquee-sub-items="marqueeSubItems"
+        :service-count="totalServices"
+        :online-count="onlineCount"
+        :build-label="buildLabel"
         @retry="loadMe"
+      />
+
+      <StatsStrip
+        :visible="totalServices"
+        :online="onlineCount"
+        :preparing="preparingCount"
+        :identities="identityCount"
+        :loading="loading || servicesLoading"
       />
 
       <BentoGrid
@@ -263,8 +321,8 @@ onBeforeUnmount(() => {
     </main>
 
     <footer class="home-foot">
-      <span class="home-foot__rule" aria-hidden="true" />
-      {{ footerText }}
+      <p class="home-foot__text">{{ footerText }}</p>
+      <SealStamp class="home-foot__seal" />
     </footer>
   </div>
 </template>
@@ -274,6 +332,33 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 1;
   min-height: 100dvh;
+}
+
+/* 印刷质感：红色网点 + 极淡斜向红条，压在内容下方。 */
+.home__halftone {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-image: radial-gradient(
+    circle,
+    rgba(195, 39, 43, 0.05) 0.8px,
+    transparent 0.8px
+  );
+  background-size: 6px 6px;
+  pointer-events: none;
+}
+
+.home__halftone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    3deg,
+    rgba(195, 39, 43, 0.03) 0,
+    rgba(195, 39, 43, 0.03) 1px,
+    transparent 1px,
+    transparent 14px
+  );
 }
 
 .site-bar {
@@ -380,35 +465,46 @@ onBeforeUnmount(() => {
 
 .home-main {
   position: relative;
+  z-index: 2;
 }
 
-/* 服务面板：负 margin 从首屏下方掀起来，压在 sticky Hero 上。 */
+/* 服务面板：统计条之后入场，留一点呼吸不压住统计带。 */
 .panel {
   position: relative;
   z-index: 3;
   width: min(1240px, calc(100% - clamp(20px, 5vw, 88px)));
-  margin: calc(-1 * clamp(44px, 8vh, 108px)) auto 0;
+  margin: clamp(20px, 3vw, 44px) auto 0;
 }
 
 .home-foot {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
   width: min(1240px, calc(100% - 40px));
   margin: 0 auto;
-  padding: 30px 0 38px;
-  color: var(--c-ink-2);
-  font-family: var(--font-mono);
-  font-size: var(--fs-label);
-  letter-spacing: 0.08em;
+  padding: 22px 0 40px;
+  border-top: 1px solid var(--c-line);
 }
 
-.home-foot__rule {
-  width: 22px;
-  height: 1px;
-  background: var(--c-primary);
-  opacity: 0.6;
+.home-foot__text {
+  padding: 0 56px;
+  color: var(--c-ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  line-height: 1.8;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.home-foot__seal {
+  position: absolute;
+  top: 18px;
+  right: 0;
+  transform: scale(0.82) rotate(-6deg);
+  transform-origin: 100% 0;
 }
 
 @keyframes bar-in {
@@ -451,12 +547,22 @@ onBeforeUnmount(() => {
 
   .panel {
     width: calc(100% - 24px);
-    margin-top: -36px;
+    margin-top: 16px;
   }
 
   .home-foot {
-    padding-bottom: 30px;
-    font-size: 11px;
+    padding: 18px 0 30px;
+  }
+
+  .home-foot__text {
+    padding: 0;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    line-height: 1.9;
+  }
+
+  .home-foot__seal {
+    display: none;
   }
 }
 </style>

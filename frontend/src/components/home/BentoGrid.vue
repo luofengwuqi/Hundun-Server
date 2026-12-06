@@ -39,7 +39,7 @@ const CATEGORY_LABELS = {
 
 const STATUS_LABELS = {
   online: { label: '在线', tone: 'online' },
-  preparing: { label: '筹备中', tone: 'idle' },
+  preparing: { label: '筹备中', tone: 'warn' },
   offline: { label: '未上线', tone: 'idle' },
 }
 
@@ -314,29 +314,43 @@ onBeforeUnmount(() => {
                 :aria-label="`打开 ${service.name || service.code}`"
                 @click="handleCardClick(service, $event)"
               >
-                <span class="card__watermark" aria-hidden="true">{{ pad(index + 1) }}</span>
+                <span class="card__body">
+                  <span class="card__top">
+                    <span class="card__ordinal">{{ pad(index + 1) }}</span>
+                    <span class="card__status" :class="`card__status--${statusOf(service).tone}`">
+                      <span class="card__dot" aria-hidden="true" />
+                      {{ statusOf(service).label }}
+                    </span>
+                  </span>
 
-                <span class="card__top">
-                  <span class="card__ordinal">{{ pad(index + 1) }}</span>
-                  <span class="card__status" :class="`card__status--${statusOf(service).tone}`">
-                    <span class="card__dot" aria-hidden="true" />
-                    {{ statusOf(service).label }}
+                  <span class="card__name">{{ service.name || service.code }}</span>
+
+                  <span class="card__meta">
+                    <span class="card__tag">{{ categoryLabel(categoryOf(service)) }}</span>
+                    <span class="card__code">{{ service.code }}</span>
+                  </span>
+
+                  <span class="card__desc">{{ descriptionOf(service) }}</span>
+
+                  <span v-if="index !== 0" class="card__foot">
+                    <span class="card__action">{{ opening === service.code ? '正在打开…' : '打开服务' }}</span>
+                    <span class="card__arrow" aria-hidden="true">↗</span>
                   </span>
                 </span>
 
-                <span class="card__name">{{ service.name || service.code }}</span>
-
-                <span class="card__meta">
-                  <span class="card__tag">{{ categoryLabel(categoryOf(service)) }}</span>
-                  <span class="card__code">{{ service.code }}</span>
+                <span v-if="index === 0" class="card__rail" aria-hidden="true">
+                  <span class="card__cta">
+                    {{ opening === service.code ? '正在打开…' : '打开服务' }}
+                    <span class="card__arrow">↗</span>
+                  </span>
+                  <span class="card__watermark card__watermark--number">{{ pad(index + 1) }}</span>
                 </span>
 
-                <span class="card__desc">{{ descriptionOf(service) }}</span>
-
-                <span class="card__foot">
-                  <span class="card__action">{{ opening === service.code ? '正在打开…' : '打开服务' }}</span>
-                  <span class="card__arrow" aria-hidden="true">↗</span>
-                </span>
+                <span
+                  v-else
+                  class="card__watermark card__watermark--letter"
+                  aria-hidden="true"
+                >{{ categoryOf(service) }}</span>
               </button>
             </div>
           </TiltCard>

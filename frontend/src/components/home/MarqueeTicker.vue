@@ -7,18 +7,32 @@ import { computed } from 'vue'
  */
 const props = defineProps({
   items: { type: Array, default: () => [] },
+  subItems: { type: Array, default: () => [] },
 })
 
-const FALLBACK = ['混沌服务器', 'HUNDUN SERVER', '自托管服务目录', '按身份显示']
+const FALLBACK = [
+  '混沌服务器',
+  'HUNDUN SERVER',
+  '自托管服务目录',
+  '按身份显示',
+  '开源自托管',
+  '服务路由',
+  'SELF-HOSTED',
+  '按需取用',
+]
+const IDENTITY_FALLBACK = ['管理员', '服务器', '朋友', '开放', '访客']
 
-const lane = computed(() => {
-  const source = (props.items || []).map((item) => String(item || '').trim()).filter(Boolean)
-  const base = source.length ? source : FALLBACK
+function fill(source, fallback) {
+  const base = (source || []).map((item) => String(item || '').trim()).filter(Boolean)
+  const pool = base.length ? base : fallback
   const repeated = []
   // 至少铺满一段足够长的内容，避免服务很少时出现空白。
-  while (repeated.length < 18) repeated.push(...base)
+  while (repeated.length < 18) repeated.push(...pool)
   return repeated
-})
+}
+
+const lane = computed(() => fill(props.items, FALLBACK))
+const subLane = computed(() => fill(props.subItems, IDENTITY_FALLBACK))
 </script>
 
 <template>
@@ -37,9 +51,9 @@ const lane = computed(() => {
     <div class="marquee__lane marquee__lane--rev">
       <div class="marquee__track marquee__track--rev">
         <div v-for="copy in 2" :key="`r-${copy}`" class="marquee__group">
-          <template v-for="(item, index) in lane" :key="`${copy}-${index}`">
-            <span class="marquee__item">{{ item }}</span>
-            <span class="marquee__diamond" />
+          <template v-for="(item, index) in subLane" :key="`${copy}-${index}`">
+            <span class="marquee__item marquee__item--sub">{{ item }}</span>
+            <span class="marquee__diamond marquee__diamond--sub" />
           </template>
         </div>
       </div>
@@ -67,6 +81,7 @@ const lane = computed(() => {
 
 .marquee__lane--rev {
   border-top: 1px solid rgba(255, 253, 247, 0.22);
+  background: var(--c-primary-deep);
 }
 
 .marquee__track {
@@ -111,6 +126,18 @@ const lane = computed(() => {
   margin: 0 18px;
   background: var(--c-primary-soft);
   transform: rotate(45deg);
+}
+
+.marquee__item--sub {
+  color: rgba(255, 253, 247, 0.78);
+  font-size: 12px;
+  letter-spacing: 0.28em;
+}
+
+.marquee__diamond--sub {
+  width: 5px;
+  height: 5px;
+  opacity: 0.68;
 }
 
 @keyframes marquee-left {

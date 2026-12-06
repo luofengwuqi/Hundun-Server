@@ -14,6 +14,10 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   loadError: { type: String, default: '' },
   marqueeItems: { type: Array, default: () => [] },
+  marqueeSubItems: { type: Array, default: () => [] },
+  serviceCount: { type: Number, default: 0 },
+  onlineCount: { type: Number, default: 0 },
+  buildLabel: { type: String, default: 'v0.1' },
 })
 
 const emit = defineEmits(['retry'])
@@ -100,7 +104,10 @@ onBeforeUnmount(() => {
                 class="hero__char-mask"
                 :style="{ '--i': index }"
               >
-                <span class="hero__char">
+                <span
+                  class="hero__char"
+                  :class="index === 0 ? 'hero__char--solid' : 'hero__char--outline'"
+                >
                   <TextPressure
                     :text="char"
                     :min-font-size="72"
@@ -136,24 +143,45 @@ onBeforeUnmount(() => {
             </svg>
           </div>
 
-          <div class="hero__seal" aria-hidden="true">
-            <div class="hero__seal-breathe">
-              <div class="hero__seal-press">
-                <svg viewBox="0 0 160 160" class="hero__seal-svg" focusable="false">
-                  <rect class="seal-bg" x="5" y="5" width="150" height="150" rx="9" />
-                  <rect class="seal-inner" x="15" y="15" width="130" height="130" rx="4" />
-                  <circle class="seal-dot" cx="80" cy="25" r="2.4" />
-                  <text class="seal-char" x="80" y="72" text-anchor="middle">馄</text>
-                  <text class="seal-char" x="80" y="118" text-anchor="middle">饨</text>
-                  <text class="seal-small" x="80" y="137" text-anchor="middle">HUNDUN</text>
-                </svg>
+          <aside class="hero__panel" aria-label="站点信息">
+            <dl class="hero__panel-list">
+              <div class="hero__panel-row">
+                <dt>IDENTITY</dt>
+                <dd>{{ loading ? '…' : identityText }}</dd>
               </div>
+              <div class="hero__panel-row">
+                <dt>SERVICES</dt>
+                <dd>{{ loading ? '…' : serviceCount }}</dd>
+              </div>
+              <div class="hero__panel-row">
+                <dt>ONLINE</dt>
+                <dd>{{ loading ? '…' : onlineCount }}</dd>
+              </div>
+              <div class="hero__panel-row">
+                <dt>BUILD</dt>
+                <dd>{{ buildLabel }}</dd>
+              </div>
+            </dl>
+
+            <div class="hero__stamp" aria-hidden="true">
+              <svg viewBox="0 0 160 160" class="hero__seal-svg" focusable="false">
+                <rect class="seal-bg" x="5" y="5" width="150" height="150" rx="9" />
+                <rect class="seal-inner" x="15" y="15" width="130" height="130" rx="4" />
+                <circle class="seal-dot" cx="80" cy="25" r="2.4" />
+                <text class="seal-char" x="80" y="72" text-anchor="middle">馄</text>
+                <text class="seal-char" x="80" y="118" text-anchor="middle">饨</text>
+                <text class="seal-small" x="80" y="137" text-anchor="middle">HUNDUN</text>
+              </svg>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
 
-      <MarqueeTicker class="hero__marquee" :items="marqueeItems" />
+      <MarqueeTicker
+        class="hero__marquee"
+        :items="marqueeItems"
+        :sub-items="marqueeSubItems"
+      />
     </div>
   </section>
 </template>
@@ -184,6 +212,9 @@ onBeforeUnmount(() => {
 }
 
 .hero__stage {
+  --panel-w: clamp(280px, 34vw, 460px);
+  --panel-gap: clamp(20px, 4vw, 56px);
+
   position: relative;
   display: flex;
   flex: 1;
@@ -202,19 +233,27 @@ onBeforeUnmount(() => {
   padding: clamp(88px, 12vh, 136px) clamp(20px, 6vw, 72px) clamp(24px, 4vh, 44px);
 }
 
+/* 桌面：左侧内容给红面板让出整块宽度，避免标题压到面板上。 */
+@media (min-width: 901px) {
+  .hero__inner {
+    padding-right: calc(var(--panel-w) + var(--panel-gap) + clamp(24px, 3vw, 48px));
+  }
+}
+
 /* 背景描边编号：压在标题右后方，滚动时上移。 */
 .hero__index {
   position: absolute;
   z-index: 0;
   top: clamp(64px, 11vh, 132px);
-  right: clamp(-20px, 0.6vw, 28px);
+  /* 锚在红面板左侧，整字留在视口内，不被面板盖住。 */
+  right: calc(var(--panel-w) + var(--panel-gap) + 16px);
   color: transparent;
   font-family: var(--font-sans);
   font-size: clamp(320px, 30vw, 420px);
   font-weight: 900;
   letter-spacing: -0.06em;
   line-height: 0.72;
-  opacity: 0.12;
+  opacity: 0.16;
   -webkit-text-stroke: 1px var(--c-ink);
   pointer-events: none;
   user-select: none;
@@ -244,7 +283,7 @@ onBeforeUnmount(() => {
 .hero__vertical {
   position: absolute;
   top: clamp(118px, 17vh, 188px);
-  right: clamp(6px, 2vw, 30px);
+  left: clamp(4px, 0.8vw, 12px);
   color: var(--c-ink-3);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -285,6 +324,23 @@ onBeforeUnmount(() => {
   animation: char-rise 0.95s var(--ease-out) both;
   animation-delay: calc(80ms + var(--i, 0) * 40ms);
   will-change: transform;
+}
+
+/* 双色套印：「混」实心馄饨红，「沌」暖黑描边、内部透出米白纸底。 */
+.hero__char--solid {
+  color: var(--c-primary);
+}
+
+.hero__char--outline {
+  color: transparent;
+  -webkit-text-stroke: 2px var(--c-ink);
+  paint-order: stroke fill;
+}
+
+@supports not (-webkit-text-stroke: 1px black) {
+  .hero__char--outline {
+    color: var(--c-ink);
+  }
 }
 
 .hero__latin {
@@ -389,59 +445,111 @@ onBeforeUnmount(() => {
   animation: stroke-draw 1.4s 0.9s var(--ease-out) forwards;
 }
 
-.hero__seal {
+/* 右侧实心红面板：四行站点信息，白字小表，底部一枚反白印章。 */
+.hero__panel {
   position: absolute;
   z-index: 3;
-  top: 46%;
-  right: clamp(16px, 8vw, 138px);
-  width: clamp(104px, 12vw, 160px);
-  transform-origin: 50% 62%;
-  animation: seal-drop 0.9s 0.64s var(--ease-spring) both;
+  top: 50%;
+  right: var(--panel-gap);
+  display: flex;
+  flex-direction: column;
+  width: var(--panel-w);
+  height: min(62vh, 560px);
+  max-height: calc(100% - 96px);
+  padding: clamp(20px, 2.6vw, 34px);
+  border-radius: 4px;
+  background: var(--c-primary);
+  color: var(--c-card);
+  box-shadow: 0 30px 70px -34px rgba(195, 39, 43, 0.65);
+  transform: translateY(-50%);
+  animation: hero-fade-up 0.8s 0.5s var(--ease-out) both;
 }
 
-.hero__seal-breathe {
-  animation: seal-breathe 8s ease-in-out 1.7s infinite;
+.hero__panel-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0;
 }
 
-.hero__seal-press {
-  transform: rotate(-9deg);
+.hero__panel-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: clamp(9px, 1.3vh, 15px) 0;
+  border-bottom: 1px solid rgba(255, 253, 247, 0.22);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  line-height: 2;
+  text-transform: uppercase;
+}
+
+.hero__panel-row:first-child {
+  border-top: 1px solid rgba(255, 253, 247, 0.22);
+}
+
+.hero__panel-row dt {
+  flex: none;
+  opacity: 0.64;
+}
+
+.hero__panel-row dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.hero__stamp {
+  flex: none;
+  width: clamp(64px, 6vw, 86px);
+  margin: 18px 0 0 auto;
+  transform: rotate(-7deg);
+  transform-origin: 50% 60%;
+  animation: stamp-breathe 8s ease-in-out 1.9s infinite;
 }
 
 .hero__seal-svg {
   display: block;
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 8px 20px rgba(195, 39, 43, 0.18));
+  filter: drop-shadow(0 8px 20px rgba(43, 38, 34, 0.18));
 }
 
-.seal-bg {
-  fill: var(--c-primary);
-}
-
-.seal-inner {
-  fill: none;
-  stroke: var(--c-card);
-  stroke-width: 1.5;
-  opacity: 0.85;
-}
-
-.seal-char {
+/* 红底上的反白印章：白底、红字。 */
+.hero__panel .seal-bg {
   fill: var(--c-card);
+}
+
+.hero__panel .seal-inner {
+  fill: none;
+  stroke: var(--c-primary);
+  stroke-width: 1.5;
+  opacity: 0.8;
+}
+
+.hero__panel .seal-char {
+  fill: var(--c-primary);
   font-family: var(--font-hand);
   font-size: 44px;
   font-weight: 700;
 }
 
-.seal-small {
-  fill: var(--c-card);
+.hero__panel .seal-small {
+  fill: var(--c-primary);
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 2.4px;
-  opacity: 0.9;
+  opacity: 0.85;
 }
 
-.seal-dot {
-  fill: var(--c-primary-soft);
+.hero__panel .seal-dot {
+  fill: var(--c-primary-deep);
 }
 
 .hero__marquee {
@@ -450,10 +558,6 @@ onBeforeUnmount(() => {
 }
 
 @media (hover: hover) {
-  .hero__seal:hover .hero__seal-press {
-    animation: seal-press 0.55s var(--ease-spring);
-  }
-
   .hero__identity:hover {
     border-color: rgba(195, 39, 43, 0.4);
   }
@@ -497,46 +601,13 @@ onBeforeUnmount(() => {
   }
 }
 
-@keyframes seal-drop {
-  0% {
-    opacity: 0;
-    transform: scale(1.4);
-  }
-  58% {
-    opacity: 1;
-    transform: scale(0.975);
-  }
-  78% {
-    transform: scale(1.015);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes seal-breathe {
+@keyframes stamp-breathe {
   0%,
   100% {
-    transform: scale(0.98);
+    transform: rotate(-7deg) scale(0.98);
   }
   50% {
-    transform: scale(1.02);
-  }
-}
-
-@keyframes seal-press {
-  0% {
-    transform: rotate(-9deg) scale(1);
-  }
-  35% {
-    transform: rotate(-9deg) scale(0.9);
-  }
-  68% {
-    transform: rotate(-9deg) scale(1.045);
-  }
-  100% {
-    transform: rotate(-9deg) scale(1);
+    transform: rotate(-7deg) scale(1.02);
   }
 }
 
@@ -571,15 +642,57 @@ onBeforeUnmount(() => {
 
   .hero__index {
     top: 84px;
-    right: -24px;
+    right: 16px;
     font-size: clamp(180px, 44vw, 260px);
-    opacity: 0.1;
+    opacity: 0.16;
   }
 
-  .hero__seal {
-    top: 38%;
-    right: 10px;
-    width: 92px;
+  /* 手机：右侧面板变成一条横向信息带，压在跑马灯上方。 */
+  .hero__panel {
+    top: auto;
+    right: 14px;
+    bottom: 10px;
+    left: 14px;
+    width: auto;
+    height: auto;
+    max-height: none;
+    padding: 8px 12px;
+    transform: none;
+  }
+
+  .hero__panel-list {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 12px;
+  }
+
+  .hero__panel-row {
+    display: block;
+    padding: 4px 0;
+    border-top: 0;
+    border-bottom: 0;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    line-height: 1.5;
+  }
+
+  .hero__panel-row:first-child {
+    border-top: 0;
+  }
+
+  .hero__panel-row dt {
+    display: block;
+    line-height: 1.5;
+  }
+
+  .hero__panel-row dd {
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: left;
+  }
+
+  .hero__stamp {
+    display: none;
   }
 
   .hero__stroke {
@@ -592,9 +705,9 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 420px) {
-  .hero__seal {
-    top: 33%;
-    width: 78px;
+  .hero__panel-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
   }
 }
 
@@ -611,20 +724,18 @@ onBeforeUnmount(() => {
   .hero__latin,
   .hero__meta,
   .hero__stroke,
-  .hero__seal,
-  .hero__seal-breathe,
   .hero__marquee {
     animation: none;
     opacity: 1;
     transform: none;
   }
 
-  .hero__seal-breathe {
+  .hero__panel {
     animation: none;
   }
 
-  .hero__seal-press {
-    transform: rotate(-9deg);
+  .hero__stamp {
+    animation: none;
   }
 
   .hero__stroke path {

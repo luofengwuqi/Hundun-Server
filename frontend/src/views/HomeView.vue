@@ -328,7 +328,36 @@ async function loadServices() {
   }
 }
 
-async function openService(service) {
+/* 点击反馈：两圈印章红外扩涟漪 + 轻微按压回弹，不改变布局。 */
+function spawnSeal(card, event) {
+  if (reducedMotion.value || !card || !event || event.detail === 0) return
+
+  const rect = card.getBoundingClientRect()
+  const x = event.clientX - rect.left
+  const y = event.clientY - rect.top
+
+  for (let ring = 0; ring < 2; ring += 1) {
+    const node = document.createElement('span')
+    node.className = 'seal-ring'
+    node.style.left = `${x}px`
+    node.style.top = `${y}px`
+    node.style.animationDelay = `${ring * 120}ms`
+    node.addEventListener('animationend', () => node.remove(), { once: true })
+    card.appendChild(node)
+  }
+
+  card.animate?.(
+    [
+      { scale: '1' },
+      { scale: '0.982', offset: 0.35 },
+      { scale: '1' },
+    ],
+    { duration: 420, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
+  )
+}
+
+async function openService(service, event) {
+  spawnSeal(event?.currentTarget, event)
   if (opening.value) return
   opening.value = service.code
   try {
@@ -560,7 +589,7 @@ onBeforeUnmount(() => {
                   :disabled="opening === service.code"
                   :aria-busy="opening === service.code ? 'true' : undefined"
                   :aria-label="`打开 ${service.name || service.code}`"
-                  @click="openService(service)"
+                  @click="openService(service, $event)"
                 >
                 <span class="card__top">
                   <span class="card__code">{{ service.code }}</span>
@@ -931,11 +960,11 @@ onBeforeUnmount(() => {
   display: inline-block;
   opacity: 0;
   translate: 0 0.45em;
-  filter: blur(3px);
+  filter: blur(6px);
 }
 
 .group__title.is-revealed .group__char {
-  animation: char-reveal 0.5s var(--ease-out) both;
+  animation: char-reveal 0.52s var(--ease-out) both;
   animation-delay: calc(var(--ci, 0) * 42ms + 60ms);
 }
 
@@ -1164,6 +1193,20 @@ onBeforeUnmount(() => {
   -webkit-line-clamp: 2;
 }
 
+/* 印章涟漪：从点击点向外扩两圈，动画结束自动移除，不参与布局。 */
+.seal-ring {
+  position: absolute;
+  z-index: -1;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 1.5px solid var(--c-primary);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: seal-spread 600ms var(--ease-out) forwards;
+}
+
 .card__foot {
   display: flex;
   align-items: center;
@@ -1343,6 +1386,33 @@ onBeforeUnmount(() => {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+@keyframes char-reveal {
+  from {
+    opacity: 0;
+    translate: 0 0.45em;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    filter: blur(0);
+  }
+}
+
+@keyframes seal-spread {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.5;
+  }
+  60% {
+    opacity: 0.24;
+  }
+  100% {
+    transform: scale(16);
+    opacity: 0;
+  }
 }
 
 @keyframes rise {

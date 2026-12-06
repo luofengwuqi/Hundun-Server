@@ -439,12 +439,19 @@ onBeforeUnmount(() => {
 
 .bento__cards {
   display: grid;
+  align-items: stretch;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(12px, 1.6vw, 20px);
 }
 
 .bento__cell {
   min-width: 0;
+}
+
+/* TiltCard 根节点自带 height:100%，在内容决定的行高下会挡住拉伸；
+   改回 auto，由 grid 的 stretch 把同行卡片统一到行高。 */
+.bento__cards > .bento__cell {
+  height: auto;
 }
 
 .bento__cell--featured {
@@ -908,18 +915,6 @@ onBeforeUnmount(() => {
 
 .state :deep(.btn) {
   margin-top: 6px;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 @keyframes seal-spread {

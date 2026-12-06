@@ -1,6 +1,9 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import AmbientField from '@/components/motion/AmbientField.vue'
+import TextPressure from '@/components/motion/TextPressure.vue'
+import TiltCard from '@/components/motion/TiltCard.vue'
 import HandWave from '@/components/HandWave.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import logoUrl from '@/assets/brand/logo.svg'
@@ -22,6 +25,18 @@ const services = ref([])
 const servicesLoading = ref(true)
 const servicesError = ref('')
 const opening = ref('')
+
+/* 动效状态：滚动收缩、数字滚动、分组标题入场。 */
+const scrolled = ref(false)
+const reducedMotion = ref(false)
+const displayCount = ref(0)
+const visibleGroups = reactive({})
+const groupSections = ref([])
+
+let countRaf = 0
+let scrollRaf = 0
+let groupObserver = null
+let motionQuery = null
 
 const IDENTITY_LABELS = {
   ADMIN: '管理员',
@@ -110,6 +125,97 @@ function descriptionOf(service) {
   const text = String(service?.description || '').trim()
   return text || '这个服务还没写简介，先进去看看。'
 }
+
+function splitChars(text) {
+  return Array.from(String(text || ''))
+}
+
+/* 卡片入场节奏：第一组 420ms 起，组间 110ms，组内 70ms。 */
+function cardDelay(groupIndex, index) {
+  return 420 + groupIndex * 110 + index * 70
+}
+
+function setupGroupObserver() {
+  if (typeof IntersectionObserver === 'undefined') return
+  groupObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const key = entry.target.dataset.key
+        if (key) visibleGroups[key] = true
+        groupObserver.unobserve(entry.target)
+      }
+    },
+    { threshold: 0.35, rootMargin: '0px 0px -8% 0px' },
+  )
+}
+
+async function observeGroups() {
+  await nextTick()
+  groupObserver?.disconnect()
+  for (const el of groupSections.value) {
+    if (!el) continue
+    const key = el.dataset.key
+    if (!key) continue
+    if (reducedMotion.value || !groupObserver) visibleGroups[key] = true
+    else groupObserver.observe(el)
+  }
+}
+
+function animateCount(target) {
+  cancelAnimationFrame(countRaf)
+  if (reducedMotion.value) {
+    displayCount.value = target
+    return
+  }
+
+  const from = displayCount.value
+  const start = performance.now()
+  const duration = 600
+  const step = (now) => {
+    const progress = Math.min(1, (now - start) / duration)
+    const eased = 1 - Math.pow(1 - progress, 3)
+    displayCount.value = Math.round(from + (target - from) * eased)
+    if (progress < 1) countRaf = requestAnimationFrame(step)
+  }
+  countRaf = requestAnimationFrame(step)
+}
+
+function onScroll() {
+  if (scrollRaf) return
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0
+    scrolled.value = window.scrollY > 40
+    if (reducedMotion.value) return
+
+    const viewport = window.innerHeight || 1
+    for (const el of groupSections.value) {
+      if (!el || !el.isConnected) continue
+      const rect = el.getBoundingClientRect()
+      const center = rect.top + rect.height / 2
+      const ratio = (center - viewport / 2) / viewport
+      const shift = Math.max(-6, Math.min(6, ratio * -8))
+      el.style.setProperty('--parallax', `${shift.toFixed(2)}px`)
+    }
+  })
+}
+
+function handleMotion(event) {
+  reducedMotion.value = event.matches
+  if (reducedMotion.value) {
+    for (const group of groups.value) visibleGroups[group.key] = true
+    for (const el of groupSections.value) el?.style.removeProperty('--parallax')
+  } else {
+    observeGroups()
+    onScroll()
+  }
+}
+
+watch([servicesLoading, totalServices], ([loadingValue, total]) => {
+  if (!loadingValue) animateCount(total)
+}, { immediate: true })
+
+watch(groups, observeGroups, { flush: 'post' })
 
 function handleUnauthorized() {
   auth.logout()
@@ -207,14 +313,31 @@ async function handleLogout() {
 }
 
 onMounted(() => {
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  reducedMotion.value = motionQuery.matches
+  motionQuery.addEventListener?.('change', handleMotion)
+
+  setupGroupObserver()
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+
   loadMe()
   loadServices()
+})
+
+onBeforeUnmount(() => {
+  cancelAnimationFrame(countRaf)
+  cancelAnimationFrame(scrollRaf)
+  groupObserver?.disconnect()
+  motionQuery?.removeEventListener?.('change', handleMotion)
+  window.removeEventListener('scroll', onScroll)
 })
 </script>
 
 <template>
   <div class="home">
-    <header class="home-bar">
+    <AmbientField />
+    <header class="home-bar" :class="{ 'home-bar--scrolled': scrolled }">
       <RouterLink class="home-bar__brand" :to="{ name: 'home' }" aria-label="Hundun Server 首页">
         <img :src="logoUrl" alt="Hundun Server" width="80" height="40" />
       </RouterLink>
@@ -235,11 +358,28 @@ onMounted(() => {
 
     <main class="home-main">
       <section class="hero" aria-labelledby="hero-title">
-        <p class="hero__kicker">Hundun Server</p>
-        <h1 id="hero-title" class="hero__title">{{ greeting }}，{{ displayName }}。</h1>
+        <p class="hero__kicker">
+          <TextPressure
+            class="hero__kicker-text"
+            text="HUNDUN SERVER"
+            :min-font-size="12"
+            :radius="150"
+            :smoothing="0.16"
+          />
+        </p>
+        <h1 id="hero-title" class="hero__title">
+          <TextPressure
+            class="hero__title-text"
+            :text="`${greeting}，${displayName}。`"
+            :min-font-size="38"
+            :smoothing="0.13"
+          />
+        </h1>
 
         <div class="hero__meta">
-          <span class="hero__tag">{{ loading ? '正在确认身份…' : `身份 · ${identityText}` }}</span>
+          <span class="hero__badge">
+            <span class="hero__tag">{{ loading ? '正在确认身份…' : `身份 · ${identityText}` }}</span>
+          </span>
           <span class="hero__note">这里只显示你这个身份能看的服务。</span>
         </div>
 
@@ -257,8 +397,11 @@ onMounted(() => {
             <h2 id="catalog-title" class="catalog__title">你的服务</h2>
             <p class="catalog__sub">按身份归置，各就各位。</p>
           </div>
-          <span class="catalog__count">
-            {{ servicesLoading ? '…' : `${totalServices} 个` }}
+          <span
+            class="catalog__count"
+            :aria-label="servicesLoading ? '正在统计服务数量' : `共 ${totalServices} 个服务`"
+          >
+            {{ servicesLoading ? '…' : `${displayCount} 个` }}
           </span>
         </header>
 
@@ -302,31 +445,47 @@ onMounted(() => {
 
         <div v-else class="catalog__groups">
           <section
-            v-for="group in groups"
+            v-for="(group, groupIndex) in groups"
             :key="group.key"
+            ref="groupSections"
             class="group"
             :class="group.className"
+            :data-key="group.key"
             :aria-labelledby="`group-${group.key || 'unknown'}`"
           >
             <header class="group__head">
               <span class="group__mark" aria-hidden="true">{{ group.key || '·' }}</span>
-              <h3 :id="`group-${group.key || 'unknown'}`" class="group__title">{{ group.label }}</h3>
+              <h3
+                :id="`group-${group.key || 'unknown'}`"
+                class="group__title"
+                :class="{ 'is-revealed': visibleGroups[group.key] }"
+              >
+                <span
+                  v-for="(char, charIndex) in splitChars(group.label)"
+                  :key="charIndex"
+                  class="group__char"
+                  :style="{ '--ci': charIndex }"
+                >{{ char }}</span>
+              </h3>
               <span class="group__count">{{ group.items.length }} 个</span>
             </header>
 
             <div class="cards">
-              <button
+              <TiltCard
                 v-for="(service, index) in group.items"
                 :key="service.code"
-                type="button"
-                class="card"
-                :class="categoryClass(service.category)"
-                :style="{ '--i': index }"
-                :disabled="opening === service.code"
-                :aria-busy="opening === service.code ? 'true' : undefined"
-                :aria-label="`打开 ${service.name || service.code}`"
-                @click="openService(service)"
+                class="cards__item"
+                :delay="cardDelay(groupIndex, index)"
               >
+                <button
+                  type="button"
+                  class="card"
+                  :class="categoryClass(service.category)"
+                  :disabled="opening === service.code"
+                  :aria-busy="opening === service.code ? 'true' : undefined"
+                  :aria-label="`打开 ${service.name || service.code}`"
+                  @click="openService(service)"
+                >
                 <span class="card__top">
                   <span class="card__code">{{ service.code }}</span>
                   <span class="card__status" :class="`card__status--${statusOf(service).tone}`">
@@ -343,7 +502,8 @@ onMounted(() => {
                   <span class="card__action">{{ opening === service.code ? '正在打开…' : '打开服务' }}</span>
                   <span class="card__arrow" aria-hidden="true">↗</span>
                 </span>
-              </button>
+                </button>
+              </TiltCard>
             </div>
           </section>
         </div>
@@ -359,6 +519,8 @@ onMounted(() => {
 
 <style scoped>
 .home {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -366,6 +528,9 @@ onMounted(() => {
 }
 
 .home-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -374,8 +539,31 @@ onMounted(() => {
   max-width: 1080px;
   margin: 0 auto;
   padding: 20px 0 16px;
+  border: 1px solid transparent;
   border-bottom: 1px dashed var(--c-line);
+  border-radius: 0;
+  transition:
+    padding 0.28s var(--ease-out),
+    top 0.28s var(--ease-out),
+    border-color 0.28s var(--ease-out),
+    border-radius 0.28s var(--ease-out),
+    background-color 0.28s var(--ease-out),
+    box-shadow 0.28s var(--ease-out),
+    backdrop-filter 0.28s var(--ease-out);
   animation: rise 0.5s var(--ease-out) both;
+}
+
+.home-bar--scrolled {
+  top: 8px;
+  padding: 10px 16px;
+  border-color: var(--c-line);
+  border-bottom-style: solid;
+  border-radius: var(--r-card);
+  background-color: var(--c-bg);
+  background-color: color-mix(in srgb, var(--c-bg) 80%, transparent);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(14px) saturate(1.05);
+  -webkit-backdrop-filter: blur(14px) saturate(1.05);
 }
 
 .home-bar__brand {
@@ -387,6 +575,11 @@ onMounted(() => {
   display: block;
   width: auto;
   height: 40px;
+  transition: height 0.28s var(--ease-out);
+}
+
+.home-bar--scrolled .home-bar__brand img {
+  height: 32px;
 }
 
 .home-bar__right {
@@ -437,27 +630,37 @@ onMounted(() => {
   color: var(--c-ink-2);
   font-family: var(--font-mono);
   font-size: var(--fs-label);
-  letter-spacing: 0.26em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
-  animation: rise 0.5s 0.04s var(--ease-out) both;
+  animation: rise 0.5s 0.06s var(--ease-out) both;
 }
 
 .hero__kicker::before {
   content: "";
+  flex: none;
   width: 24px;
   height: 1px;
   background: var(--c-primary);
 }
 
+.hero__kicker-text {
+  letter-spacing: 0.18em;
+}
+
 .hero__title {
+  max-width: 100%;
   margin-top: 12px;
   color: var(--c-ink);
   font-family: var(--font-hand);
-  font-size: var(--fs-display);
+  font-size: clamp(38px, 7vw, 66px);
   font-weight: 400;
-  line-height: 1.4;
-  letter-spacing: 0.02em;
-  animation: rise 0.58s 0.1s var(--ease-out) both;
+  line-height: 1.16;
+  letter-spacing: 0.01em;
+  animation: rise 0.7s 0.14s var(--ease-out) both;
+}
+
+.hero__title-text {
+  max-width: 100%;
 }
 
 .hero__meta {
@@ -466,7 +669,12 @@ onMounted(() => {
   align-items: center;
   gap: 10px 14px;
   margin-top: 14px;
-  animation: rise 0.58s 0.18s var(--ease-out) both;
+  animation: rise 0.58s 0.26s var(--ease-out) both;
+}
+
+.hero__badge {
+  display: inline-flex;
+  animation: badge-drop 0.74s 0.32s var(--ease-spring) both;
 }
 
 .hero__tag {
@@ -480,6 +688,13 @@ onMounted(() => {
   font-size: var(--fs-micro);
   letter-spacing: 0.02em;
   white-space: nowrap;
+  transition: transform 0.2s var(--ease-out);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hero__tag:hover {
+    animation: badge-breathe 2.8s ease-in-out infinite;
+  }
 }
 
 .hero__note {
@@ -491,7 +706,7 @@ onMounted(() => {
   width: 156px;
   max-width: 100%;
   margin: 14px 0 0 2px;
-  animation: rise 0.5s 0.26s var(--ease-out) both;
+  animation: rise 0.5s 0.38s var(--ease-out) both;
 }
 
 .hero__alert {
@@ -527,7 +742,7 @@ onMounted(() => {
   background-color: var(--c-card);
   background-image: var(--texture-grain);
   box-shadow: var(--shadow-card);
-  animation: rise 0.62s 0.22s var(--ease-out) both;
+  animation: rise 0.7s 0.34s var(--ease-out) both;
 }
 
 .catalog__head {
@@ -585,6 +800,10 @@ onMounted(() => {
   margin-bottom: 14px;
 }
 
+.group__head {
+  transform: translate3d(0, var(--parallax, 0px), 0);
+}
+
 .group__mark {
   display: inline-grid;
   flex: none;
@@ -632,6 +851,18 @@ onMounted(() => {
   letter-spacing: 0.02em;
 }
 
+.group__char {
+  display: inline-block;
+  opacity: 0;
+  translate: 0 0.45em;
+  filter: blur(3px);
+}
+
+.group__title.is-revealed .group__char {
+  animation: char-reveal 0.5s var(--ease-out) both;
+  animation-delay: calc(var(--ci, 0) * 42ms + 60ms);
+}
+
 .group__count {
   margin-left: auto;
   color: var(--c-ink-2);
@@ -647,6 +878,10 @@ onMounted(() => {
   gap: 14px;
 }
 
+.cards__item {
+  min-width: 0;
+}
+
 .card {
   --cat-line: var(--c-line);
   --cat-ink: var(--c-ink-2);
@@ -657,6 +892,7 @@ onMounted(() => {
   flex-direction: column;
   align-items: flex-start;
   width: 100%;
+  height: 100%;
   min-height: 178px;
   padding: 14px 16px;
   border: 1px solid var(--c-line);
@@ -667,9 +903,11 @@ onMounted(() => {
   font: inherit;
   text-align: left;
   box-shadow: var(--shadow-card);
-  transition: transform 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out),
+  transition:
+    transform 0.18s var(--ease-out),
+    translate 0.18s var(--ease-out),
+    box-shadow 0.18s var(--ease-out),
     border-color 0.18s var(--ease-out);
-  animation: card-in 0.48s calc(0.08s + var(--i, 0) * 0.05s) var(--ease-out) both;
 }
 
 .card::before {
@@ -724,7 +962,6 @@ onMounted(() => {
   .card:hover:not(:disabled) {
     border-color: var(--cat-line);
     box-shadow: var(--shadow-card-hover);
-    transform: translateY(-3px);
   }
 
   .card:hover:not(:disabled)::before {

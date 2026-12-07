@@ -1,14 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import AmbientField from '@/components/motion/AmbientField.vue'
-import AppButton from '@/components/ui/AppButton.vue'
-import HeroStage from '@/components/home/HeroStage.vue'
-import BentoGrid from '@/components/home/BentoGrid.vue'
-import StatsStrip from '@/components/home/StatsStrip.vue'
+import SiteMasthead from '@/components/home/SiteMasthead.vue'
+import IndexHero from '@/components/home/IndexHero.vue'
+import ServiceIndex from '@/components/home/ServiceIndex.vue'
 import SealStamp from '@/components/SealStamp.vue'
 import { buildLabel } from '@/config'
-import logoUrl from '@/assets/brand/logo.svg'
 import { logout as logoutRequest } from '@/api/auth'
 import { getServiceEntry, getServices } from '@/api/services'
 import { ApiError } from '@/api/http'
@@ -22,14 +19,12 @@ const toast = useToastStore()
 const loading = ref(true)
 const loadError = ref('')
 const signingOut = ref(false)
+let redirecting = false
 
 const services = ref([])
 const servicesLoading = ref(true)
 const servicesError = ref('')
 const opening = ref('')
-
-const scrolled = ref(false)
-let scrollRaf = 0
 
 const IDENTITY_LABELS = {
   ADMIN: '管理员',
@@ -40,20 +35,22 @@ const IDENTITY_LABELS = {
 
 /* 分组顺序按 DESIGN.md §6.2：O → S → F → A。 */
 const CATEGORY_ORDER = ['O', 'S', 'F', 'A']
-const CATEGORY_LABELS = {
-  A: '管理',
-  S: '服务器',
-  O: '开放',
-  F: '朋友',
+const CATEGORY_META = {
+  A: { label: '管理', en: 'ADMIN' },
+  S: { label: '服务器', en: 'SERVER' },
+  O: { label: '开放', en: 'OPEN' },
+  F: { label: '朋友', en: 'FRIEND' },
 }
 
-const displayName = computed(() => auth.user?.username || '朋友')
+const displayName = computed(() => auth.user?.username || '')
 
-const identityText = computed(() => {
+const identityLabels = computed(() => {
   const list = auth.user?.identities
-  if (!Array.isArray(list) || list.length === 0) return '访客'
-  return list.map((item) => IDENTITY_LABELS[item] || item).join(' / ')
+  if (!Array.isArray(list) || list.length === 0) return ['访客']
+  return list.map((item) => IDENTITY_LABELS[item] || item)
 })
+
+const identityText = computed(() => identityLabels.value.join(' / '))
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
@@ -73,10 +70,6 @@ const preparingCount = computed(
   () => services.value.filter((service) => String(service?.status).toLowerCase() === 'preparing').length,
 )
 
-const identityCount = computed(() =>
-  Array.isArray(auth.user?.identities) ? auth.user.identities.length : 0,
-)
-
 const groups = computed(() => {
   const buckets = new Map()
   for (const service of services.value) {
@@ -90,66 +83,36 @@ const groups = computed(() => {
     .filter((key) => !CATEGORY_ORDER.includes(key))
     .sort()
 
-  return [...known, ...rest].map((key) => ({
-    key,
-    label: CATEGORY_LABELS[key] || key || '其他',
-    items: buckets.get(key),
-    className: `group--${(key || 'unknown').toLowerCase()}`,
-  }))
-})
-
-const MARQUEE_BRANDS = ['HUNDUN SERVER', '自托管服务目录', '按身份显示', '开源自托管']
-const MARQUEE_FALLBACK = [
-  '大肥鱼',
-  'HUNDUN SERVER',
-  '文件存档',
-  '自托管服务目录',
-  'Uptime Kuma',
-  '按身份显示',
-  '混沌服务器',
-  'SELF-HOSTED',
-]
-const MARQUEE_IDENTITIES = ['管理员', '服务器', '朋友', '开放', '访客']
-
-/** 服务名与品牌词交替，至少 8 条一轮，避免读起来只有两个名字在循环。 */
-const marqueeItems = computed(() => {
-  const names = [
-    ...new Set(
-      services.value
-        .map((service) => service?.name || service?.code)
-        .filter(Boolean),
-    ),
-  ]
-  if (names.length === 0) return MARQUEE_FALLBACK
-
-  const rounds = Math.max(names.length, MARQUEE_BRANDS.length, 4)
-  const merged = []
-  for (let i = 0; i < rounds; i += 1) {
-    merged.push(names[i % names.length])
-    merged.push(MARQUEE_BRANDS[i % MARQUEE_BRANDS.length])
-  }
-
-  const items = [...new Set(merged)]
-  for (const word of MARQUEE_FALLBACK) {
-    if (items.length >= 8) break
-    if (!items.includes(word)) items.push(word)
-  }
-  return items
-})
-
-const marqueeSubItems = MARQUEE_IDENTITIES
-
-const footerText = `HUNDUN SERVER · SELF-HOSTED · ${buildLabel} · 按身份显示 · 2026`
-
-function onScroll() {
-  if (scrollRaf) return
-  scrollRaf = requestAnimationFrame(() => {
-    scrollRaf = 0
-    scrolled.value = window.scrollY > 48
+  return [...known, ...rest].map((key) => {
+    const meta = CATEGORY_META[key] || { label: key || '其他', en: 'OTHER' }
+    return {
+      key,
+      label: meta.label,
+      en: meta.en,
+      items: buckets.get(key),
+    }
   })
-}
+})
+
+const categoryCounts = computed(() =>
+  groups.value.map((group) => ({
+    key: group.key,
+    label: group.label,
+    count: group.items.length,
+  })),
+)
+
+const footerCount = computed(() => {
+  if (servicesLoading.value) return '正在取服务清单…'
+  if (servicesError.value) return '服务清单未取到'
+  return `共 ${totalServices.value} 个服务 · 按身份显示`
+})
+
+const year = new Date().getFullYear()
 
 function handleUnauthorized() {
+  if (redirecting) return
+  redirecting = true
   auth.logout()
   toast.push('登录状态已失效，请重新登录。', 'error')
   router.replace({ name: 'login', query: { redirect: '/home' } })
@@ -191,7 +154,7 @@ async function loadServices() {
   }
 }
 
-async function openService(service, event) {
+async function openService(service) {
   if (opening.value) return
   opening.value = service.code
   try {
@@ -200,8 +163,29 @@ async function openService(service, event) {
       toast.push('这个服务还没配好入口，晚点再来。', 'error')
       return
     }
-    const opened = window.open(entry.url, '_blank', 'noopener')
-    if (!opened) {
+
+    // D013：以 / 开头走站内路由，其余新标签打开。
+    const isInternal = entry.url.startsWith('/') && !entry.url.startsWith('//')
+    if (isInternal) {
+      const resolved = router.resolve(entry.url)
+      if (!resolved.name) {
+        toast.push('这个站内页面还在建设中。', 'info')
+        return
+      }
+      router.push(entry.url)
+      return
+    }
+
+    if (!/^https?:\/\//i.test(entry.url)) {
+      toast.push('这个服务的入口格式不对，请联系管理员。', 'error')
+      return
+    }
+
+    const opened = window.open(entry.url, '_blank')
+    if (opened) {
+      // 保留新标签，但切断 opener，避免目标页反向操作本页。
+      opened.opener = null
+    } else {
       toast.push('浏览器拦下了新标签，允许弹窗后再试一次。', 'info')
     }
   } catch (error) {
@@ -245,71 +229,39 @@ async function handleLogout() {
 }
 
 onMounted(() => {
-  window.addEventListener('scroll', onScroll, { passive: true })
-  onScroll()
   loadMe()
   loadServices()
-})
-
-onBeforeUnmount(() => {
-  cancelAnimationFrame(scrollRaf)
-  window.removeEventListener('scroll', onScroll)
 })
 </script>
 
 <template>
   <div class="home">
-    <AmbientField />
-    <div class="home__halftone" aria-hidden="true" />
+    <SiteMasthead
+      :display-name="displayName"
+      :identities="identityLabels"
+      :loading="loading"
+      :signing-out="signingOut"
+      @logout="handleLogout"
+    />
 
-    <header class="site-bar" :class="{ 'site-bar--scrolled': scrolled }">
-      <div class="site-bar__inner">
-        <RouterLink class="site-bar__brand" :to="{ name: 'home' }" aria-label="Hundun Server 首页">
-          <img :src="logoUrl" alt="Hundun Server" width="80" height="40" />
-        </RouterLink>
-
-        <p class="site-bar__mid" aria-hidden="true">SELF-HOSTED · 服务路由</p>
-
-        <div class="site-bar__right">
-          <span class="site-bar__user" :title="displayName">{{ displayName }}</span>
-          <span class="site-bar__sep" aria-hidden="true">·</span>
-          <AppButton
-            class="site-bar__logout"
-            variant="text"
-            :loading="signingOut"
-            @click="handleLogout"
-          >
-            {{ signingOut ? '正在退出…' : '退出' }}
-          </AppButton>
-        </div>
-      </div>
-    </header>
-
-    <main class="home-main">
-      <HeroStage
+    <main class="home__main">
+      <IndexHero
         :greeting="greeting"
         :display-name="displayName"
         :identity-text="identityText"
         :loading="loading"
+        :services-loading="servicesLoading"
         :load-error="loadError"
-        :marquee-items="marqueeItems"
-        :marquee-sub-items="marqueeSubItems"
+        :services-error="servicesError"
         :service-count="totalServices"
         :online-count="onlineCount"
+        :preparing-count="preparingCount"
+        :category-counts="categoryCounts"
         :build-label="buildLabel"
         @retry="loadMe"
       />
 
-      <StatsStrip
-        :visible="totalServices"
-        :online="onlineCount"
-        :preparing="preparingCount"
-        :identities="identityCount"
-        :loading="loading || servicesLoading"
-      />
-
-      <BentoGrid
-        class="panel"
+      <ServiceIndex
         :groups="groups"
         :loading="servicesLoading"
         :error="servicesError"
@@ -321,248 +273,91 @@ onBeforeUnmount(() => {
     </main>
 
     <footer class="home-foot">
-      <p class="home-foot__text">{{ footerText }}</p>
-      <SealStamp class="home-foot__seal" />
+      <p class="home-foot__count">{{ footerCount }}</p>
+      <p class="home-foot__mid">HUNDUN SERVER · SELF-HOSTED · {{ buildLabel }}</p>
+      <div class="home-foot__stamp">
+        <SealStamp />
+        <span class="home-foot__stamp-text">馄饨制造 · {{ year }}</span>
+      </div>
     </footer>
   </div>
 </template>
 
 <style scoped>
 .home {
-  position: relative;
-  z-index: 1;
   min-height: 100dvh;
+  border-top: 4px solid var(--c-primary);
 }
 
-/* 印刷质感：红色网点 + 极淡斜向红条，压在内容下方。 */
-.home__halftone {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  background-image: radial-gradient(
-    circle,
-    rgba(195, 39, 43, 0.05) 0.8px,
-    transparent 0.8px
-  );
-  background-size: 6px 6px;
-  pointer-events: none;
-}
-
-.home__halftone::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    3deg,
-    rgba(195, 39, 43, 0.03) 0,
-    rgba(195, 39, 43, 0.03) 1px,
-    transparent 1px,
-    transparent 14px
-  );
-}
-
-.site-bar {
-  position: fixed;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 50;
-  padding: 18px clamp(16px, 5vw, 64px);
-  transition: padding 0.3s var(--ease-out);
-  animation: bar-in 0.6s 0.1s var(--ease-out) both;
-}
-
-.site-bar__inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  width: 100%;
-  max-width: 1240px;
+.home__main {
+  width: min(var(--w-page), calc(100% - clamp(32px, 7vw, 112px)));
   margin: 0 auto;
-  padding: 8px 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  transition:
-    padding 0.3s var(--ease-out),
-    border-color 0.3s var(--ease-out),
-    background-color 0.3s var(--ease-out),
-    box-shadow 0.3s var(--ease-out),
-    backdrop-filter 0.3s var(--ease-out);
-}
-
-.site-bar--scrolled {
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.site-bar--scrolled .site-bar__inner {
-  padding: 8px 18px;
-  border-color: var(--c-line);
-  background-color: var(--c-bg);
-  background-color: color-mix(in srgb, var(--c-bg) 82%, transparent);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: blur(14px) saturate(1.05);
-  -webkit-backdrop-filter: blur(14px) saturate(1.05);
-}
-
-.site-bar__brand {
-  display: block;
-  flex: none;
-  line-height: 0;
-}
-
-.site-bar__brand img {
-  display: block;
-  width: auto;
-  height: 38px;
-  transition: height 0.3s var(--ease-out);
-}
-
-.site-bar--scrolled .site-bar__brand img {
-  height: 30px;
-}
-
-.site-bar__mid {
-  flex: 1;
-  overflow: hidden;
-  color: var(--c-ink-3);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.3em;
-  line-height: 1;
-  text-align: center;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.site-bar__right {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-small);
-}
-
-.site-bar__user {
-  overflow: hidden;
-  max-width: 36vw;
-  color: var(--c-ink);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.site-bar__sep {
-  color: var(--c-ink-3);
-}
-
-.site-bar__logout {
-  font-size: var(--fs-small);
-}
-
-.home-main {
-  position: relative;
-  z-index: 2;
-}
-
-/* 服务面板：统计条之后入场，留一点呼吸不压住统计带。 */
-.panel {
-  position: relative;
-  z-index: 3;
-  width: min(1240px, calc(100% - clamp(20px, 5vw, 88px)));
-  margin: clamp(20px, 3vw, 44px) auto 0;
+  padding-bottom: clamp(48px, 7vw, 88px);
 }
 
 .home-foot {
-  position: relative;
-  z-index: 2;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 16px;
   align-items: center;
-  justify-content: center;
-  width: min(1240px, calc(100% - 40px));
+  width: min(var(--w-page), calc(100% - clamp(32px, 7vw, 112px)));
   margin: 0 auto;
-  padding: 22px 0 40px;
+  padding: 20px 0 36px;
   border-top: 1px solid var(--c-line);
 }
 
-.home-foot__text {
-  padding: 0 56px;
+.home-foot__count {
+  color: var(--c-ink-2);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.02em;
+}
+
+.home-foot__mid {
   color: var(--c-ink-2);
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.2em;
-  line-height: 1.8;
+  font-size: 11px;
+  letter-spacing: 0.16em;
   text-align: center;
-  text-transform: uppercase;
 }
 
-.home-foot__seal {
-  position: absolute;
-  top: 18px;
-  right: 0;
-  transform: scale(0.82) rotate(-6deg);
-  transform-origin: 100% 0;
+.home-foot__stamp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: end;
 }
 
-@keyframes bar-in {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (max-width: 900px) {
-  .site-bar__mid {
-    display: none;
-  }
+.home-foot__stamp-text {
+  color: var(--c-ink-3);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 @media (max-width: 720px) {
-  .site-bar {
-    padding: 12px 14px;
+  .home {
+    border-top-width: 3px;
   }
 
-  .site-bar__brand img {
-    height: 32px;
-  }
-
-  .site-bar--scrolled .site-bar__brand img {
-    height: 26px;
-  }
-
-  .site-bar--scrolled .site-bar__inner {
-    padding: 6px 14px;
-  }
-
-  .site-bar__user {
-    max-width: 28vw;
-  }
-
-  .panel {
-    width: calc(100% - 24px);
-    margin-top: 16px;
+  .home__main {
+    width: calc(100% - 28px);
   }
 
   .home-foot {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    gap: 10px;
+    width: calc(100% - 28px);
     padding: 18px 0 30px;
   }
 
-  .home-foot__text {
-    padding: 0;
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    line-height: 1.9;
+  .home-foot__mid {
+    text-align: left;
   }
 
-  .home-foot__seal {
-    display: none;
+  .home-foot__stamp {
+    justify-self: start;
+    margin-top: 2px;
   }
 }
 </style>

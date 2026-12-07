@@ -43,6 +43,9 @@
   --fs-small: 15px;
   --fs-micro: 13px;
   --fs-label: 12px;
+  /* 首页索引：只放大标题尺度，不新增色值 */
+  --fs-hero: clamp(36px, 4.8vw, 64px);
+  --fs-section: clamp(24px, 2.6vw, 34px);
 
   /* 间距（4px 基数） */
   --sp-1: 4px;
@@ -57,6 +60,12 @@
   --r-card: 16px;
   --r-input: 10px;
   --r-pill: 999px;
+
+  /* 布局 */
+  --w-page: 1200px;
+  /* 索引行与表头的列宽，两处共用，避免对不齐 */
+  --cols-index: 64px minmax(0, 1fr) 104px 88px;
+  --gap-index: 18px;
 
   /* 阴影：轻，不要重投影 */
   --shadow-card: 0 1px 2px rgba(43, 38, 34, 0.04), 0 4px 16px rgba(43, 38, 34, 0.05);

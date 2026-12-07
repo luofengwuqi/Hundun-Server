@@ -5,7 +5,10 @@ export function getServices() {
   return request('/services')
 }
 
-/** 按服务取入口（GET /api/services/{code}/entry，D018）；不可见 403、不存在 404。 */
+/**
+ * 按服务取入口（GET /api/services/{code}/entry，D018）。
+ * 可见 → { code, url }；存在但不可见 → 403；不存在 → 404。
+ */
 export function getServiceEntry(code) {
   return request(`/services/${encodeURIComponent(code)}/entry`)
 }

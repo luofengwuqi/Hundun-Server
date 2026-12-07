@@ -1,53 +1,42 @@
-/* 视觉 token —— 唯一来源 docs/DESIGN.md，不得在组件里临时发挥。 */
+/*
+ * 设计 token —— 唯一来源是 docs/DESIGN.md，这里只是把它翻译成 CSS 变量。
+ * 改色板/字号/圆角请先改 DESIGN.md，再同步这里，不要在组件里临时发挥。
+ */
 :root {
   /* 色板 */
   --c-primary: #c3272b;
   --c-primary-deep: #9e1f22;
   --c-primary-soft: #fbeae8;
-
   --c-bg: #fff8e8;
   --c-card: #fffdf7;
-  --c-ink: #2b2622;
-  --c-ink-2: #6b6257;
-  --c-ink-3: #9a9084;
-  --c-line: #ebdfc9;
-
+  --c-text: #2b2622;
+  --c-text-2: #6b6257;
+  --c-text-3: #9a9084;
+  --c-border: #ebdfc9;
   --c-success: #3b8a4e;
   --c-warn: #b5762a;
   --c-error: #a11d20;
 
-  /* 四类服务标签（本轮未用到，先定义，避免后续各写各的） */
-  --c-a-ink: #5a3f80;
-  --c-a-bg: #f0eaf7;
-  --c-a-line: #7a5aa6;
-  --c-s-ink: #1f5a65;
-  --c-s-bg: #e6f3f4;
-  --c-s-line: #2f7c8a;
-  --c-o-ink: #2a6136;
-  --c-o-bg: #eaf3dc;
-  --c-o-line: #3b8a4e;
-  --c-f-ink: #7e5216;
-  --c-f-bg: #f8eedf;
-  --c-f-line: #b5762a;
+  /* 四类服务标签：文字 / 底色 / 描边 */
+  --cat-a-text: #5a3f80;
+  --cat-a-bg: #f0eaf7;
+  --cat-a-border: #7a5aa6;
+  --cat-s-text: #1f5a65;
+  --cat-s-bg: #e6f3f4;
+  --cat-s-border: #2f7c8a;
+  --cat-o-text: #2a6136;
+  --cat-o-bg: #eaf3dc;
+  --cat-o-border: #3b8a4e;
+  --cat-f-text: #7e5216;
+  --cat-f-bg: #f8eedf;
+  --cat-f-border: #b5762a;
 
-  /* 字体 */
-  --font-sans: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --font-mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
-  /* 手写体（DESIGN.md §3：仅品牌大标题与手绘点缀，可选加载；字体未到时回退楷体） */
-  --font-hand: "LXGW WenKai", "LXGW WenKai Lite", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif;
+  /* 字体：正文走中文系统栈；手写体只给标题与品牌点缀 */
+  --font-body: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --font-display: 'LXGW WenKai', 'Kaiti SC', 'STKaiti', var(--font-body);
+  --font-mono: ui-monospace, 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
 
-  /* 字号 */
-  --fs-display: 32px;
-  --fs-title: 24px;
-  --fs-body: 17px;
-  --fs-small: 15px;
-  --fs-micro: 13px;
-  --fs-label: 12px;
-  /* 首页索引：只放大标题尺度，不新增色值 */
-  --fs-hero: clamp(36px, 4.8vw, 64px);
-  --fs-section: clamp(24px, 2.6vw, 34px);
-
-  /* 间距（4px 基数） */
+  /* 间距（基数 4px） */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -58,30 +47,16 @@
 
   /* 圆角 */
   --r-card: 16px;
-  --r-input: 10px;
+  --r-ctl: 10px;
   --r-pill: 999px;
+  --r-badge: 5px;
 
-  /* 布局 */
-  --w-page: 1200px;
-  /* 索引行与表头的列宽，两处共用，避免对不齐 */
-  --cols-index: 64px minmax(0, 1fr) 104px 88px;
-  --gap-index: 18px;
-
-  /* 阴影：轻，不要重投影 */
+  /* 阴影：很轻，不抢戏 */
   --shadow-card: 0 1px 2px rgba(43, 38, 34, 0.04), 0 4px 16px rgba(43, 38, 34, 0.05);
   --shadow-card-hover: 0 4px 8px rgba(43, 38, 34, 0.06), 0 8px 24px rgba(43, 38, 34, 0.08);
-  --shadow-tab: 0 1px 2px rgba(43, 38, 34, 0.06);
 
-  /* 焦点圈 */
-  --ring: 0 0 0 3px rgba(195, 39, 43, 0.14);
-  --ring-error: 0 0 0 3px rgba(161, 29, 32, 0.12);
-
-  /* 背景纸纹：极轻的点状颗粒，避免大面积纯色的塑料感 */
-  --texture-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='4' cy='4' r='0.8' fill='%232B2622' fill-opacity='0.04'/%3E%3C/svg%3E");
-  /* 更细的纸纤维颗粒：叠加在纸纹上，透明度 0.02，不形成色块 */
-  --texture-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg fill='%232B2622' fill-opacity='0.02'%3E%3Ccircle cx='18' cy='24' r='0.6'/%3E%3Ccircle cx='67' cy='13' r='0.5'/%3E%3Ccircle cx='112' cy='31' r='0.7'/%3E%3Ccircle cx='143' cy='9' r='0.5'/%3E%3Ccircle cx='41' cy='58' r='0.6'/%3E%3Ccircle cx='91' cy='72' r='0.5'/%3E%3Ccircle cx='132' cy='64' r='0.6'/%3E%3Ccircle cx='12' cy='96' r='0.5'/%3E%3Ccircle cx='59' cy='108' r='0.7'/%3E%3Ccircle cx='104' cy='101' r='0.5'/%3E%3Ccircle cx='149' cy='119' r='0.6'/%3E%3Ccircle cx='31' cy='142' r='0.5'/%3E%3Ccircle cx='78' cy='151' r='0.6'/%3E%3Ccircle cx='123' cy='139' r='0.5'/%3E%3C/g%3E%3C/svg%3E");
-
-  --ease-out: cubic-bezier(0.22, 0.7, 0.3, 1);
-  /* 弹簧曲线：只用于印章按压这类小物件的回弹 */
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* 动效 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-base: 260ms;
 }

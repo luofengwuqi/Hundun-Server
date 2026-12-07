@@ -13,6 +13,6 @@ export function setToken(token) {
     if (token) localStorage.setItem(TOKEN_KEY, token)
     else localStorage.removeItem(TOKEN_KEY)
   } catch {
-    /* 隐私模式下 localStorage 不可用时静默降级为内存态 */
+    /* 隐私模式下 localStorage 不可用，退化为本次页面有效的内存态 */
   }
 }

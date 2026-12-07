@@ -1,597 +1,310 @@
+<template>
+  <main class="register">
+    <div class="card form-card reveal">
+      <RouterLink to="/login" class="back">
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M15 9H4M8 4.5 3.5 9 8 13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        回去登录
+      </RouterLink>
+
+      <hgroup class="head">
+        <h1 class="title-page">注册</h1>
+        <HandWave :width="72" />
+      </hgroup>
+      <p class="text-muted lead">
+        填个用户名、邮箱和密码就行。邀请码可以不填——不填就是<span class="pill pill-id-GUEST">游客</span>，只能进开放区。
+      </p>
+
+      <form class="form" novalidate @submit.prevent="submit">
+        <div v-if="formError && !inviteError" class="alert" role="alert">{{ formError }}</div>
+
+        <div class="field">
+          <label class="field-label" for="reg-username">用户名</label>
+          <input
+            id="reg-username"
+            v-model.trim="form.username"
+            class="input"
+            type="text"
+            autocomplete="username"
+            maxlength="32"
+            placeholder="1–32 个字符，登录时用"
+            :aria-invalid="errors.username ? 'true' : 'false'"
+            @blur="touch('username')"
+          />
+          <span v-if="errors.username" class="field-error">{{ errors.username }}</span>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="reg-email">邮箱</label>
+          <input
+            id="reg-email"
+            v-model.trim="form.email"
+            class="input"
+            type="email"
+            autocomplete="email"
+            maxlength="128"
+            placeholder="用于邮箱登录和接收验证码"
+            :aria-invalid="errors.email ? 'true' : 'false'"
+            @blur="touch('email')"
+          />
+          <span v-if="errors.email" class="field-error">{{ errors.email }}</span>
+        </div>
+
+        <div class="two">
+          <div class="field">
+            <label class="field-label" for="reg-password">密码</label>
+            <div class="input-group">
+              <input
+                id="reg-password"
+                v-model="form.password"
+                class="input"
+                :type="showPassword ? 'text' : 'password'"
+                autocomplete="new-password"
+                maxlength="20"
+                placeholder="6–20 位"
+                :aria-invalid="errors.password ? 'true' : 'false'"
+                @blur="touch('password')"
+              />
+              <button type="button" class="btn btn-ghost btn-sm" :aria-pressed="showPassword" @click="showPassword = !showPassword">
+                {{ showPassword ? '隐藏' : '显示' }}
+              </button>
+            </div>
+            <span v-if="errors.password" class="field-error">{{ errors.password }}</span>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="reg-confirm">再输一遍</label>
+            <input
+              id="reg-confirm"
+              v-model="form.confirm"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              maxlength="20"
+              placeholder="确认密码"
+              :aria-invalid="errors.confirm ? 'true' : 'false'"
+              @blur="touch('confirm')"
+            />
+            <span v-if="errors.confirm" class="field-error">{{ errors.confirm }}</span>
+          </div>
+        </div>
+
+        <div class="field invite" :class="{ 'invite-bad': inviteError }">
+          <label class="field-label" for="reg-invite">
+            邀请码
+            <span class="text-faint">选填</span>
+          </label>
+          <input
+            id="reg-invite"
+            v-model.trim="form.inviteCode"
+            class="input"
+            type="text"
+            maxlength="32"
+            placeholder="有的话填上，会按码预设的身份注册"
+            autocomplete="off"
+            :aria-invalid="inviteError ? 'true' : 'false'"
+          />
+          <!-- A09：邀请码无效 / 过期 / 用尽 → 提示，并可一键改为无码注册（游客） -->
+          <div v-if="inviteError" class="invite-help" role="alert">
+            <span class="field-error">{{ inviteError }}</span>
+            <button type="button" class="btn btn-ghost btn-sm" @click="dropInvite">不填了，直接注册为游客</button>
+          </div>
+          <span v-else class="field-hint">没有邀请码？留空即可。</span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" :disabled="auth.pending">
+          <span v-if="auth.pending" class="spinner" aria-hidden="true"></span>
+          {{ auth.pending ? '正在注册…' : form.inviteCode ? '用邀请码注册' : '注册为游客' }}
+        </button>
+      </form>
+    </div>
+  </main>
+</template>
+
 <script setup>
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import BrandPanel from '@/components/BrandPanel.vue'
-import SealStamp from '@/components/SealStamp.vue'
-import AppButton from '@/components/ui/AppButton.vue'
-import AppField from '@/components/ui/AppField.vue'
-import { ApiError } from '@/api/http'
+import { RouterLink, useRouter } from 'vue-router'
+import HandWave from '@/components/HandWave.vue'
 import { useAuthStore } from '@/stores/auth'
-import { useToastStore } from '@/stores/toast'
 
-const router = useRouter()
 const auth = useAuthStore()
-const toast = useToastStore()
+const router = useRouter()
 
-const form = reactive({
-  inviteCode: '',
-  username: '',
-  email: '',
-  password: '',
-  confirm: '',
-})
-
-const errors = reactive({
-  inviteCode: '',
-  username: '',
-  email: '',
-  password: '',
-  confirm: '',
-})
-
+const form = reactive({ username: '', email: '', password: '', confirm: '', inviteCode: '' })
+const errors = reactive({ username: '', email: '', password: '', confirm: '' })
 const formError = ref('')
+const inviteError = ref('')
 const showPassword = ref(false)
-const showConfirm = ref(false)
 
-const fieldIds = {
-  inviteCode: 'register-invite',
-  username: 'register-username',
-  email: 'register-email',
-  password: 'register-password',
-  confirm: 'register-confirm',
+const RULES = {
+  username: (value) => {
+    if (!value) return '请填写用户名。'
+    if (value.length > 32) return '用户名最多 32 个字符。'
+    return ''
+  },
+  email: (value) => {
+    if (!value) return '请填写邮箱。'
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return '邮箱格式不太对。'
+    return ''
+  },
+  password: (value) => {
+    if (!value) return '请填写密码。'
+    if (value.length < 6 || value.length > 20) return '密码长度需在 6–20 位之间。'
+    return ''
+  },
+  confirm: (value) => {
+    if (value !== form.password) return '两次输入的密码不一样。'
+    return ''
+  },
 }
 
-const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+function touch(key) {
+  errors[key] = RULES[key](form[key])
+}
 
-function clearErrors() {
-  Object.keys(errors).forEach((key) => {
-    errors[key] = ''
+function validateAll() {
+  let ok = true
+  Object.keys(RULES).forEach((key) => {
+    touch(key)
+    if (errors[key]) ok = false
   })
+  return ok
+}
+
+function dropInvite() {
+  form.inviteCode = ''
+  inviteError.value = ''
+}
+
+async function submit() {
   formError.value = ''
-}
+  inviteError.value = ''
+  if (!validateAll()) return
 
-function clearError(key) {
-  errors[key] = ''
-  formError.value = ''
-}
-
-function validate() {
-  clearErrors()
-  const username = form.username.trim()
-
-  if (!username) errors.username = '先给自己起个用户名。'
-  else if (username.length > 32) errors.username = '用户名最多 32 个字符。'
-
-  if (!form.email.trim()) errors.email = '填一个邮箱，以后收验证码要用。'
-  else if (!isEmail(form.email)) errors.email = '这个邮箱格式不太对，检查一下。'
-  else if (form.email.trim().length > 128) errors.email = '邮箱太长了。'
-
-  if (!form.password) errors.password = '设置一个密码。'
-  else if (form.password.length < 6) errors.password = '密码至少 6 位。'
-  else if (form.password.length > 20) errors.password = '密码最多 20 位。'
-
-  if (!form.confirm) errors.confirm = '再输入一次密码。'
-  else if (form.confirm !== form.password) errors.confirm = '两次输入的密码不一致。'
-
-  if (form.inviteCode.trim().length > 32) errors.inviteCode = '邀请码最多 32 个字符。'
-
-  return !Object.values(errors).some(Boolean)
-}
-
-function focusFirstError() {
-  const key = Object.keys(errors).find((name) => errors[name])
-  if (key) document.getElementById(fieldIds[key])?.focus()
-}
-
-function applyApiError(error) {
-  if (!(error instanceof ApiError)) {
-    formError.value = '连不上服务器，请确认网络后再试。'
-    return
-  }
-
-  if (error.status === 409) {
-    const message = error.message || ''
-    if (message.includes('用户名')) errors.username = `${message}，换一个试试。`
-    else if (message.includes('邮箱')) errors.email = `${message}，换一个，或直接去登录。`
-    else if (message.includes('邀请码')) {
-      errors.inviteCode = `${message}。没有邀请码可以留空，注册为访客。`
-    } else formError.value = message
-    focusFirstError()
-    return
-  }
-
-  if (error.status === 429) {
-    formError.value = '尝试太频繁，歇一会儿再试。'
-  } else if (error.status === 503) {
-    formError.value = '注册服务暂未开启，请稍后再试。'
-  } else {
-    formError.value = error.message || '注册失败，请稍后再试。'
-  }
-}
-
-async function handleSubmit() {
-  formError.value = ''
-  if (!validate()) {
-    focusFirstError()
-    return
-  }
+  const payload = { username: form.username, email: form.email, password: form.password }
+  if (form.inviteCode) payload.inviteCode = form.inviteCode
 
   try {
-    const user = await auth.register({
-      username: form.username.trim(),
-      email: form.email.trim(),
-      password: form.password,
-      inviteCode: form.inviteCode.trim() || null,
-    })
-    toast.push(`注册成功，欢迎你，${user?.username || '新朋友'}。`, 'success')
-    router.replace({ name: 'home' })
+    await auth.register(payload)
+    router.replace('/')
   } catch (error) {
-    applyApiError(error)
+    // 409：邀请码无效 / 过期 / 已用尽（IMPLEMENTATION §7.4）
+    if (error.status === 409 && form.inviteCode) inviteError.value = error.message
+    else formError.value = error.message
   }
 }
 </script>
 
-<template>
-  <div class="register-page">
-    <span class="register-rail" aria-hidden="true">馄饨 · 内部服务导航</span>
-
-    <main class="register-shell">
-      <BrandPanel class="register-shell__brand" />
-
-      <section class="register-panel" aria-label="注册">
-        <div class="register-card">
-          <SealStamp class="register-card__seal" />
-
-          <header class="register-card__head">
-            <span class="register-card__rule" aria-hidden="true" />
-            <h2 class="register-card__title">注册</h2>
-            <p class="register-card__sub">先留个名字，再挑身份进门。</p>
-          </header>
-
-          <form class="register-form" novalidate @submit.prevent="handleSubmit">
-            <div class="invite">
-              <AppField
-                id="register-invite"
-                v-model="form.inviteCode"
-                label="邀请码"
-                placeholder="有就填，没有留空"
-                autocomplete="off"
-                :maxlength="32"
-                :error="errors.inviteCode"
-                @update:model-value="clearError('inviteCode')"
-              >
-                <template #label-extra>
-                  <span class="invite__tag">选填</span>
-                </template>
-              </AppField>
-              <p class="invite__note">
-                没有邀请码可以留空，注册为访客；有邀请码就按邀请码里的身份进门。
-              </p>
-            </div>
-
-            <AppField
-              id="register-username"
-              v-model="form.username"
-              label="用户名"
-              placeholder="你想在这里被怎么称呼"
-              autocomplete="username"
-              :maxlength="32"
-              :error="errors.username"
-              @update:model-value="clearError('username')"
-            />
-
-            <AppField
-              id="register-email"
-              v-model="form.email"
-              label="邮箱"
-              type="email"
-              placeholder="you@example.com"
-              autocomplete="email"
-              inputmode="email"
-              :maxlength="128"
-              :error="errors.email"
-              @update:model-value="clearError('email')"
-            />
-
-            <AppField
-              id="register-password"
-              v-model="form.password"
-              label="密码"
-              :type="showPassword ? 'text' : 'password'"
-              placeholder="6–20 位，别太好猜"
-              autocomplete="new-password"
-              :maxlength="20"
-              :error="errors.password"
-              @update:model-value="clearError('password')"
-            >
-              <template #suffix>
-                <button
-                  class="field__suffix"
-                  :class="{ 'is-revealed': showPassword }"
-                  type="button"
-                  :aria-label="showPassword ? '隐藏密码' : '显示密码'"
-                  :aria-pressed="showPassword"
-                  @click="showPassword = !showPassword"
-                >
-                  <svg
-                    class="field__eye"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <path
-                      d="M2.2 10S5 5.2 10 5.2 17.8 10 17.8 10 15 14.8 10 14.8 2.2 10 2.2 10Z"
-                      stroke="currentColor"
-                      stroke-width="1.4"
-                      stroke-linejoin="round"
-                    />
-                    <circle cx="10" cy="10" r="2.4" stroke="currentColor" stroke-width="1.4" />
-                    <path
-                      class="field__eye-slash"
-                      pathLength="1"
-                      d="M3.4 3.4 16.6 16.6"
-                      stroke="currentColor"
-                      stroke-width="1.4"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </button>
-              </template>
-            </AppField>
-
-            <AppField
-              id="register-confirm"
-              v-model="form.confirm"
-              label="确认密码"
-              :type="showConfirm ? 'text' : 'password'"
-              placeholder="再输入一次密码"
-              autocomplete="new-password"
-              :maxlength="20"
-              :error="errors.confirm"
-              @update:model-value="clearError('confirm')"
-            >
-              <template #suffix>
-                <button
-                  class="field__suffix"
-                  :class="{ 'is-revealed': showConfirm }"
-                  type="button"
-                  :aria-label="showConfirm ? '隐藏确认密码' : '显示确认密码'"
-                  :aria-pressed="showConfirm"
-                  @click="showConfirm = !showConfirm"
-                >
-                  <svg
-                    class="field__eye"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <path
-                      d="M2.2 10S5 5.2 10 5.2 17.8 10 17.8 10 15 14.8 10 14.8 2.2 10 2.2 10Z"
-                      stroke="currentColor"
-                      stroke-width="1.4"
-                      stroke-linejoin="round"
-                    />
-                    <circle cx="10" cy="10" r="2.4" stroke="currentColor" stroke-width="1.4" />
-                    <path
-                      class="field__eye-slash"
-                      pathLength="1"
-                      d="M3.4 3.4 16.6 16.6"
-                      stroke="currentColor"
-                      stroke-width="1.4"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </button>
-              </template>
-            </AppField>
-
-            <p v-if="formError" class="form-alert" role="alert">{{ formError }}</p>
-
-            <AppButton class="register-form__submit" type="submit" block :loading="auth.pending">
-              {{ auth.pending ? '正在注册…' : '注册并进入' }}
-            </AppButton>
-
-            <p class="register-form__hint">注册后，只显示你这个身份能看的服务。</p>
-          </form>
-
-          <p class="register-card__foot">
-            已经有账号了？
-            <RouterLink class="register-card__link" to="/login">直接登录</RouterLink>
-          </p>
-        </div>
-
-        <p class="register-panel__note">注册即视为你已获得这台服务器的访问许可。</p>
-      </section>
-    </main>
-  </div>
-</template>
-
 <style scoped>
-.register-page {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100dvh;
-  padding: 56px 24px;
-}
-
-.register-rail {
-  position: fixed;
-  top: 50%;
-  left: 28px;
-  transform: translateY(-50%);
-  color: var(--c-ink-3);
-  font-size: var(--fs-label);
-  letter-spacing: 0.32em;
-  writing-mode: vertical-rl;
-  user-select: none;
-}
-
-.register-shell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 456px;
-  align-items: center;
-  gap: 72px;
-  width: 100%;
-  max-width: 1000px;
-}
-
-.register-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-
-.register-card {
-  position: relative;
-  padding: 34px 32px 26px;
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background-color: var(--c-card);
-  background-image: var(--texture-grain);
-  box-shadow: var(--shadow-card);
-  animation: card-in 0.72s 0.3s var(--ease-out) both;
-}
-
-.register-card__seal {
-  position: absolute;
-  top: -18px;
-  right: 24px;
-}
-
-.register-card__head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.register-card__rule {
-  width: 26px;
-  height: 3px;
-  margin-bottom: 10px;
-  border-radius: var(--r-pill);
-  background: var(--c-primary);
-  transform-origin: left center;
-  animation: rule-grow 0.5s 0.56s var(--ease-out) both;
-}
-
-.register-card__title {
-  color: var(--c-ink);
-  font-size: var(--fs-title);
-  font-weight: 500;
-  letter-spacing: 0.02em;
-}
-
-.register-card__sub {
-  color: var(--c-ink-2);
-  font-size: var(--fs-small);
-}
-
-.register-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 22px;
-}
-
-.invite {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px 13px;
-  border: 1px dashed var(--c-line);
-  border-radius: 12px;
-  background: var(--c-bg);
-}
-
-.invite__tag {
-  padding: 2px 8px;
-  border: 1px solid rgba(181, 118, 42, 0.32);
-  border-radius: var(--r-pill);
-  background: var(--c-f-bg);
-  color: var(--c-f-ink);
-  font-size: var(--fs-label);
-  font-weight: 400;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.invite__note {
-  color: var(--c-ink-2);
-  font-size: var(--fs-micro);
-  line-height: 1.6;
-}
-
-.field__suffix {
-  position: absolute;
-  top: 50%;
-  right: 6px;
+.register {
+  min-height: 100vh;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--c-ink-2);
-  transform: translateY(-50%);
-  transition: color 0.18s var(--ease-out), background-color 0.18s var(--ease-out);
+  padding: var(--sp-8) var(--sp-4);
 }
 
-.field__suffix:hover {
-  background: var(--c-primary-soft);
+.form-card {
+  width: min(100%, 520px);
+  padding: var(--sp-8);
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--c-text-2);
+  text-decoration: none;
+  width: fit-content;
+}
+
+.back:hover {
   color: var(--c-primary);
 }
 
-.field__suffix:focus-visible {
-  outline: 2px solid var(--c-primary);
-  outline-offset: 1px;
-}
-
-.field__eye {
-  width: 18px;
-  height: 18px;
-}
-
-.field__eye-slash {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  opacity: 0.9;
-  transition: stroke-dashoffset 0.22s var(--ease-out), opacity 0.22s var(--ease-out);
-}
-
-.field__suffix.is-revealed .field__eye-slash {
-  stroke-dashoffset: 1;
-  opacity: 0;
-}
-
-.form-alert {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 2px;
-  padding: 10px 12px;
-  border: 1px solid rgba(161, 29, 32, 0.28);
-  border-radius: var(--r-input);
-  background: var(--c-primary-soft);
-  color: var(--c-error);
-  font-size: var(--fs-small);
-  line-height: 1.5;
-}
-
-.form-alert::before {
-  content: "!";
+.head {
   display: grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
+  gap: var(--sp-2);
+}
+
+.lead {
+  font-size: 14px;
+}
+
+.lead .pill {
+  vertical-align: 1px;
+  margin: 0 2px;
+}
+
+.form {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+}
+
+.alert {
+  padding: 10px 14px;
+  border: 1px solid #e8c4c5;
+  border-radius: var(--r-ctl);
+  background: #fbecec;
+  color: var(--c-error);
+  font-size: 13px;
+}
+
+.invite {
+  padding: var(--sp-4);
+  border: 1px dashed var(--c-border);
+  border-radius: var(--r-card);
+  background: rgba(255, 248, 232, 0.6);
+  transition: border-color var(--dur-base) ease;
+}
+
+.invite:focus-within {
+  border-color: var(--c-warn);
+}
+
+.invite-bad {
+  border-color: var(--c-error);
+}
+
+.invite-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-top-color: #fff;
   border-radius: 50%;
-  background: var(--c-error);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
+  animation: spin 0.8s linear infinite;
 }
 
-.register-form__submit {
-  margin-top: 4px;
-}
-
-.register-form__hint {
-  color: var(--c-ink-2);
-  font-size: var(--fs-micro);
-  text-align: center;
-}
-
-.register-card__foot {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px dashed var(--c-line);
-  color: var(--c-ink-2);
-  font-size: var(--fs-small);
-  text-align: center;
-}
-
-.register-card__link {
-  margin-left: 2px;
-  font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: rgba(195, 39, 43, 0.35);
-  text-underline-offset: 3px;
-}
-
-.register-card__link:hover {
-  text-decoration-color: currentColor;
-}
-
-.register-panel__note {
-  color: var(--c-ink-2);
-  font-size: var(--fs-micro);
-  text-align: center;
-}
-
-@keyframes card-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
+@keyframes spin {
   to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes rule-grow {
-  from {
-    opacity: 0;
-    transform: scaleX(0.2);
-  }
-  to {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-}
-
-@media (max-width: 1023px) {
-  .register-rail {
-    display: none;
-  }
-
-  .register-shell {
-    grid-template-columns: minmax(0, 460px);
-    justify-content: center;
-    gap: 34px;
+    transform: rotate(360deg);
   }
 }
 
 @media (max-width: 639px) {
-  .register-page {
-    align-items: flex-start;
-    padding: 28px 16px 36px;
+  .form-card {
+    padding: var(--sp-6) var(--sp-4);
   }
 
-  .register-shell {
-    gap: 26px;
-  }
-
-  .register-card {
-    padding: 26px 18px 22px;
-  }
-
-  .register-card__seal {
-    top: -16px;
-    right: 18px;
-  }
-
-  .register-form {
-    margin-top: 18px;
+  .two {
+    grid-template-columns: 1fr;
   }
 }
 </style>

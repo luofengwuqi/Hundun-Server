@@ -8,6 +8,7 @@ export function getMe() {
   return request('/me')
 }
 
+/** 登出：尽力通知后端删除 Redis 会话；即使失败，本地也要清掉 token。 */
 export function logout() {
   return request('/auth/logout', { method: 'POST' })
 }

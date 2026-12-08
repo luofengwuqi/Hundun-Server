@@ -248,7 +248,7 @@ async function sendCode() {
   justify-content: center;
   gap: var(--sp-8);
   padding: var(--sp-12) clamp(32px, 6vw, 96px);
-  background: var(--c-primary-soft);
+  background: rgba(251, 234, 232, 0.72);
   border-right: 1px solid var(--c-border);
   position: relative;
   overflow: hidden;

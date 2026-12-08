@@ -1,0 +1,37 @@
+/*
+ * taste-skill 桥接层：只做"变量名翻译"，不新增任何取值。
+ * kit（assets/effects、assets/moments）按它自己的变量名读 token（--ink / --accent / --s-6 …），
+ * 这里全部指回 docs/DESIGN.md 在 tokens.css 里的那一份，改色板仍然只改 tokens.css。
+ */
+:root {
+  /* 色板 */
+  --bg: var(--c-bg);
+  --surface: var(--c-card);
+  --ink: var(--c-text);
+  --muted: var(--c-text-2);
+  --accent: var(--c-primary);
+  --accent-ink: #fff;
+  --line: var(--c-border);
+  --line-strong: #d9c9a8;
+
+  /* 字体 */
+  --font-text: var(--font-body);
+  --font-display: var(--font-display);
+  --display-weight: 500;
+  --t-lead: 17px;
+
+  /* 间距：kit 的 s 刻度对到 DESIGN.md 的 4px 基数 */
+  --s-2: var(--sp-2);
+  --s-4: var(--sp-4);
+  --s-5: var(--sp-6);
+  --s-6: var(--sp-8);
+  --s-7: var(--sp-12);
+  --gutter: var(--sp-6);
+  --r-md: 12px;
+
+  /* 版心与顶栏 */
+  --container: 1120px;
+  --pad: var(--sp-6);
+  --nav-h: 64px;
+  --ground-bg: var(--c-card);
+}

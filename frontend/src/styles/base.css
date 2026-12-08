@@ -13,12 +13,47 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
+  /* 底色：纹样以半透明叠加在其上，最终仍是 DESIGN.md 的馄饨米白 */
   background: var(--c-bg);
   color: var(--c-text);
   font-family: var(--font-body);
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * 全局背景纹样（用户 2026-12-08 指定 background.jpg 为所有页面背景）：
+ * 固定铺满视口，饺子线稿压到 --bg-art-opacity 当纹理用；
+ * 最上面再叠一层米白渐隐，保证正文对比度仍然 ≥ 4.5:1，不给阅读添噪。
+ * 换图/调淡只改 tokens.css 里 --bg-art-* 那几个变量（图本身的地址绑定在同文件末尾）。
+ */
+
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 248, 232, var(--bg-art-fade)),
+      rgba(255, 248, 232, 0) 22%,
+      rgba(255, 248, 232, 0) 78%,
+      rgba(255, 248, 232, var(--bg-art-fade))
+    ),
+    linear-gradient(rgba(255, 248, 232, calc(1 - var(--bg-art-opacity))) 0 0),
+    var(--bg-art-image);
+  background-size:
+    100% 100%,
+    100% 100%,
+    var(--bg-art-size);
+  background-position:
+    center,
+    center,
+    var(--bg-art-pos);
+  background-repeat: no-repeat, no-repeat, var(--bg-art-repeat);
 }
 
 /* 纸张颗粒：极轻的暖色噪点，让米白底有"纸"的质感，而不是一块死白 */
@@ -35,6 +70,19 @@ body::before {
   position: relative;
   z-index: 1;
   min-height: 100vh;
+}
+
+/* 纹样铺满视口：亮色/暗色浏览器栏的取色与底色保持一致 */
+html {
+  background: var(--c-bg);
+}
+
+@media (max-width: 768px) {
+  /* 手机上纹样缩小、再淡一档，避免抢正文 */
+  :root {
+    --bg-art-size: 900px auto;
+    --bg-art-opacity: 0.2;
+  }
 }
 
 h1,
@@ -133,14 +181,72 @@ svg {
   font-weight: 500;
   text-decoration: none;
   transition:
-    background-color var(--dur-fast) ease,
-    border-color var(--dur-fast) ease,
-    color var(--dur-fast) ease,
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 90ms var(--ease-out);
+}
+
+/* 细指针下：hover 上一个台阶，按下落到静止位下方并缩 1.5%（taste-skill motion.md 的按钮数字） */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    transition-duration: 150ms, 150ms, 150ms, 150ms;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: 150ms, 150ms, 150ms, 90ms;
+  }
+}
+
+.btn--xl {
+  min-height: 56px;
+  padding: 0 var(--sp-6);
+  font-size: 17px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn--xl:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+}
+
+.m-arrow {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.m-arrow__stem {
+  opacity: 0;
+  transform: scaleX(0.2);
+  transform-origin: 1px 50%;
+  transform-box: fill-box;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }
 
-.btn:active {
-  transform: translateY(1px) scale(0.99);
+.m-arrow__head {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover > .m-arrow .m-arrow__stem {
+    opacity: 1;
+    transform: none;
+  }
+
+  .btn:hover > .m-arrow .m-arrow__head {
+    transform: translateX(3px);
+  }
 }
 
 .btn:disabled {
@@ -395,4 +501,8 @@ svg {
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+/* 纹样图地址：放在这里是为了让 Vite 解析成构建后的带哈希文件名 */
+:root {
+  --bg-art-image: url('/src/assets/textures/dumpling-bg.jpg');
 }

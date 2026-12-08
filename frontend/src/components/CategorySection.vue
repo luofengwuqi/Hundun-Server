@@ -1,21 +1,20 @@
 <template>
-  <section class="room" :style="{ '--i': index }">
-    <header class="room-head">
-      <!-- 门牌：分类色胶带，轻微倾斜，像贴在门框上 -->
+  <section class="room">
+    <h2 class="room-head">
+      <!-- 门牌：分类色胶带，像贴在门框上 -->
       <span class="room-sign" :class="`sign-${group.key}`">
         <span class="room-letter mono">{{ group.meta.letter }}</span>
         <span class="room-title">{{ group.meta.label }}</span>
       </span>
       <span class="room-note">{{ group.meta.note }}</span>
-      <span class="room-count mono">{{ group.services.length }}</span>
-    </header>
+      <span class="room-count mono">{{ group.services.length }} 扇门</span>
+    </h2>
 
     <div class="room-grid">
       <ServiceCard
-        v-for="(service, i) in group.services"
+        v-for="service in group.services"
         :key="service.code"
         :service="service"
-        :index="index + i"
         @open="$emit('open', $event)"
       />
     </div>
@@ -27,7 +26,6 @@ import ServiceCard from '@/components/ServiceCard.vue'
 
 defineProps({
   group: { type: Object, required: true },
-  index: { type: Number, default: 0 },
 })
 
 defineEmits(['open'])
@@ -39,13 +37,18 @@ defineEmits(['open'])
   gap: var(--sp-4);
 }
 
+.room {
+  width: min(100% - 2 * var(--pad), var(--container));
+  margin-inline: auto;
+}
+
 .room-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--sp-3);
-  padding-left: var(--sp-2);
-  animation: reveal-up 520ms var(--ease-out) both;
-  animation-delay: calc(var(--i) * 60ms);
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .room-sign {
@@ -55,7 +58,6 @@ defineEmits(['open'])
   padding: 4px 14px 4px 10px;
   border: 1.5px solid currentColor;
   border-radius: 4px;
-  transform: rotate(-1.5deg);
   box-shadow: 1px 2px 0 rgba(43, 38, 34, 0.08);
 }
 
@@ -98,30 +100,29 @@ defineEmits(['open'])
 .room-count {
   margin-left: auto;
   color: var(--c-text-3);
+  font-size: 13px;
 }
 
-/* 走廊式排法：门牌从左到右依次排开，不暗示固定列数，少几张也不显得缺 */
+/* 走廊式排法：门牌从左到右依次排开，不暗示固定列数 */
 .room-grid {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-4);
 }
 
-.room-grid :deep(.service-card) {
-  flex: 0 1 300px;
-}
+/* 桌面两列走廊：每间房里的门牌卡竖排、占满列宽，一两扇门也不显得缺 */
+@media (min-width: 1024px) {
+  .room-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
 
-@media (max-width: 1023px) {
   .room-grid :deep(.service-card) {
-    flex-basis: calc(50% - var(--sp-4) / 2);
+    min-height: 132px;
   }
 }
 
 @media (max-width: 639px) {
-  .room-grid :deep(.service-card) {
-    flex: 1 1 100%;
-  }
-
   .room-note {
     display: none;
   }

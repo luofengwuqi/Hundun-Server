@@ -2,9 +2,8 @@
   <!-- 整卡可点（DESIGN.md §5.3）；用 button 保证键盘可达 -->
   <button
     type="button"
-    class="service-card reveal"
+    class="service-card"
     :class="[`tone-${service.category}`, { 'is-static': !enterable }]"
-    :style="{ '--i': index }"
     @click="$emit('open', service)"
   >
     <span class="card-top">
@@ -39,8 +38,6 @@ import { STATUS_META } from '@/utils/labels'
 
 const props = defineProps({
   service: { type: Object, required: true },
-  /** 入场动画的序号 */
-  index: { type: Number, default: 0 },
 })
 
 defineEmits(['open'])
@@ -58,7 +55,7 @@ const enterable = computed(() => props.service.status === 'online')
   flex-direction: column;
   gap: var(--sp-2);
   width: 100%;
-  min-height: 168px;
+  min-height: 150px;
   padding: var(--sp-4) var(--sp-4) var(--sp-3);
   text-align: left;
   background: var(--c-card);
@@ -66,9 +63,9 @@ const enterable = computed(() => props.service.status === 'online')
   border-radius: var(--r-card);
   box-shadow: var(--shadow-card);
   transition:
-    transform var(--dur-base) var(--ease-out),
-    box-shadow var(--dur-base) var(--ease-out),
-    border-color var(--dur-base) ease;
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    border-color 180ms var(--ease-out);
 }
 
 /* 卡片左侧一条分类色细边，像门牌上贴的色标 */
@@ -84,14 +81,25 @@ const enterable = computed(() => props.service.status === 'online')
 }
 
 .service-card:not(.is-static):hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-card-hover);
-  border-color: #e0d0b2;
+  border-color: var(--line-strong, #d9c9a8);
 }
 
-.service-card:not(.is-static):hover .card-arrow {
-  transform: translateX(4px);
+.service-card:not(.is-static):hover .card-arrow,
+.service-card:not(.is-static):focus-visible .card-arrow {
+  transform: translateX(3px);
   color: var(--c-primary);
+}
+
+.service-card:not(.is-static):active {
+  transform: translateY(0);
+}
+
+@media (hover: none) {
+  .service-card:not(.is-static):hover {
+    transform: none;
+  }
 }
 
 .service-card.is-static {

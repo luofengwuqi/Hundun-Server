@@ -2,72 +2,71 @@
   <div class="home">
     <AppHeader />
 
-    <main class="content">
-      <!-- 问候：按时段 + 身份 -->
-      <section class="hello">
-        <h1 class="title-page display hello-title reveal">
-          {{ greeting() }}，{{ auth.user?.username }}。
-        </h1>
-        <HandWave :width="140" />
-        <p class="hello-sub reveal" style="--i: 1">
-          按你的身份
-          <span class="hello-pills" aria-label="我的身份">
-            <span v-for="type in auth.identities" :key="type" class="pill" :class="`pill-id-${type}`">{{ identityLabel(type) }}</span>
-          </span>
-          今天能进下面这些房间。
-        </p>
-      </section>
-
-      <!-- 加载中 -->
-      <div v-if="loading" class="grid" aria-busy="true" aria-label="正在加载服务">
-        <div v-for="n in 6" :key="n" class="skeleton"></div>
-      </div>
-
-      <!-- 加载失败 -->
-      <EmptyState v-else-if="loadError" text="服务列表没拿回来。" :hint="loadError">
-        <button type="button" class="btn btn-secondary" @click="load">再试一次</button>
-      </EmptyState>
-
-      <!-- 没有任何可见服务（F02 异常流程） -->
-      <EmptyState
-        v-else-if="groups.length === 0"
-        text="这里还没有你能进的服务。"
-        hint="找管理员要个邀请码，或者请管理员单独给你开一个。"
+    <main id="top">
+      <HeroHall
+        :username="auth.user?.username || ''"
+        :identities="auth.identities"
+        :groups="groups"
+        :service-count="services.length"
+        :online-count="onlineCount"
+        :first-door="firstDoor"
+        :greeting="greeting()"
       />
 
       <!-- 房间：O → S → F → A -->
-      <template v-else>
-        <div class="rooms">
-          <CategorySection
-            v-for="(group, index) in groups"
-            :key="group.key"
-            :group="group"
-            :index="index * 2"
-            @open="open"
-          />
+      <section id="rooms" class="rooms" aria-label="你能进的房间">
+        <!-- 加载中 -->
+        <div v-if="loading" class="wrap" aria-busy="true" aria-label="正在加载服务">
+          <div class="skeleton-row">
+            <div v-for="n in 3" :key="n" class="skeleton"></div>
+          </div>
         </div>
 
-        <footer class="foot">
-          <span>共 {{ services.length }} 个服务 · 按身份显示</span>
-          <span class="mono text-faint">{{ buildLabel }}</span>
-        </footer>
-      </template>
+        <!-- 加载失败 -->
+        <EmptyState v-else-if="loadError" text="服务列表没拿回来。" :hint="loadError">
+          <button type="button" class="btn btn-secondary" @click="load">再试一次</button>
+        </EmptyState>
+
+        <!-- 没有任何可见服务（F02 异常流程） -->
+        <EmptyState
+          v-else-if="groups.length === 0"
+          text="这里还没有你能进的服务。"
+          hint="找管理员要个邀请码，或者请管理员单独给你开一个。"
+        />
+
+        <template v-else>
+          <CategorySection
+            v-for="group in groups"
+            :key="group.key"
+            :group="group"
+            @open="open"
+          />
+        </template>
+      </section>
+
+      <AccessChapters :username="auth.user?.username || ''" />
+
+      <footer v-if="!loading && !loadError && groups.length" class="foot wrap">
+        <span>共 {{ services.length }} 个服务 · 按身份显示</span>
+        <span class="mono text-faint">{{ buildLabel }}</span>
+      </footer>
     </main>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import CategorySection from '@/components/CategorySection.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import HandWave from '@/components/HandWave.vue'
+import HeroHall from '@/components/home/HeroHall.vue'
+import AccessChapters from '@/components/home/AccessChapters.vue'
 import { getServiceEntry, getServices } from '@/api/services'
 import { buildLabel } from '@/config'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { greeting, groupByCategory, identityLabel } from '@/utils/labels'
+import { greeting, groupByCategory } from '@/utils/labels'
 
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -79,6 +78,9 @@ const loadError = ref('')
 let opening = null
 
 const groups = computed(() => groupByCategory(services.value))
+const onlineCount = computed(() => services.value.filter((service) => service.status === 'online').length)
+/** 拼贴里那扇"门"：第一个在线的服务 */
+const firstDoor = computed(() => services.value.find((service) => service.status === 'online') || services.value[0] || null)
 
 async function load() {
   loading.value = true
@@ -129,7 +131,37 @@ async function open(service) {
   }
 }
 
-onMounted(load)
+let moments = null
+
+/** 按需插入一个原生 module script，等 moments 运行时挂到 window 上。 */
+function loadKit(name, src) {
+  const key = `__taste${name[0].toUpperCase()}${name.slice(1)}`
+  if (window[key]) return Promise.resolve(window[key])
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.type = 'module'
+    script.src = src
+    script.onload = () => (window[key] ? resolve(window[key]) : reject(new Error(`${src} 没有挂上 ${key}`)))
+    script.onerror = () => reject(new Error(`${src} 加载失败`))
+    document.head.append(script)
+  })
+}
+
+onMounted(async () => {
+  await load()
+  // 发到的 moment（pinned-chapters）在 DOM 就位后再挂；手机、减少动态时它自己会退回静态
+  window.__momentsManual = true
+  try {
+    moments = await loadKit('moments', `${import.meta.env.BASE_URL}taste/moments/loader.js`)
+    await moments.mountAll(document.getElementById('top'))
+  } catch (error) {
+    console.warn('moment 没挂上，保持静态排法。', error)
+  }
+})
+
+onBeforeUnmount(() => {
+  moments?.unmountAll(document.getElementById('top'))
+})
 </script>
 
 <style scoped>
@@ -139,50 +171,30 @@ onMounted(load)
   flex-direction: column;
 }
 
-.content {
-  width: min(100%, 1120px);
-  margin: 0 auto;
-  padding: var(--sp-8) var(--sp-6) var(--sp-12);
-  flex: 1;
-}
-
-.hello {
-  display: grid;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-8);
-}
-
-.hello-title {
-  font-size: clamp(24px, 2.6vw, 30px);
-}
-
-.hello-sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 15px;
-  color: var(--c-text-2);
-}
-
-.hello-pills {
-  display: inline-flex;
-  gap: 6px;
-  margin: 0 4px;
+.wrap {
+  width: min(100% - 2 * var(--pad), var(--container));
+  margin-inline: auto;
 }
 
 .rooms {
+  width: min(100% - 2 * var(--pad), var(--container));
+  margin-inline: auto;
+  padding: var(--sp-12) 0 var(--sp-8);
   display: grid;
-  gap: var(--sp-8);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  column-gap: var(--sp-8);
+  row-gap: var(--sp-12);
+  align-items: start;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.skeleton-row {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-4);
 }
 
 .skeleton {
+  flex: 0 1 300px;
   height: 168px;
   border-radius: var(--r-card);
   border: 1px solid var(--c-border);
@@ -200,26 +212,19 @@ onMounted(load)
   display: flex;
   justify-content: space-between;
   gap: var(--sp-4);
-  margin-top: var(--sp-12);
-  padding-top: var(--sp-4);
-  border-top: 1px dashed var(--c-border);
+  padding: var(--sp-4) 0 var(--sp-12);
   font-size: 13px;
   color: var(--c-text-2);
 }
 
-@media (max-width: 1023px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 639px) {
-  .content {
-    padding: var(--sp-6) var(--sp-4);
+  .rooms {
+    padding: var(--sp-8) 0;
+    gap: var(--sp-8);
   }
 
-  .grid {
-    grid-template-columns: 1fr;
+  .foot {
+    padding-bottom: var(--sp-8);
   }
 }
 </style>

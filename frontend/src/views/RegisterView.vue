@@ -263,7 +263,7 @@ async function submit() {
   padding: var(--sp-4);
   border: 1px dashed var(--c-border);
   border-radius: var(--r-card);
-  background: rgba(255, 248, 232, 0.6);
+  background: rgba(255, 248, 232, 0.72);
   transition: border-color var(--dur-base) ease;
 }
 

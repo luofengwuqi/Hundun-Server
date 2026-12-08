@@ -30,3 +30,10 @@ __pycache__/
 
 # Backups made by scaffold.py --force (may contain old local notes)
 .scaffold-backup/
+
+# taste-skill 本地发牌记录、Chrome 检查用的 profile 与截图（不入库）
+frontend/.taste-skill/
+frontend/shots/
+
+# 本地设计原型（截图与导出稿，约 95MB）：仅供设计参考，不入库
+prototype/

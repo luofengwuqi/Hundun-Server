@@ -137,11 +137,9 @@ import HandWave from '@/components/HandWave.vue'
 import { sendEmailCode } from '@/api/auth'
 import { smtpEnabled } from '@/config'
 import { useAuthStore } from '@/stores/auth'
-import { useToastStore } from '@/stores/toast'
 import { CATEGORY_META, CATEGORY_ORDER } from '@/utils/labels'
 
 const auth = useAuthStore()
-const toast = useToastStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -200,14 +198,8 @@ async function submit() {
   }
   try {
     await auth.login(mode.value, payload())
-    // 首页尚未重建（D019）：有明确回跳地址才跳，否则留在登录页并告知
-    const target = route.query.redirect
-    const canRedirect = typeof target === 'string' && target.startsWith('/') && target !== '/'
-    if (canRedirect) {
-      router.replace(target)
-      return
-    }
-    toast.push(`登录成功：${auth.user?.username ?? ''}。首页还在重建中。`, 'success')
+    const target = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
+    router.replace(target)
   } catch (error) {
     formError.value = error.message
   }

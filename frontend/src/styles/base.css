@@ -23,13 +23,12 @@ body {
 }
 
 /*
- * 全局背景纹样（用户 2026-12-08 指定 background.jpg 为所有页面背景）：
- * 固定铺满视口，饺子线稿压到 --bg-art-opacity 当纹理用；
- * 最上面再叠一层米白渐隐，保证正文对比度仍然 ≥ 4.5:1，不给阅读添噪。
- * 换图/调淡只改 tokens.css 里 --bg-art-* 那几个变量（图本身的地址绑定在同文件末尾）。
+ * 登录页专属纹样（2026-12-09 起只作用于 [data-page="login"]）：
+ * 新版门厅走另一套视觉，不再共用这张底图。
+ * 换图/调淡只改 tokens.css 里 --bg-art-* 那几个变量（图地址绑在本文件末尾）。
  */
 
-body::after {
+body[data-page='login']::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -72,9 +71,14 @@ body::before {
   min-height: 100vh;
 }
 
-/* 纹样铺满视口：亮色/暗色浏览器栏的取色与底色保持一致 */
+/* 亮色/暗色浏览器栏的取色与页面底色保持一致 */
 html {
   background: var(--c-bg);
+}
+
+/* 门厅是另一套纸色；这块底色只负责过卷区域，页面本身自己铺 */
+body[data-page='home'] {
+  background: #fbf2df;
 }
 
 @media (max-width: 768px) {

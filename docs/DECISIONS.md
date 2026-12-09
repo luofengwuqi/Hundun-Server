@@ -361,7 +361,8 @@
   三屏分工：**01 首页**（雪原 + 问候）／**02 服务**（房间以后开在这里）／**03 关于**（项目一句话 + 声音/退出）。右侧竖排屏索引 `01 首页 / 02 服务 / 03 关于`，当前屏实、其余虚，可点击直接跳转。
   第一屏参考 `https://reactbits.dev/animations/scroll-expand`：画框静止时为 42vw × 58vh（手机 78vw × 46vh），放大到满屏时圆角归零、画内缩放 1.35 → 1；压在图上的 `HUNDUN SERVER`（24–30px，字距 .52em；手机 22px / .26em）随展开抬起淡出，满屏后左下角浮出 `晚上好，{用户名}` 与 `欢迎来到馄炖Server。`；静止时框下提示「向下滚动」。
 - 素材：`frontend/src/assets/images/snowfield-dusk.jpg`（原图 2560×1440，压到 2000px / 134KB）；
-  音乐 `frontend/src/assets/audio/underverse-trailer.mp4`（用户提供的 Underverse OST「Trailer Theme」，189s，3.0MB，AAC/mp4 直接用 `<audio>` 播放）
+  音乐 `frontend/src/assets/audio/underverse-trailer.mp4`（用户提供的 Underverse OST「Trailer Theme」，189s，3.0MB，AAC/mp4 直接用 `<audio>` 播放）；
+  字体 `frontend/src/assets/font/lxgw/`（霞鹜文楷 Regular，97 个 unicode-range 分片共 4.8MB，**自托管、不再走 jsdelivr**，浏览器只按需拉取命中的分片）
 - 音乐行为：**第一屏一展开就起**，`loop` 循环、音量 0.42、1.2s 淡入；翻到第二屏或再滚回第一屏都**不停**；第二屏页脚有「声音开/关」开关，`M` 键同效。**电脑端不出现任何「点一下」提示**：进页面先静音起跑（静音自动播放始终被允许），展开那一刻解除静音并淡入；万一某个浏览器仍拦截，静默等下一次点击/按键/触摸补播，不弹提示
 - 状态：已确认
 - 确认人：芜柒

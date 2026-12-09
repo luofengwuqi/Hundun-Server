@@ -40,19 +40,30 @@
         <footer class="rest__foot">
           <span class="rest__mark">HUNDUN SERVER</span>
           <span class="rest__actions">
-            <button
-              type="button"
-              class="rest__quit"
-              :aria-pressed="musicOn"
-              @click="toggleMusic"
-            >
-              {{ musicOn ? '声音开' : '声音关' }}
-            </button>
             <button type="button" class="rest__quit" @click="onQuit">退出</button>
           </span>
         </footer>
       </section>
     </div>
+
+    <button
+      type="button"
+      class="sound"
+      :class="{ 'is-on': musicOn }"
+      :aria-pressed="musicOn"
+      :aria-label="musicOn ? '关闭音乐' : '开启音乐'"
+      :title="musicOn ? '关闭音乐' : '开启音乐'"
+      @click="toggleMusic"
+    >
+      <svg v-if="musicOn" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        <path d="M15.6 9.2a3.8 3.8 0 0 1 0 5.6M18.2 6.6a7.4 7.4 0 0 1 0 10.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+      </svg>
+      <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        <path d="M15.8 9.6l4.4 4.8M20.2 9.6l-4.4 4.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+      </svg>
+    </button>
 
     <nav class="index" aria-label="屏幕索引">
       <button
@@ -70,7 +81,7 @@
     </nav>
 
     <!-- 第一屏展开时起，之后一直循环；音量淡入，避免突兀 -->
-    <audio ref="audioEl" :src="bgm" loop preload="auto" hidden @canplay="primeMusic"></audio>
+    <audio ref="audioEl" :src="bgm" loop preload="auto" hidden></audio>
   </main>
 </template>
 
@@ -122,9 +133,7 @@ let touchY = 0
 const audioEl = ref(null)
 const musicOn = ref(false)
 let fadeId = 0
-let gestureArmed = false
 let musicStarted = false
-let verifyTimer = 0
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const locked = () => performance.now() < lockUntil
@@ -173,69 +182,20 @@ function fadeTo(target) {
   fadeId = window.requestAnimationFrame(tick)
 }
 
-// 浏览器拦下播放时：静默等下一次点击/按键/触摸再补播（不弹任何提示）
-function disarmGestureRetry() {
-  if (!gestureArmed) return
-  gestureArmed = false
-  window.removeEventListener('pointerdown', onRetryGesture, true)
-  window.removeEventListener('keydown', onRetryGesture, true)
-  window.removeEventListener('touchstart', onRetryGesture, true)
-}
-
-function onRetryGesture() {
-  disarmGestureRetry()
-  startMusic()
-}
-
-function armGestureRetry() {
-  if (gestureArmed) return
-  gestureArmed = true
-  window.addEventListener('pointerdown', onRetryGesture, { capture: true, passive: true })
-  window.addEventListener('keydown', onRetryGesture, { capture: true })
-  window.addEventListener('touchstart', onRetryGesture, { capture: true, passive: true })
-}
-
-// 进页面就用静音起跑（静音自动播放始终被允许），展开时再解除静音
-function primeMusic() {
-  const el = audioEl.value
-  // 已经真正开始过就别再静音，否则会把正在放的音乐掐掉
-  if (!el || musicStarted || !el.paused) return
-  el.muted = true
-  el.volume = 0
-  el.play().catch(() => armGestureRetry())
-}
-
+// 默认不出声：点按钮才播（有用户手势，不会触发自动播放限制）
 function startMusic() {
   const el = audioEl.value
   if (!el) return
-  if (!musicStarted) {
-    el.currentTime = 0
-    musicStarted = true
-  }
   el.muted = false
   el.volume = 0
-
-  const played = el.paused ? el.play() : Promise.resolve()
-  Promise.resolve(played)
+  el.play()
     .then(() => {
-      // Chrome 在"解除静音但无手势"时会把播放暂停，且不抛错——必须自己核实
-      window.clearTimeout(verifyTimer)
-      verifyTimer = window.setTimeout(() => {
-        if (el.paused) {
-          musicOn.value = false
-          console.warn('[bgm] 浏览器拦截了播放（需一次点击/按键才会响），已挂等待')
-          armGestureRetry()
-          return
-        }
-        musicOn.value = true
-        console.info('[bgm] playing, volume', MUSIC_VOLUME)
-        fadeTo(MUSIC_VOLUME)
-      }, 250)
+      musicOn.value = true
+      fadeTo(MUSIC_VOLUME)
     })
     .catch((error) => {
       musicOn.value = false
       console.warn('[bgm] play() 被拒：', error?.name, error?.message)
-      armGestureRetry()
     })
 }
 
@@ -243,6 +203,11 @@ function toggleMusic() {
   const el = audioEl.value
   if (!el) return
   if (el.paused) {
+    // 第一次点：从头放；暂停后再点：接着放
+    if (!musicStarted) {
+      el.currentTime = 0
+      musicStarted = true
+    }
     startMusic()
     return
   }
@@ -258,7 +223,6 @@ function goNext() {
   // 第一屏还没展开：这一步用来展开，不翻屏
   if (page.value === 0 && progress.value < 0.999) {
     animateTo(1)
-    startMusic() // 第一屏展开的这一刻起音乐
     lock()
     return
   }
@@ -346,7 +310,6 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   // 整屏翻页不该有原生滚动条：把页面顶回原点，防止刷新后带着旧偏移
   window.scrollTo(0, 0)
-  primeMusic()
 })
 
 onBeforeUnmount(() => {
@@ -354,8 +317,6 @@ onBeforeUnmount(() => {
   window.clearTimeout(wheelTimer)
   window.cancelAnimationFrame(animId)
   window.cancelAnimationFrame(fadeId)
-  window.clearTimeout(verifyTimer)
-  disarmGestureRetry()
   audioEl.value?.pause()
 })
 </script>
@@ -543,6 +504,90 @@ onBeforeUnmount(() => {
   gap: 16px;
   padding-top: 24px;
   border-top: 1px solid var(--line);
+}
+
+/* 右上角圆形声音按钮：默认关闭，点一下开始播 */
+.sound {
+  position: fixed;
+  top: clamp(16px, 2.6vw, 30px);
+  right: clamp(16px, 2.6vw, 30px);
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(62, 46, 34, 0.16);
+  border-radius: 50%;
+  background: rgba(251, 242, 223, 0.5);
+  color: rgba(62, 46, 34, 0.48);
+  backdrop-filter: blur(3px);
+  transition:
+    color 200ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.sound:hover {
+  color: rgba(62, 46, 34, 0.82);
+  border-color: rgba(62, 46, 34, 0.3);
+  background: rgba(251, 242, 223, 0.72);
+}
+
+.sound.is-on {
+  color: rgba(62, 46, 34, 0.86);
+  border-color: rgba(62, 46, 34, 0.26);
+}
+
+.sound svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sound:active {
+  transform: scale(0.96);
+}
+
+/* 右上角圆形声音按钮：默认关闭，点一下开始播 */
+.sound {
+  position: fixed;
+  top: clamp(16px, 2.6vw, 30px);
+  right: clamp(16px, 2.6vw, 30px);
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(62, 46, 34, 0.16);
+  border-radius: 50%;
+  background: rgba(251, 242, 223, 0.5);
+  color: rgba(62, 46, 34, 0.48);
+  backdrop-filter: blur(3px);
+  transition:
+    color 200ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.sound:hover {
+  color: rgba(62, 46, 34, 0.82);
+  border-color: rgba(62, 46, 34, 0.3);
+  background: rgba(251, 242, 223, 0.72);
+}
+
+.sound.is-on {
+  color: rgba(62, 46, 34, 0.86);
+  border-color: rgba(62, 46, 34, 0.26);
+}
+
+.sound svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sound:active {
+  transform: scale(0.96);
 }
 
 /* 屏索引：右侧竖排，当前项实、其余虚 */

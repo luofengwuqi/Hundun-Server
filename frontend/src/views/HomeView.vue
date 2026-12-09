@@ -93,6 +93,7 @@ const musicOn = ref(false)
 let fadeId = 0
 let gestureArmed = false
 let musicStarted = false
+let verifyTimer = 0
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const locked = () => performance.now() < lockUntil
@@ -132,61 +133,74 @@ function fadeTo(target) {
   const startAt = performance.now()
   const startVol = el.volume
   const tick = (now) => {
-    const k = Math.min(1, (now - startAt) / FADE_MS)
-    el.volume = startVol + (target - startVol) * k
+    // rAF 的时间戳可能比 startAt 还早一丁点，k 必须夹在 0–1，
+    // 否则会算出负音量，赋值抛 IndexSizeError，整段淡入直接死掉
+    const k = Math.min(1, Math.max(0, (now - startAt) / FADE_MS))
+    el.volume = Math.min(1, Math.max(0, startVol + (target - startVol) * k))
     if (k < 1) fadeId = window.requestAnimationFrame(tick)
   }
   fadeId = window.requestAnimationFrame(tick)
 }
 
-// 浏览器拦下自动播放时（滚轮不算用户手势）：等下一次点击/按键/触摸再补播
+// 浏览器拦下播放时：静默等下一次点击/按键/触摸再补播（不弹任何提示）
+function disarmGestureRetry() {
+  if (!gestureArmed) return
+  gestureArmed = false
+  window.removeEventListener('pointerdown', onRetryGesture, true)
+  window.removeEventListener('keydown', onRetryGesture, true)
+  window.removeEventListener('touchstart', onRetryGesture, true)
+}
+
+function onRetryGesture() {
+  disarmGestureRetry()
+  startMusic()
+}
+
 function armGestureRetry() {
   if (gestureArmed) return
   gestureArmed = true
-  const retry = () => {
-    window.removeEventListener('pointerdown', retry)
-    window.removeEventListener('keydown', retry)
-    window.removeEventListener('touchstart', retry)
-    gestureArmed = false
-    startMusic()
-  }
-  window.addEventListener('pointerdown', retry, { passive: true })
-  window.addEventListener('keydown', retry)
-  window.addEventListener('touchstart', retry, { passive: true })
+  window.addEventListener('pointerdown', onRetryGesture, { capture: true, passive: true })
+  window.addEventListener('keydown', onRetryGesture, { capture: true })
+  window.addEventListener('touchstart', onRetryGesture, { capture: true, passive: true })
 }
 
-// 进页面就用静音起跑（静音自动播放永远被允许），展开时再解除静音——
-// 这样电脑端滚轮也能出声，不需要先点一下
+// 进页面就用静音起跑（静音自动播放始终被允许），展开时再解除静音
 function primeMusic() {
   const el = audioEl.value
   // 已经真正开始过就别再静音，否则会把正在放的音乐掐掉
   if (!el || musicStarted || !el.paused) return
   el.muted = true
   el.volume = 0
-  el.play().catch(() => {
-    // 连静音播放都被挡：退回到"等下一次手势"
-    armGestureRetry()
-  })
+  el.play().catch(() => armGestureRetry())
 }
 
 function startMusic() {
   const el = audioEl.value
   if (!el) return
-  // 从头开始：前面静音跑掉的几秒不算
   if (!musicStarted) {
     el.currentTime = 0
     musicStarted = true
   }
   el.muted = false
   el.volume = 0
+
   const played = el.paused ? el.play() : Promise.resolve()
-  played
+  Promise.resolve(played)
     .then(() => {
-      musicOn.value = true
-      fadeTo(MUSIC_VOLUME)
+      // Chrome 在"解除静音但无手势"时会把播放暂停，且不抛错——必须自己核实
+      window.clearTimeout(verifyTimer)
+      verifyTimer = window.setTimeout(() => {
+        if (el.paused) {
+          musicOn.value = false
+          armGestureRetry()
+          return
+        }
+        musicOn.value = true
+        fadeTo(MUSIC_VOLUME)
+      }, 250)
     })
     .catch(() => {
-      // 极少数情况仍被挡：静默等下一次手势，不弹任何提示
+      musicOn.value = false
       armGestureRetry()
     })
 }
@@ -298,6 +312,8 @@ onBeforeUnmount(() => {
   window.clearTimeout(wheelTimer)
   window.cancelAnimationFrame(animId)
   window.cancelAnimationFrame(fadeId)
+  window.clearTimeout(verifyTimer)
+  disarmGestureRetry()
   audioEl.value?.pause()
 })
 </script>

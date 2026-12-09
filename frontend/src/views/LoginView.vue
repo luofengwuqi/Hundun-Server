@@ -1,33 +1,16 @@
 <template>
   <main class="login">
-    <!-- 品牌区：告诉来人"这是什么地方、里面有哪些房间" -->
-    <section class="stage">
-      <BrandMark :size="40" />
-      <hgroup class="stage-copy">
-        <h1 class="display stage-title">
-          推门进来，<br />
-          服务都在该在的地方。
-        </h1>
-        <HandWave :width="160" />
-        <p class="stage-sub">
-          这里是服务器的大门。登录之后，你会按自己的身份看到能用的服务——不多不少。
-        </p>
-      </hgroup>
+    <SnowFall active />
 
-      <ul class="stage-rooms" aria-label="站内服务分区">
-        <li v-for="key in CATEGORY_ORDER" :key="key" class="room-tag" :class="`room-tag-${key}`">
-          <span class="mono">{{ key }}</span>
-          <span>{{ CATEGORY_META[key].label }}</span>
-        </li>
-      </ul>
-    </section>
+    <section class="pane">
+      <p class="wordmark">HUNDUN SERVER</p>
 
-    <!-- 登录卡片 -->
-    <section class="panel">
-      <div class="card form-card reveal" :style="{ '--i': 3 }">
-        <h2 class="title-page">登录</h2>
-        <p class="text-muted form-lead">选一种方式进入。</p>
+      <div class="head">
+        <h1 class="title">推门进来。</h1>
+        <p class="lead">门后是几间屋子，按你的身份开着。</p>
+      </div>
 
+      <form class="form" novalidate @submit.prevent="submit">
         <div class="tabs" role="tablist" aria-label="登录方式">
           <button
             v-for="tab in tabs"
@@ -35,109 +18,112 @@
             type="button"
             role="tab"
             class="tab"
-            :class="{ active: mode === tab.key }"
+            :class="{ 'is-on': mode === tab.key }"
             :aria-selected="mode === tab.key"
             :tabindex="mode === tab.key ? 0 : -1"
             @click="switchMode(tab.key)"
           >
             {{ tab.label }}
           </button>
-          <span class="tab-ink" :style="{ transform: `translateX(${activeIndex * 100}%)`, width: `${100 / tabs.length}%` }" aria-hidden="true"></span>
         </div>
 
-        <form class="form" novalidate @submit.prevent="submit">
-          <div v-if="formError" class="alert" role="alert">{{ formError }}</div>
+        <p v-if="formError" class="error" role="alert">{{ formError }}</p>
 
-          <div v-if="mode === 'username'" class="field reveal" style="--i: 1">
-            <label class="field-label" for="login-username">用户名</label>
+        <div v-if="mode === 'username'" class="field">
+          <label class="field__label" for="login-username">用户名</label>
+          <input
+            id="login-username"
+            v-model.trim="form.username"
+            class="field__input"
+            type="text"
+            autocomplete="username"
+            maxlength="32"
+            placeholder="注册时填的用户名"
+          />
+        </div>
+
+        <div v-if="mode !== 'username'" class="field">
+          <label class="field__label" for="login-email">邮箱</label>
+          <input
+            id="login-email"
+            v-model.trim="form.email"
+            class="field__input"
+            type="email"
+            autocomplete="email"
+            maxlength="128"
+            placeholder="you@example.com"
+          />
+        </div>
+
+        <div v-if="mode !== 'code'" class="field">
+          <label class="field__label" for="login-password">密码</label>
+          <span class="field__row">
             <input
-              id="login-username"
-              v-model.trim="form.username"
-              class="input"
+              id="login-password"
+              v-model="form.password"
+              class="field__input"
+              :type="showPassword ? 'text' : 'password'"
+              autocomplete="current-password"
+              maxlength="20"
+              placeholder="6–20 位"
+            />
+            <button
+              type="button"
+              class="field__toggle"
+              :aria-pressed="showPassword"
+              @click="showPassword = !showPassword"
+            >
+              {{ showPassword ? '隐藏' : '显示' }}
+            </button>
+          </span>
+        </div>
+
+        <div v-if="mode === 'code'" class="field">
+          <label class="field__label" for="login-code">验证码</label>
+          <span class="field__row">
+            <input
+              id="login-code"
+              v-model.trim="form.code"
+              class="field__input"
               type="text"
-              autocomplete="username"
-              maxlength="32"
-              placeholder="注册时填的用户名"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              placeholder="6 位数字"
             />
-          </div>
+            <button
+              type="button"
+              class="field__toggle"
+              :disabled="countdown > 0 || sending"
+              @click="sendCode"
+            >
+              <template v-if="countdown > 0">{{ countdown }}s</template>
+              <template v-else>{{ form.codeSent ? '重发' : '发送' }}</template>
+            </button>
+          </span>
+          <span v-if="codeHint" class="field__hint">{{ codeHint }}</span>
+        </div>
 
-          <div v-if="mode !== 'username'" class="field">
-            <label class="field-label" for="login-email">邮箱</label>
-            <input
-              id="login-email"
-              v-model.trim="form.email"
-              class="input"
-              type="email"
-              autocomplete="email"
-              maxlength="128"
-              placeholder="you@example.com"
-            />
-          </div>
+        <button type="submit" class="submit" :disabled="auth.pending">
+          {{ auth.pending ? '正在进入…' : '登录' }}
+        </button>
+      </form>
 
-          <div v-if="mode !== 'code'" class="field">
-            <label class="field-label" for="login-password">密码</label>
-            <div class="input-group">
-              <input
-                id="login-password"
-                v-model="form.password"
-                class="input"
-                :type="showPassword ? 'text' : 'password'"
-                :autocomplete="mode === 'username' ? 'current-password' : 'current-password'"
-                maxlength="20"
-                placeholder="6–20 位"
-              />
-              <button type="button" class="btn btn-ghost btn-sm" :aria-pressed="showPassword" @click="showPassword = !showPassword">
-                {{ showPassword ? '隐藏' : '显示' }}
-              </button>
-            </div>
-          </div>
-
-          <template v-if="mode === 'code'">
-            <div class="field">
-              <label class="field-label" for="login-code">验证码</label>
-              <div class="input-group">
-                <input
-                  id="login-code"
-                  v-model.trim="form.code"
-                  class="input"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="one-time-code"
-                  maxlength="6"
-                  placeholder="6 位数字，5 分钟内有效"
-                />
-                <button type="button" class="btn btn-secondary btn-sm code-send" :disabled="countdown > 0 || sending" @click="sendCode">
-                  <template v-if="countdown > 0">{{ countdown }}s 后重发</template>
-                  <template v-else>{{ form.codeSent ? '重新发送' : '发送验证码' }}</template>
-                </button>
-              </div>
-              <span v-if="codeHint" class="field-hint">{{ codeHint }}</span>
-            </div>
-          </template>
-
-          <button type="submit" class="btn btn-primary btn-block submit" :disabled="auth.pending">
-            <span v-if="auth.pending" class="spinner" aria-hidden="true"></span>
-            {{ auth.pending ? '正在进入…' : '登录' }}
-          </button>
-        </form>
-
-        <p class="form-foot text-faint">
-          注册入口随首页一起重建中；需要账号请先找管理员开通。
-        </p>
-      </div>
+      <p class="foot">注册入口暂未开放；需要账号，找管理员开通。</p>
     </section>
+
+    <img class="art" :src="snow" alt="" aria-hidden="true" />
   </main>
 </template>
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import BrandMark from '@/components/BrandMark.vue'
-import HandWave from '@/components/HandWave.vue'
+import SnowFall from '@/components/SnowFall.vue'
+import snow from '@/assets/images/snowfield-dusk.jpg'
 import { sendEmailCode } from '@/api/auth'
 import { smtpEnabled } from '@/config'
 import { useAuthStore } from '@/stores/auth'
-import { CATEGORY_META, CATEGORY_ORDER } from '@/utils/labels'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -145,16 +131,15 @@ const router = useRouter()
 
 const tabs = computed(() => {
   const list = [
-    { key: 'username', label: '用户名登录' },
-    { key: 'email', label: '邮箱登录' },
+    { key: 'username', label: '用户名' },
+    { key: 'email', label: '邮箱' },
   ]
   // D011：SMTP 未配置时不渲染验证码登录
-  if (smtpEnabled) list.push({ key: 'code', label: '验证码登录' })
+  if (smtpEnabled) list.push({ key: 'code', label: '验证码' })
   return list
 })
 
 const mode = ref('username')
-const activeIndex = computed(() => Math.max(0, tabs.value.findIndex((tab) => tab.key === mode.value)))
 
 const form = reactive({ username: '', email: '', password: '', code: '', codeSent: false })
 const showPassword = ref(false)
@@ -198,7 +183,10 @@ async function submit() {
   }
   try {
     await auth.login(mode.value, payload())
-    const target = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
+    const target =
+      typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+        ? route.query.redirect
+        : '/'
     router.replace(target)
   } catch (error) {
     formError.value = error.message
@@ -234,227 +222,300 @@ async function sendCode() {
 
 <style scoped>
 .login {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  --paper: #fbf2df;
+  --ink: #3e2e22;
+  --line: rgba(62, 46, 34, 0.18);
+  --rust: #8c4a31;
+
+  position: relative;
   min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Noto Serif CJK SC', 'Songti SC', 'Noto Serif', serif;
 }
 
-/* ---------- 品牌区 ---------- */
+/* ---------- 表单区 ---------- */
 
-.stage {
+.pane {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: var(--sp-8);
-  padding: var(--sp-12) clamp(32px, 6vw, 96px);
-  background: rgba(251, 234, 232, 0.72);
-  border-right: 1px solid var(--c-border);
-  position: relative;
-  overflow: hidden;
+  gap: clamp(28px, 4vh, 48px);
+  width: min(46vw, 560px);
+  padding: clamp(40px, 9vh, 96px) clamp(24px, 8vw, 128px) clamp(32px, 8vh, 72px);
 }
 
-/* 墙上一道很淡的"门框"，让品牌区有点空间感 */
-.stage::after {
-  content: '';
-  position: absolute;
-  right: -80px;
-  bottom: -120px;
-  width: 360px;
-  height: 420px;
-  border: 2px solid rgba(195, 39, 43, 0.12);
-  border-radius: 180px 180px 0 0;
-  pointer-events: none;
-}
-
-.stage-copy {
-  display: grid;
-  gap: var(--sp-3);
-  max-width: 460px;
-}
-
-.stage-title {
-  font-size: clamp(30px, 3.4vw, 42px);
-  animation: reveal-up 520ms var(--ease-out) both;
-}
-
-.stage-copy :deep(.wave) {
-  animation: reveal-up 520ms var(--ease-out) 120ms both;
-}
-
-.stage-sub {
-  font-size: 15px;
-  color: var(--c-text-2);
-  max-width: 400px;
-  animation: reveal-up 520ms var(--ease-out) 200ms both;
-}
-
-.stage-rooms {
-  list-style: none;
+.wordmark {
   margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  animation: reveal-up 520ms var(--ease-out) 280ms both;
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.5em;
+  text-indent: 0.5em;
+  text-transform: uppercase;
+  color: rgba(62, 46, 34, 0.6);
 }
 
-.room-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  font-size: 13px;
-  font-weight: 500;
-  background: var(--c-card);
+.title {
+  margin: 0 0 14px;
+  font-size: clamp(34px, 4.6vw, 62px);
+  font-weight: 300;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
 }
 
-.room-tag-A {
-  color: var(--cat-a-text);
-}
-
-.room-tag-S {
-  color: var(--cat-s-text);
-}
-
-.room-tag-O {
-  color: var(--cat-o-text);
-}
-
-.room-tag-F {
-  color: var(--cat-f-text);
-}
-
-/* ---------- 登录卡片 ---------- */
-
-.panel {
-  display: grid;
-  place-items: center;
-  padding: var(--sp-8) var(--sp-6);
-}
-
-.form-card {
-  width: min(100%, 440px);
-  padding: var(--sp-8) var(--sp-8) var(--sp-6);
-  display: grid;
-  gap: var(--sp-4);
-}
-
-.form-lead {
+.lead {
+  margin: 0;
   font-size: 14px;
-  margin-top: calc(var(--sp-2) * -1);
+  font-weight: 300;
+  line-height: 1.9;
+  letter-spacing: 0.14em;
+  color: rgba(62, 46, 34, 0.56);
 }
 
-.tabs {
-  position: relative;
-  display: flex;
-  border-bottom: 1px solid var(--c-border);
-  margin-top: var(--sp-2);
-}
-
-.tab {
-  flex: 1;
-  padding: 10px 0 12px;
-  border: 0;
-  background: transparent;
-  color: var(--c-text-2);
-  font-size: 14px;
-  font-weight: 500;
-  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
-  transition: color var(--dur-fast) ease;
-}
-
-.tab:hover {
-  color: var(--c-text);
-}
-
-.tab.active {
-  color: var(--c-primary);
-}
-
-/* 滑动的红线：跟着当前 Tab 走 */
-.tab-ink {
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  height: 2px;
-  background: var(--c-primary);
-  transition: transform var(--dur-base) var(--ease-out);
-}
+/* ---------- 表单 ---------- */
 
 .form {
   display: grid;
-  gap: var(--sp-4);
+  gap: clamp(20px, 2.6vh, 28px);
 }
 
-.alert {
-  padding: 10px 14px;
-  border: 1px solid #e8c4c5;
-  border-radius: var(--r-ctl);
-  background: #fbecec;
-  color: var(--c-error);
+.tabs {
+  display: flex;
+  gap: clamp(18px, 2vw, 30px);
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  position: relative;
+  padding: 0 0 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  color: rgba(62, 46, 34, 0.42);
+  transition: color 240ms ease;
+}
+
+.tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 320ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.tab:hover {
+  color: rgba(62, 46, 34, 0.7);
+}
+
+.tab.is-on {
+  color: var(--ink);
+}
+
+.tab.is-on::after {
+  transform: scaleX(1);
+}
+
+.field {
+  display: grid;
+  gap: 10px;
+}
+
+.field__label {
+  font-size: 10px;
+  font-weight: 300;
+  letter-spacing: 0.34em;
+  color: rgba(62, 46, 34, 0.44);
+}
+
+.field__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.field__input {
+  width: 100%;
+  padding: 8px 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  transition: border-color 220ms ease;
+}
+
+.field__input::placeholder {
+  color: rgba(62, 46, 34, 0.28);
+}
+
+.field__input:focus {
+  outline: none;
+  border-bottom-color: rgba(62, 46, 34, 0.55);
+}
+
+.field__toggle {
+  padding: 0 0 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: rgba(62, 46, 34, 0.5);
+  transition: color 200ms ease;
+}
+
+.field__toggle:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.field__toggle:disabled {
+  color: rgba(62, 46, 34, 0.28);
+}
+
+.field__hint {
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  color: rgba(62, 46, 34, 0.5);
+}
+
+.error {
+  margin: 0;
   font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  color: var(--rust);
 }
 
-.code-send {
-  min-width: 112px;
+.error::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 1px;
+  margin-right: 10px;
+  vertical-align: middle;
+  background: currentColor;
+  opacity: 0.6;
 }
 
 .submit {
-  margin-top: var(--sp-2);
+  justify-self: start;
+  margin-top: 4px;
+  padding: 14px 46px;
+  border: 1px solid rgba(62, 46, 34, 0.32);
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  color: var(--ink);
+  transition:
+    background-color 240ms ease,
+    border-color 240ms ease;
 }
 
-.spinner {
-  width: 14px;
-  height: 14px;
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  border-top-color: #fff;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+.submit:hover:not(:disabled) {
+  background: rgba(62, 46, 34, 0.05);
+  border-color: rgba(62, 46, 34, 0.55);
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+.submit:disabled {
+  color: rgba(62, 46, 34, 0.4);
+  border-color: var(--line);
+}
+
+.foot {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.14em;
+  color: rgba(62, 46, 34, 0.4);
+}
+
+/* ---------- 右下那张雪原 ---------- */
+
+.art {
+  position: absolute;
+  right: -2%;
+  bottom: 0;
+  z-index: 1;
+  width: 58%;
+  /* 让盒子就是图片本身的比例，遮罩才会贴着画面边缘淡出 */
+  aspect-ratio: 16 / 9;
+  height: auto;
+  object-fit: contain;
+  object-position: 100% 100%;
+  opacity: 1;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  /* 径向遮罩管左右与下缘，再加一道纵向渐隐，掐掉图片上边那条硬边 */
+  /* 左缘与上缘各拉一道长渐隐，让画面从纸里"长"出来，而不是贴上去一个矩形 */
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 46%),
+    linear-gradient(to bottom, transparent 0%, #000 42%);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 46%),
+    linear-gradient(to bottom, transparent 0%, #000 42%);
+  -webkit-mask-composite: source-in;
+}
+
+/* 键盘用户也要看得见焦点 */
+.tab:focus-visible,
+.field__input:focus-visible,
+.field__toggle:focus-visible,
+.submit:focus-visible {
+  outline: 1px solid rgba(62, 46, 34, 0.4);
+  outline-offset: 4px;
+}
+
+/* ---------- 窄屏：表单独占，画压到底部 ---------- */
+
+@media (max-width: 720px) {
+  .pane {
+    width: 100%;
+    padding: 12vh 24px 12vh;
+  }
+
+  .title {
+    font-size: clamp(30px, 9vw, 44px);
+  }
+
+  .art {
+    right: -10%;
+    width: 108%;
+    aspect-ratio: 16 / 9;
+    height: auto;
+    object-position: 88% 100%;
+    mask-image: radial-gradient(120% 120% at 90% 100%, #000 52%, transparent 82%);
+    -webkit-mask-image: radial-gradient(120% 120% at 90% 100%, #000 52%, transparent 82%);
+  }
+
+  .submit {
+    justify-self: stretch;
   }
 }
 
-.form-foot {
-  text-align: center;
-  font-size: 14px;
-  color: var(--c-text-2);
-  margin-top: var(--sp-2);
-}
-
-/* ---------- 响应式 ---------- */
-
-@media (max-width: 1023px) {
-  .login {
-    grid-template-columns: 1fr;
-  }
-
-  .stage {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--sp-4);
-    padding: var(--sp-4) var(--sp-4);
-    border-right: 0;
-    border-bottom: 1px solid var(--c-border);
-  }
-
-  .stage-copy,
-  .stage-rooms {
-    display: none;
-  }
-
-  .panel {
-    padding: var(--sp-6) var(--sp-4);
-    align-items: start;
-  }
-
-  .form-card {
-    padding: var(--sp-6) var(--sp-4);
+@media (prefers-reduced-motion: reduce) {
+  .tab::after,
+  .submit {
+    transition: none;
   }
 }
 </style>

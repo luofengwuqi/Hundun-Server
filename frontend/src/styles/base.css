@@ -22,38 +22,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/*
- * 登录页专属纹样（2026-12-09 起只作用于 [data-page="login"]）：
- * 新版门厅走另一套视觉，不再共用这张底图。
- * 换图/调淡只改 tokens.css 里 --bg-art-* 那几个变量（图地址绑在本文件末尾）。
- */
-
-body[data-page='login']::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(
-      to bottom,
-      rgba(255, 248, 232, var(--bg-art-fade)),
-      rgba(255, 248, 232, 0) 22%,
-      rgba(255, 248, 232, 0) 78%,
-      rgba(255, 248, 232, var(--bg-art-fade))
-    ),
-    linear-gradient(rgba(255, 248, 232, calc(1 - var(--bg-art-opacity))) 0 0),
-    var(--bg-art-image);
-  background-size:
-    100% 100%,
-    100% 100%,
-    var(--bg-art-size);
-  background-position:
-    center,
-    center,
-    var(--bg-art-pos);
-  background-repeat: no-repeat, no-repeat, var(--bg-art-repeat);
-}
+/* 登录页的旧饺子纹样已随登录页重做下线（2026-12-09）；门厅与登录页各自铺自己的纸底。 */
 
 /* 纸张颗粒：极轻的暖色噪点，让米白底有"纸"的质感，而不是一块死白 */
 body::before {
@@ -81,13 +50,6 @@ body[data-page='home'] {
   background: #fbf2df;
 }
 
-@media (max-width: 768px) {
-  /* 手机上纹样缩小、再淡一档，避免抢正文 */
-  :root {
-    --bg-art-size: 900px auto;
-    --bg-art-opacity: 0.2;
-  }
-}
 
 h1,
 h2,
@@ -505,8 +467,4 @@ svg {
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
-}
-/* 纹样图地址：放在这里是为了让 Vite 解析成构建后的带哈希文件名 */
-:root {
-  --bg-art-image: url('/src/assets/textures/dumpling-bg.jpg');
 }

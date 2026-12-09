@@ -31,13 +31,6 @@
   --cat-f-bg: #f8eedf;
   --cat-f-border: #b5762a;
 
-  /* 全局背景纹样（饺子手绘线稿）：图在 src/assets/textures/，这里只调不透明度/缩放，换图改 base.css */
-  --bg-art-size: 1600px auto;
-  --bg-art-repeat: repeat;
-  --bg-art-pos: center top;
-  --bg-art-opacity: 0.24;
-  --bg-art-fade: 0.06;
-
   /* 字体：正文走中文系统栈；手写体只给标题与品牌点缀 */
   --font-body: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-display: 'LXGW WenKai', 'Kaiti SC', 'STKaiti', var(--font-body);

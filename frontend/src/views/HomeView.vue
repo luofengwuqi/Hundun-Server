@@ -647,7 +647,8 @@ onBeforeUnmount(() => {
   right: 2%;
   bottom: 0;
   width: 54%;
-  height: 82%;
+  aspect-ratio: 16 / 9;
+  height: auto;
   object-fit: contain;
   object-position: 100% 100%;
   opacity: 1;
@@ -655,8 +656,14 @@ onBeforeUnmount(() => {
   /* 正片叠底：画面自带的纸色直接融进底色，只留下墨线 */
   mix-blend-mode: multiply;
   /* 上缘与左缘再化开一层，避免出现矩形边界 */
-  mask-image: radial-gradient(115% 105% at 100% 100%, #000 58%, transparent 82%);
-  -webkit-mask-image: radial-gradient(115% 105% at 100% 100%, #000 58%, transparent 82%);
+  mask-image:
+    radial-gradient(115% 105% at 100% 100%, #000 52%, transparent 78%),
+    linear-gradient(to bottom, transparent 0%, #000 16%);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    radial-gradient(115% 105% at 100% 100%, #000 52%, transparent 78%),
+    linear-gradient(to bottom, transparent 0%, #000 16%);
+  -webkit-mask-composite: source-in;
 }
 
 .rest--services .rest__body {
@@ -932,7 +939,8 @@ onBeforeUnmount(() => {
     right: 0;
     bottom: 4vh;
     width: 100%;
-    height: 40%;
+    aspect-ratio: 16 / 9;
+    height: auto;
     object-position: 100% 100%;
     mask-image: radial-gradient(120% 110% at 100% 100%, #000 55%, transparent 84%);
     -webkit-mask-image: radial-gradient(120% 110% at 100% 100%, #000 55%, transparent 84%);

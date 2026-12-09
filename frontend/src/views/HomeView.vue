@@ -27,6 +27,15 @@
           <hr class="rest__rule" />
           <p class="rest__note">还没有开门的房间。</p>
         </div>
+      </section>
+
+      <!-- 第三屏：关于。这里才收尾，放声音与退出 -->
+      <section class="rest rest--about">
+        <div class="rest__body">
+          <hr class="rest__rule" />
+          <h2 class="about__h">馄炖 Server</h2>
+          <p class="rest__note">放在家里的一台服务器。只开该开的门，其余留白。</p>
+        </div>
 
         <footer class="rest__foot">
           <span class="rest__mark">HUNDUN SERVER</span>
@@ -44,6 +53,21 @@
         </footer>
       </section>
     </div>
+
+    <nav class="index" aria-label="屏幕索引">
+      <button
+        v-for="(item, i) in PAGES"
+        :key="item.key"
+        type="button"
+        class="index__item"
+        :class="{ 'is-on': page === i }"
+        :aria-current="page === i ? 'true' : undefined"
+        @click="jumpTo(i)"
+      >
+        <span class="index__no mono">{{ String(i + 1).padStart(2, '0') }}</span>
+        <span class="index__label">{{ item.label }}</span>
+      </button>
+    </nav>
 
     <!-- 第一屏展开时起，之后一直循环；音量淡入，避免突兀 -->
     <audio ref="audioEl" :src="bgm" loop preload="auto" hidden @canplay="primeMusic"></audio>
@@ -73,8 +97,15 @@ const FADE_MS = 1200 // 淡入时长
 const auth = useAuthStore()
 const router = useRouter()
 
+const PAGES = [
+  { key: 'home', label: '首页' },
+  { key: 'services', label: '服务' },
+  { key: 'about', label: '关于' },
+]
+const LAST_PAGE = PAGES.length - 1
+
 const username = computed(() => auth.user?.username ?? '旅人')
-const page = ref(0) // 0 = 第一屏，1 = 第二屏
+const page = ref(0) // 0 首页 / 1 服务 / 2 关于
 const progress = ref(0) // 第一屏画框的展开进度
 
 let animId = 0
@@ -232,18 +263,26 @@ function goNext() {
     return
   }
 
-  if (page.value === 0) {
-    page.value = 1
+  if (page.value < LAST_PAGE) {
+    page.value += 1
     lock()
   }
+}
+
+// 点索引直接跳：往回跳时顺手把画框收回去，保持一致
+function jumpTo(target) {
+  if (locked() || target === page.value) return
+  page.value = target
+  if (target === 0) animateTo(0)
+  lock()
 }
 
 function goPrev() {
   if (locked()) return
 
-  if (page.value === 1) {
-    page.value = 0
-    animateTo(0) // 回第一屏的同时把画框收回去
+  if (page.value > 0) {
+    page.value -= 1
+    if (page.value === 0) animateTo(0) // 回第一屏时把画框收回去
     lock()
     return
   }
@@ -332,6 +371,7 @@ onBeforeUnmount(() => {
   --h0: 58vh;
   --z0: 1.35;
 
+  position: relative;
   height: 100vh;
   height: 100svh;
   overflow: hidden;
@@ -505,6 +545,52 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--line);
 }
 
+/* 屏索引：右侧竖排，当前项实、其余虚 */
+.index {
+  position: absolute;
+  right: clamp(20px, 5vw, 72px);
+  bottom: clamp(88px, 18vh, 180px);
+  z-index: 3;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+
+.index__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: rgba(62, 46, 34, 0.3);
+  transition: color 220ms ease;
+}
+
+.index__item:hover {
+  color: rgba(62, 46, 34, 0.62);
+}
+
+.index__item.is-on {
+  color: rgba(62, 46, 34, 0.88);
+}
+
+.index__no {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  opacity: 0.7;
+}
+
+.about__h {
+  margin: 0;
+  font-size: clamp(20px, 1.8vw, 26px);
+  font-weight: 300;
+  letter-spacing: 0.08em;
+}
+
 .rest__actions {
   display: inline-flex;
   align-items: baseline;
@@ -567,6 +653,16 @@ onBeforeUnmount(() => {
 
   .rest {
     padding-top: 14vh;
+  }
+
+  .index {
+    right: 20px;
+    bottom: 11vh;
+    gap: 12px;
+  }
+
+  .index__item {
+    font-size: 11px;
   }
 }
 

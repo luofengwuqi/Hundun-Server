@@ -112,8 +112,16 @@
       </button>
     </nav>
 
+    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第四屏 -->
+    <SnowFall :active="page > 0 || progress > 0.12" />
+    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第四屏 -->
+    <SnowFall :active="page > 0 || progress > 0.12" />
     <TargetCursor :active="page > 0" />
 
+    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第四屏 -->
+    <SnowFall :active="page > 0 || progress > 0.12" />
+    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第四屏 -->
+    <SnowFall :active="page > 0 || progress > 0.12" />
     <TargetCursor :active="page > 0" />
 
     <!-- 第一屏展开时起，之后一直循环；音量淡入，避免突兀 -->
@@ -127,6 +135,7 @@ import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
 import servicesArt from '@/assets/images/snowfield-services.jpg'
 import bgm from '@/assets/audio/underverse-trailer.mp4'
+import SnowFall from '@/components/SnowFall.vue'
 import TargetCursor from '@/components/TargetCursor.vue'
 import { getServices } from '@/api/services'
 import { useAuthStore } from '@/stores/auth'

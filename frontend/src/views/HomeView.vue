@@ -24,6 +24,7 @@
 
       <!-- 第二屏：服务。左边是当前账户能进的门，右边是那间屋子 -->
       <section class="rest rest--services">
+        <span class="ghost ghost--left" aria-hidden="true">02</span>
         <img class="services__art" :src="servicesArt" alt="" aria-hidden="true" />
 
         <div class="rest__body">
@@ -568,6 +569,13 @@ onBeforeUnmount(() => {
   color: rgba(62, 46, 34, 0.05);
   pointer-events: none;
   user-select: none;
+}
+
+/* 第二屏左下角那块空地方有限，单独收一号，避免压住列表末行 */
+.ghost--left {
+  left: 3vw;
+  bottom: 2vh;
+  font-size: clamp(92px, 11.5vw, 168px);
 }
 
 /* 用户 / 关于两屏右侧是空的，把数字挪过去，别压住页脚的字 */

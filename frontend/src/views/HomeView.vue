@@ -1,14 +1,14 @@
 <template>
   <main class="home">
     <!-- 第一屏：一帧静止的画面，随滚动展开到满屏 -->
-    <section ref="stageEl" class="stage" :style="{ '--p': progress }">
+    <section class="stage" :style="{ '--p': progress }">
       <div class="pin">
         <figure class="frame">
           <img class="frame__img" :src="snow" alt="雪原黄昏：一串脚印通向远处的小屋" />
           <h1 class="brand">HUNDUN SERVER</h1>
         </figure>
 
-        <p class="hint" aria-hidden="true"><span class="hint__line"></span>往下滚</p>
+        <p class="hint" aria-hidden="true"><span class="hint__line"></span>向下滚动</p>
 
         <div class="greet">
           <h2 class="greet__h">晚上好，{{ username }}</h2>
@@ -38,38 +38,57 @@ import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
 import { useAuthStore } from '@/stores/auth'
 
-/* scroll-expand 的参数（对齐 reactbits 默认值，只按竖向舞台略调） */
-const SCROLL_DISTANCE = 1.2 // 展开所需滚动距离，单位是屏高
-const HOLD_DISTANCE = 0.35 // 满屏后再钉住的距离
-const SMOOTHING = 0.16 // 跟随系数，越小越"重"
+/*
+ * 展开 / 收起：不再跟滚动位置绑定。
+ * 向下滚一下 → 用固定时长补间到满屏；向上滚一下 → 补间回小画框。
+ * 方向判定走 scroll 事件（滚轮、触摸、拖滚动条都覆盖），视觉只认 progress。
+ */
+const DURATION = 900 // 一次展开/收起的时长，毫秒
+const OPEN_THRESHOLD = 24 // 页面顶到多少像素时视为"已经开滚"
 
 const auth = useAuthStore()
 const router = useRouter()
 
 const username = computed(() => auth.user?.username ?? '旅人')
-const stageEl = ref(null)
 const progress = ref(0)
 
-let target = 0
-let frame = 0
+let animId = 0
+let from = 0
+let to = 0
+let startedAt = 0
+let duration = DURATION
+let lastY = 0
 let reduced = false
 
-function measure() {
-  const el = stageEl.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  const span = window.innerHeight * SCROLL_DISTANCE
-  target = Math.min(1, Math.max(0, -rect.top / span))
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+
+function step(now) {
+  const t = duration === 0 ? 1 : Math.min(1, (now - startedAt) / duration)
+  progress.value = from + (to - from) * easeInOutCubic(t)
+  if (t < 1) {
+    animId = window.requestAnimationFrame(step)
+  } else {
+    progress.value = to
+    animId = 0
+  }
 }
 
-function tick() {
-  if (reduced) {
-    progress.value = target
-  } else {
-    const next = progress.value + (target - progress.value) * SMOOTHING
-    progress.value = Math.abs(target - next) < 0.0015 ? target : next
-  }
-  frame = window.requestAnimationFrame(tick)
+function animateTo(value) {
+  if (value === to && (animId || progress.value === value)) return
+  from = progress.value
+  to = value
+  startedAt = performance.now()
+  duration = reduced ? 0 : DURATION
+  window.cancelAnimationFrame(animId)
+  animId = window.requestAnimationFrame(step)
+}
+
+function onScroll() {
+  const y = window.scrollY
+  const dy = y - lastY
+  lastY = y
+  if (dy > 2) animateTo(1)
+  else if (dy < -2) animateTo(0)
 }
 
 function onQuit() {
@@ -79,17 +98,20 @@ function onQuit() {
 
 onMounted(() => {
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  window.addEventListener('scroll', measure, { passive: true })
-  window.addEventListener('resize', measure)
-  measure()
-  progress.value = target
-  frame = window.requestAnimationFrame(tick)
+  lastY = window.scrollY
+
+  // 刷新时停在半路：按当前位置直接给结果，别补一段动画
+  if (lastY > OPEN_THRESHOLD) {
+    progress.value = 1
+    to = 1
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true })
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', measure)
-  window.removeEventListener('resize', measure)
-  window.cancelAnimationFrame(frame)
+  window.removeEventListener('scroll', onScroll)
+  window.cancelAnimationFrame(animId)
 })
 </script>
 
@@ -115,8 +137,9 @@ onBeforeUnmount(() => {
 
 .stage {
   position: relative;
-  height: calc(100vh * (1 + 1.2 + 0.35));
-  height: calc(100svh * (1.2 + 0.35 + 1));
+  /* 一屏画面 + 一屏钉住：动画播完还有余量，之后才进入第二屏 */
+  height: 200vh;
+  height: 200svh;
 }
 
 .pin {
@@ -174,7 +197,7 @@ onBeforeUnmount(() => {
   place-items: center;
   padding-bottom: clamp(28px, 9vh, 88px);
   margin: 0;
-  font-size: clamp(11px, 0.95vw, 13px);
+  font-size: clamp(24px, 1.9vw, 30px);
   font-weight: 300;
   letter-spacing: 0.52em;
   text-indent: 0.52em;
@@ -320,8 +343,9 @@ onBeforeUnmount(() => {
   }
 
   .brand {
-    letter-spacing: 0.36em;
-    text-indent: 0.36em;
+    font-size: 22px;
+    letter-spacing: 0.26em;
+    text-indent: 0.26em;
   }
 
   .greet {

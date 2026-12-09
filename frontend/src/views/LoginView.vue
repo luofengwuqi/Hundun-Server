@@ -5,10 +5,7 @@
     <section class="pane">
       <p class="wordmark">HUNDUN SERVER</p>
 
-      <div class="head">
-        <h1 class="title">推门进来。</h1>
-        <p class="lead">门后是几间屋子，按你的身份开着。</p>
-      </div>
+      <h1 class="title">推门进来。</h1>
 
       <form class="form" novalidate @submit.prevent="submit">
         <div class="tabs" role="tablist" aria-label="登录方式">
@@ -259,20 +256,11 @@ async function sendCode() {
 }
 
 .title {
-  margin: 0 0 14px;
+  margin: 0;
   font-size: clamp(34px, 4.6vw, 62px);
   font-weight: 300;
   line-height: 1.2;
   letter-spacing: 0.04em;
-}
-
-.lead {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 300;
-  line-height: 1.9;
-  letter-spacing: 0.14em;
-  color: rgba(62, 46, 34, 0.56);
 }
 
 /* ---------- 表单 ---------- */

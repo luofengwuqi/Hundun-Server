@@ -24,7 +24,6 @@
 
       <!-- 第二屏：服务。左边是当前账户能进的门，右边是那间屋子 -->
       <section class="rest rest--services">
-        <span class="ghost" aria-hidden="true">02</span>
         <img class="services__art" :src="servicesArt" alt="" aria-hidden="true" />
 
         <div class="rest__body">
@@ -556,16 +555,17 @@ onBeforeUnmount(() => {
   padding: 18vh clamp(20px, 8vw, 128px) clamp(24px, 6vh, 56px);
 }
 
-/* 巨大的屏幕号，压到几乎看不见，只负责撑住版面重量 */
+/* 巨大的屏幕号，压到几乎看不见，只负责撑住版面重量。
+   整块留在屏内，不裁边——之前 bottom 取负值会被切掉一截。 */
 .ghost {
   position: absolute;
-  left: 3vw;
-  bottom: -0.16em;
+  left: 4vw;
+  bottom: 4vh;
   z-index: 0;
-  font-size: clamp(140px, 23vw, 340px);
-  line-height: 0.8;
+  font-size: clamp(110px, 17vw, 250px);
+  line-height: 1;
   letter-spacing: -0.03em;
-  color: rgba(62, 46, 34, 0.045);
+  color: rgba(62, 46, 34, 0.05);
   pointer-events: none;
   user-select: none;
 }
@@ -574,7 +574,7 @@ onBeforeUnmount(() => {
 .rest--user .ghost,
 .rest--about .ghost {
   left: auto;
-  right: 3vw;
+  right: 4vw;
   /* 抬高一点，别压住页脚的「退出」 */
   bottom: 12vh;
 }

@@ -42,9 +42,9 @@
 | A13 | F01 | 邮箱 + 密码登录 | 成功签发会话 | 阿渡 | 单人自查 | 通过（HTTP） | `scripts/verify-m3.sh`：同 A12；错密码 401 |
 | A14 | F01 | 已注册邮箱 + 有效验证码登录（SMTP 已配置） | 成功签发会话 | 阿渡 | 单人自查 | 受环境阻塞（SMTP 未配置） | 本机 `MAIL_ENABLED=false`，无法真发信；`scripts/verify-m3.sh` 用 Redis 种码验证了「校验→签发会话→码一次性消费」链路（HTTP），真实发信路径未验 |
 | A15 | F01 | 错误 / 过期验证码登录 | 拒绝并提示 | 阿渡 | 单人自查 | 通过（HTTP；验证码经 Redis 种入） | `scripts/verify-m3.sh`：错码 401「验证码错误」且不消费；重复使用 401「验证码已过期」；未注册邮箱 401 |
-| A16 | F01 | SMTP 未配置时 | 验证码入口隐藏或提示暂未开启，前两种登录正常 | 阿渡 | 单人自查 | 通过（HTTP；前端隐藏待浏览器验证） | `scripts/verify-m3.sh`：`POST /api/auth/email-code/send` → 503「暂未开启」，用户名/邮箱两种登录均正常；前端 Tab 隐藏依赖 `VITE_SMTP_ENABLED`，浏览器验证未执行 |
-| A17 | F02/F04 | Admin 登录后看首页 | 可见 A2「用户管理」，点击进入站内 `/admin` | 阿渡 | 单人自查 | 未执行 | 后端部分已验（`scripts/verify-m4.sh`：Admin 列表含 A2 且 `url=/admin`）；首页与点击流程待 M6 |
-| A18 | F03 | 非 Admin 请求 `/admin` 或 A2 | 403，不泄露页面内容 | 阿渡 | 单人自查 | 通过（HTTP；浏览器路由守卫待 M6） | `scripts/verify-m4.sh`：Guest 取 A2 入口 403 且无 `/admin` 泄露；前端路由守卫随 M6 验 |
+| A16 | F01 | SMTP 未配置时 | 验证码入口隐藏或提示暂未开启，前两种登录正常 | 阿渡 | 单人自查 | 通过（HTTP；前端隐藏待浏览器验证；前端已于 2026-12-09 清空待重构） | `scripts/verify-m3.sh`：`POST /api/auth/email-code/send` → 503「暂未开启」，用户名/邮箱两种登录均正常；前端 Tab 隐藏依赖 `VITE_SMTP_ENABLED`，浏览器验证未执行 |
+| A17 | F02/F04 | Admin 登录后看首页 | 可见 A2「用户管理」，点击进入站内 `/admin` | 阿渡 | 单人自查 | 未执行（受阻：前端已清空待重构） | 后端部分已验（`scripts/verify-m4.sh`：Admin 列表含 A2 且 `url=/admin`）；首页与点击流程随新前端重建后再验 |
+| A18 | F03 | 非 Admin 请求 `/admin` 或 A2 | 403，不泄露页面内容 | 阿渡 | 单人自查 | 通过（HTTP；浏览器路由守卫待新前端重建后验） | `scripts/verify-m4.sh`：Guest 取 A2 入口 403 且无 `/admin` 泄露；前端路由守卫随 M6 验 |
 
 - 每行回指一个 F 编号或开发书章节号，**不复述需求内容**。
 - 状态后括号写层级与证据范围，例 `通过（隔离数据库与 HTTP；浏览器流程待验收）`。

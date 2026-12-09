@@ -361,7 +361,9 @@
   四屏分工：**01 首页**（雪原 + 问候）／**02 服务**（左侧是当前账户可见的服务清单，右侧是屋子插画 `snowfield-services.jpg`，正片叠底融进纸底）／**03 用户**（用户名、身份、邮箱，退出在这里）／**04 关于**（项目一句话）。桌面屏索引竖排于右上（声音按钮下方），`01 首页 / 02 服务 / 03 用户 / 04 关于`，当前屏实、其余虚，可点击跳转；手机端横排一行、只留文字。
   第二至四屏在桌面端另加两样东西：① 参考 reactbits「Target Cursor」的准星光标——四角括号跟随指针，遇到可点元素时吸附到它的边框，原生指针隐藏（仅 `pointer: fine`）；② 左下/右下的巨大屏幕号（`02/03/04`，4.5% 墨色）压住版面重量。手机端两者都不启用。
   下雪：**第一屏未展开时不下雪**，一展开就一直飘到第四屏。实现为单块全屏 canvas（`components/SnowFall.vue`）：粒子数按视口面积算（每 20000px² 一颗，34–130 颗），rAF 驱动、DPR 适配、`pointer-events: none`，不在屏上或 `prefers-reduced-motion` 时停掉；雪点用正文墨色压到 8–30% 透明度，落在纸面上像雪屑而不是白点。
+  下雪：**第一屏未展开时不下雪**，一展开就一直飘到第四屏。实现为单块全屏 canvas（`components/SnowFall.vue`）：粒子数按视口面积算（每 20000px² 一颗，34–130 颗），rAF 驱动、DPR 适配、`pointer-events: none`，不在屏上或 `prefers-reduced-motion` 时停掉；雪点用正文墨色压到 8–30% 透明度，落在纸面上像雪屑而不是白点。
   第二至四屏在桌面端另加两样东西：① 参考 reactbits「Target Cursor」的准星光标——四角括号跟随指针，遇到可点元素时吸附到它的边框，原生指针隐藏（仅 `pointer: fine`）；② 左下/右下的巨大屏幕号（`02/03/04`，4.5% 墨色）压住版面重量。手机端两者都不启用。
+  下雪：**第一屏未展开时不下雪**，一展开就一直飘到第四屏。实现为单块全屏 canvas（`components/SnowFall.vue`）：粒子数按视口面积算（每 20000px² 一颗，34–130 颗），rAF 驱动、DPR 适配、`pointer-events: none`，不在屏上或 `prefers-reduced-motion` 时停掉；雪点用正文墨色压到 8–30% 透明度，落在纸面上像雪屑而不是白点。
   下雪：**第一屏未展开时不下雪**，一展开就一直飘到第四屏。实现为单块全屏 canvas（`components/SnowFall.vue`）：粒子数按视口面积算（每 20000px² 一颗，34–130 颗），rAF 驱动、DPR 适配、`pointer-events: none`，不在屏上或 `prefers-reduced-motion` 时停掉；雪点用正文墨色压到 8–30% 透明度，落在纸面上像雪屑而不是白点。
   第一屏参考 `https://reactbits.dev/animations/scroll-expand`：画框静止时为 42vw × 58vh（手机 78vw × 46vh），放大到满屏时圆角归零、画内缩放 1.35 → 1；压在图上的 `HUNDUN SERVER`（24–30px，字距 .52em；手机 22px / .26em）随展开抬起淡出，满屏后左下角浮出 `晚上好，{用户名}` 与 `欢迎来到馄炖Server。`；静止时框下提示「向下滚动」。
 - 素材：`frontend/src/assets/images/snowfield-dusk.jpg`（原图 2560×1440，压到 2000px / 134KB）；

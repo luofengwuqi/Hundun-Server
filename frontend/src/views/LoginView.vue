@@ -3,9 +3,7 @@
     <SnowFall active />
 
     <section class="pane">
-      <p class="wordmark">HUNDUN SERVER</p>
-
-      <h1 class="title">推门进来。</h1>
+      <h1 class="title">Hundun Server</h1>
 
       <form class="form" novalidate @submit.prevent="submit">
         <div class="tabs" role="tablist" aria-label="登录方式">
@@ -245,22 +243,13 @@ async function sendCode() {
   padding: clamp(40px, 9vh, 96px) clamp(24px, 8vw, 128px) clamp(32px, 8vh, 72px);
 }
 
-.wordmark {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 300;
-  letter-spacing: 0.5em;
-  text-indent: 0.5em;
-  text-transform: uppercase;
-  color: rgba(62, 46, 34, 0.6);
-}
-
 .title {
   margin: 0;
-  font-size: clamp(34px, 4.6vw, 62px);
+  font-size: clamp(26px, 3.1vw, 42px);
   font-weight: 300;
   line-height: 1.2;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 /* ---------- 表单 ---------- */

@@ -192,15 +192,18 @@ function startMusic() {
       verifyTimer = window.setTimeout(() => {
         if (el.paused) {
           musicOn.value = false
+          console.warn('[bgm] 浏览器拦截了播放（需一次点击/按键才会响），已挂等待')
           armGestureRetry()
           return
         }
         musicOn.value = true
+        console.info('[bgm] playing, volume', MUSIC_VOLUME)
         fadeTo(MUSIC_VOLUME)
       }, 250)
     })
-    .catch(() => {
+    .catch((error) => {
       musicOn.value = false
+      console.warn('[bgm] play() 被拒：', error?.name, error?.message)
       armGestureRetry()
     })
 }

@@ -3,15 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFF8E8" />
+    <meta name="site-kind" content="software" />
+    <meta name="page-type" content="software" />
     <meta name="description" content="Hundun Server —— 一个入口，按身份找到你能用的服务。" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- 霞鹜文楷：只用于标题与品牌点缀，异步加载、失败即退回系统字体，不阻塞首屏 -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css"
+      />
+    </noscript>
     <title>Hundun Server</title>
   </head>
   <body>
-    <!--
-      前端于 2026-12-09 清空重建（D019）：原页面、样式、字体与主题色均已移除。
-      新入口脚本写好后再挂回，例如：
-      <script type="module" src="/src/main.js"></script>
-    -->
     <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>

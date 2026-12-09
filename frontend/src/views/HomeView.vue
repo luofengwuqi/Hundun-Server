@@ -21,20 +21,38 @@
         </div>
       </section>
 
-      <!-- 第二屏：几乎没有东西。房间以后开在这里 -->
-      <section class="rest">
+      <!-- 第二屏：服务。左边是当前账户能进的门，右边是那间屋子 -->
+      <section class="rest rest--services">
+        <img class="services__art" :src="servicesArt" alt="" aria-hidden="true" />
+
         <div class="rest__body">
           <hr class="rest__rule" />
-          <p class="rest__note">还没有开门的房间。</p>
+          <p class="eyebrow">
+            可用服务<span v-if="services.length" class="eyebrow__n mono">{{ String(services.length).padStart(2, '0') }}</span>
+          </p>
+
+          <ul v-if="services.length" class="svc">
+            <li v-for="item in services" :key="item.code" class="svc__row">
+              <button type="button" class="svc__btn" @click="openService(item)">
+                <span class="svc__cat mono" :class="`svc__cat--${item.category}`">{{ item.category }}</span>
+                <span class="svc__name">{{ item.name }}</span>
+                <span class="svc__desc">{{ item.description }}</span>
+              </button>
+            </li>
+          </ul>
+
+          <p v-else class="rest__note">{{ servicesError || '还没有开门的房间。' }}</p>
         </div>
       </section>
 
-      <!-- 第三屏：关于。这里才收尾，放声音与退出 -->
-      <section class="rest rest--about">
+      <!-- 第三屏：用户。账户本身，退出也在这里 -->
+      <section class="rest rest--user">
         <div class="rest__body">
           <hr class="rest__rule" />
-          <h2 class="about__h">馄炖 Server</h2>
-          <p class="rest__note">放在家里的一台服务器。只开该开的门，其余留白。</p>
+          <p class="eyebrow">当前账户</p>
+          <h2 class="about__h">{{ username }}</h2>
+          <p class="rest__note">{{ identitiesText }}</p>
+          <p v-if="email" class="rest__note rest__note--dim">{{ email }}</p>
         </div>
 
         <footer class="rest__foot">
@@ -43,6 +61,16 @@
             <button type="button" class="rest__quit" @click="onQuit">退出</button>
           </span>
         </footer>
+      </section>
+
+      <!-- 第四屏：关于 -->
+      <section class="rest rest--about">
+        <div class="rest__body">
+          <hr class="rest__rule" />
+          <p class="eyebrow">关于</p>
+          <h2 class="about__h">馄炖 Server</h2>
+          <p class="rest__note">放在家里的一台服务器。只开该开的门，其余留白。</p>
+        </div>
       </section>
     </div>
 
@@ -89,8 +117,11 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
+import servicesArt from '@/assets/images/snowfield-services.jpg'
 import bgm from '@/assets/audio/underverse-trailer.mp4'
+import { getServices } from '@/api/services'
 import { useAuthStore } from '@/stores/auth'
+import { identityLabel } from '@/utils/labels'
 
 /*
  * 整屏翻页：不允许自由滚动，一次手势只走一屏。
@@ -111,12 +142,20 @@ const router = useRouter()
 const PAGES = [
   { key: 'home', label: '首页' },
   { key: 'services', label: '服务' },
+  { key: 'user', label: '用户' },
   { key: 'about', label: '关于' },
 ]
 const LAST_PAGE = PAGES.length - 1
 
 const username = computed(() => auth.user?.username ?? '旅人')
-const page = ref(0) // 0 首页 / 1 服务 / 2 关于
+const email = computed(() => auth.user?.email || '')
+const identitiesText = computed(() => {
+  const list = auth.user?.identities || []
+  return list.length ? list.map(identityLabel).join(' · ') : '还没有身份'
+})
+const page = ref(0) // 0 首页 / 1 服务 / 2 用户 / 3 关于
+const services = ref([])
+const servicesError = ref('')
 const progress = ref(0) // 第一屏画框的展开进度
 
 let animId = 0
@@ -300,6 +339,21 @@ function onKey(event) {
   }
 }
 
+async function loadServices() {
+  try {
+    services.value = (await getServices()) || []
+  } catch {
+    servicesError.value = '服务清单暂时取不到。'
+  }
+}
+
+// url 以 / 开头走站内路由，否则新标签打开（D013）
+function openService(item) {
+  if (!item?.url) return
+  if (item.url.startsWith('/')) router.push(item.url)
+  else window.open(item.url, '_blank', 'noopener')
+}
+
 function onQuit() {
   auth.logout()
   router.replace({ name: 'login' })
@@ -308,6 +362,7 @@ function onQuit() {
 onMounted(() => {
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   window.addEventListener('keydown', onKey)
+  loadServices()
   // 整屏翻页不该有原生滚动条：把页面顶回原点，防止刷新后带着旧偏移
   window.scrollTo(0, 0)
 })
@@ -465,9 +520,10 @@ onBeforeUnmount(() => {
   color: rgba(62, 46, 34, 0.62);
 }
 
-/* ---------- 第二屏 ---------- */
+/* ---------- 第二屏起：通用版式 ---------- */
 
 .rest {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -476,9 +532,27 @@ onBeforeUnmount(() => {
 }
 
 .rest__body {
+  position: relative;
+  z-index: 1;
   display: grid;
-  gap: clamp(20px, 3vh, 36px);
+  gap: clamp(18px, 2.6vh, 32px);
   justify-items: start;
+}
+
+.eyebrow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  color: rgba(62, 46, 34, 0.48);
+}
+
+.eyebrow__n {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  opacity: 0.65;
 }
 
 .rest__rule {
@@ -489,12 +563,100 @@ onBeforeUnmount(() => {
   background: var(--line);
 }
 
+.rest__note--dim {
+  color: rgba(62, 46, 34, 0.4);
+}
+
 .rest__note {
   margin: 0;
   font-size: 14px;
   font-weight: 300;
   letter-spacing: 0.2em;
   color: rgba(62, 46, 34, 0.58);
+}
+
+/* ---------- 第二屏：服务 ---------- */
+
+.services__art {
+  position: absolute;
+  right: 2%;
+  bottom: 0;
+  width: 46%;
+  height: 72%;
+  object-fit: contain;
+  object-position: 100% 100%;
+  opacity: 1;
+  pointer-events: none;
+  /* 正片叠底：画面自带的纸色直接融进底色，只留下墨线 */
+  mix-blend-mode: multiply;
+  /* 上缘与左缘再化开一层，避免出现矩形边界 */
+  mask-image: radial-gradient(115% 105% at 100% 100%, #000 58%, transparent 82%);
+  -webkit-mask-image: radial-gradient(115% 105% at 100% 100%, #000 58%, transparent 82%);
+}
+
+.rest--services .rest__body {
+  max-width: min(38vw, 560px);
+}
+
+.svc {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.svc__row {
+  border-top: 1px solid var(--line);
+}
+
+.svc__row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.svc__btn {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  transition:
+    padding-left 260ms cubic-bezier(0.65, 0, 0.35, 1),
+    color 200ms ease;
+}
+
+.svc__btn:hover,
+.svc__btn:focus-visible {
+  padding-left: 10px;
+}
+
+.svc__cat {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: rgba(62, 46, 34, 0.4);
+}
+
+.svc__name {
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.svc__desc {
+  max-width: 22ch;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: rgba(62, 46, 34, 0.42);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rest__foot {
@@ -593,8 +755,9 @@ onBeforeUnmount(() => {
 /* 屏索引：右侧竖排，当前项实、其余虚 */
 .index {
   position: absolute;
+  top: clamp(92px, 11vh, 118px);
   right: clamp(20px, 5vw, 72px);
-  bottom: clamp(88px, 18vh, 180px);
+  bottom: auto;
   z-index: 3;
   display: grid;
   gap: 16px;
@@ -700,10 +863,46 @@ onBeforeUnmount(() => {
     padding-top: 14vh;
   }
 
+  .services__art {
+    right: 0;
+    bottom: 4vh;
+    width: 100%;
+    height: 40%;
+    object-position: 100% 100%;
+    mask-image: radial-gradient(120% 110% at 100% 100%, #000 55%, transparent 84%);
+    -webkit-mask-image: radial-gradient(120% 110% at 100% 100%, #000 55%, transparent 84%);
+  }
+
+  .rest--services .rest__body {
+    max-width: 100%;
+  }
+
+  .svc__desc {
+    display: none;
+  }
+
+  .svc__btn {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+
+  /* 手机上横排一行，只留名字，避免压到内容 */
   .index {
+    top: 74px;
     right: 20px;
-    bottom: 11vh;
-    gap: 12px;
+    bottom: auto;
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 14px;
+  }
+
+  .index__item {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+  }
+
+  .index__no {
+    display: none;
   }
 
   .index__item {

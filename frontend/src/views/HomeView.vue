@@ -15,8 +15,6 @@
 
         <p class="hint" aria-hidden="true"><span class="hint__line"></span>向下滚动</p>
 
-        <p v-if="audioBlocked" class="audio-hint">点一下屏幕，声音才会响</p>
-
         <div class="greet">
           <h2 class="greet__h">晚上好，{{ username }}</h2>
           <p class="greet__p">欢迎来到馄炖Server。</p>
@@ -48,7 +46,7 @@
     </div>
 
     <!-- 第一屏展开时起，之后一直循环；音量淡入，避免突兀 -->
-    <audio ref="audioEl" :src="bgm" loop preload="auto" hidden></audio>
+    <audio ref="audioEl" :src="bgm" loop preload="auto" hidden @canplay="primeMusic"></audio>
   </main>
 </template>
 
@@ -92,9 +90,9 @@ let touchY = 0
 
 const audioEl = ref(null)
 const musicOn = ref(false)
-const audioBlocked = ref(false)
 let fadeId = 0
 let gestureArmed = false
+let musicStarted = false
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const locked = () => performance.now() < lockUntil
@@ -157,25 +155,38 @@ function armGestureRetry() {
   window.addEventListener('touchstart', retry, { passive: true })
 }
 
+// 进页面就用静音起跑（静音自动播放永远被允许），展开时再解除静音——
+// 这样电脑端滚轮也能出声，不需要先点一下
+function primeMusic() {
+  const el = audioEl.value
+  // 已经真正开始过就别再静音，否则会把正在放的音乐掐掉
+  if (!el || musicStarted || !el.paused) return
+  el.muted = true
+  el.volume = 0
+  el.play().catch(() => {
+    // 连静音播放都被挡：退回到"等下一次手势"
+    armGestureRetry()
+  })
+}
+
 function startMusic() {
   const el = audioEl.value
-  if (!el || !el.paused) return
-  el.volume = 0
-  const played = el.play()
-  if (!played?.then) {
-    musicOn.value = true
-    fadeTo(MUSIC_VOLUME)
-    return
+  if (!el) return
+  // 从头开始：前面静音跑掉的几秒不算
+  if (!musicStarted) {
+    el.currentTime = 0
+    musicStarted = true
   }
+  el.muted = false
+  el.volume = 0
+  const played = el.paused ? el.play() : Promise.resolve()
   played
     .then(() => {
       musicOn.value = true
-      audioBlocked.value = false
       fadeTo(MUSIC_VOLUME)
     })
     .catch(() => {
-      // 被自动播放策略挡住：不报错，挂一次等待，下一次手势再试
-      audioBlocked.value = true
+      // 极少数情况仍被挡：静默等下一次手势，不弹任何提示
       armGestureRetry()
     })
 }
@@ -189,7 +200,6 @@ function toggleMusic() {
   }
   el.pause()
   musicOn.value = false
-  audioBlocked.value = false
 }
 
 /* ---------- 翻屏 ---------- */
@@ -280,6 +290,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   // 整屏翻页不该有原生滚动条：把页面顶回原点，防止刷新后带着旧偏移
   window.scrollTo(0, 0)
+  primeMusic()
 })
 
 onBeforeUnmount(() => {
@@ -405,27 +416,6 @@ onBeforeUnmount(() => {
   width: 1px;
   height: 28px;
   background: linear-gradient(to bottom, rgba(62, 46, 34, 0), rgba(62, 46, 34, 0.32));
-}
-
-.audio-hint {
-  position: absolute;
-  bottom: clamp(18px, 4.5vh, 40px);
-  left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.24em;
-  color: rgba(62, 46, 34, 0.38);
-  animation: audio-hint-in 600ms ease both;
-}
-
-@keyframes audio-hint-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 .greet {

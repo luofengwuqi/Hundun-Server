@@ -15,6 +15,8 @@
 
         <p class="hint" aria-hidden="true"><span class="hint__line"></span>向下滚动</p>
 
+        <p v-if="audioBlocked" class="audio-hint">点一下屏幕，声音才会响</p>
+
         <div class="greet">
           <h2 class="greet__h">晚上好，{{ username }}</h2>
           <p class="greet__p">欢迎来到馄炖Server。</p>
@@ -30,10 +32,23 @@
 
         <footer class="rest__foot">
           <span class="rest__mark">HUNDUN SERVER</span>
-          <button type="button" class="rest__quit" @click="onQuit">退出</button>
+          <span class="rest__actions">
+            <button
+              type="button"
+              class="rest__quit"
+              :aria-pressed="musicOn"
+              @click="toggleMusic"
+            >
+              {{ musicOn ? '声音开' : '声音关' }}
+            </button>
+            <button type="button" class="rest__quit" @click="onQuit">退出</button>
+          </span>
         </footer>
       </section>
     </div>
+
+    <!-- 第一屏展开时起，之后一直循环；音量淡入，避免突兀 -->
+    <audio ref="audioEl" :src="bgm" loop preload="auto" hidden></audio>
   </main>
 </template>
 
@@ -41,6 +56,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
+import bgm from '@/assets/audio/underverse-trailer.mp4'
 import { useAuthStore } from '@/stores/auth'
 
 /*
@@ -52,6 +68,9 @@ const STEP_MS = 900 // 一次翻屏 / 一次展开的时长，两处共用同一
 const WHEEL_STEP = 24 // 滚轮累计到这个量才算"滚了一下"
 const SWIPE_MIN = 40 // 触摸滑动的最小距离
 const IDLE_RESET = 180 // 滚轮停顿多久后清空累计
+
+const MUSIC_VOLUME = 0.42 // 循环播放的目标音量
+const FADE_MS = 1200 // 淡入时长
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -70,6 +89,12 @@ let lockUntil = 0
 let wheelAcc = 0
 let wheelTimer = 0
 let touchY = 0
+
+const audioEl = ref(null)
+const musicOn = ref(false)
+const audioBlocked = ref(false)
+let fadeId = 0
+let gestureArmed = false
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const locked = () => performance.now() < lockUntil
@@ -100,6 +125,73 @@ function animateTo(value) {
   animId = window.requestAnimationFrame(step)
 }
 
+/* ---------- 音乐：第一屏展开时起，之后不再停 ---------- */
+
+function fadeTo(target) {
+  const el = audioEl.value
+  if (!el) return
+  window.cancelAnimationFrame(fadeId)
+  const startAt = performance.now()
+  const startVol = el.volume
+  const tick = (now) => {
+    const k = Math.min(1, (now - startAt) / FADE_MS)
+    el.volume = startVol + (target - startVol) * k
+    if (k < 1) fadeId = window.requestAnimationFrame(tick)
+  }
+  fadeId = window.requestAnimationFrame(tick)
+}
+
+// 浏览器拦下自动播放时（滚轮不算用户手势）：等下一次点击/按键/触摸再补播
+function armGestureRetry() {
+  if (gestureArmed) return
+  gestureArmed = true
+  const retry = () => {
+    window.removeEventListener('pointerdown', retry)
+    window.removeEventListener('keydown', retry)
+    window.removeEventListener('touchstart', retry)
+    gestureArmed = false
+    startMusic()
+  }
+  window.addEventListener('pointerdown', retry, { passive: true })
+  window.addEventListener('keydown', retry)
+  window.addEventListener('touchstart', retry, { passive: true })
+}
+
+function startMusic() {
+  const el = audioEl.value
+  if (!el || !el.paused) return
+  el.volume = 0
+  const played = el.play()
+  if (!played?.then) {
+    musicOn.value = true
+    fadeTo(MUSIC_VOLUME)
+    return
+  }
+  played
+    .then(() => {
+      musicOn.value = true
+      audioBlocked.value = false
+      fadeTo(MUSIC_VOLUME)
+    })
+    .catch(() => {
+      // 被自动播放策略挡住：不报错，挂一次等待，下一次手势再试
+      audioBlocked.value = true
+      armGestureRetry()
+    })
+}
+
+function toggleMusic() {
+  const el = audioEl.value
+  if (!el) return
+  if (el.paused) {
+    startMusic()
+    return
+  }
+  el.pause()
+  musicOn.value = false
+  audioBlocked.value = false
+}
+
 /* ---------- 翻屏 ---------- */
 
 function goNext() {
@@ -108,6 +200,7 @@ function goNext() {
   // 第一屏还没展开：这一步用来展开，不翻屏
   if (page.value === 0 && progress.value < 0.999) {
     animateTo(1)
+    startMusic() // 第一屏展开的这一刻起音乐
     lock()
     return
   }
@@ -172,6 +265,8 @@ function onKey(event) {
   } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
     event.preventDefault()
     goPrev()
+  } else if (event.key === 'm' || event.key === 'M') {
+    toggleMusic()
   }
 }
 
@@ -191,6 +286,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   window.clearTimeout(wheelTimer)
   window.cancelAnimationFrame(animId)
+  window.cancelAnimationFrame(fadeId)
+  audioEl.value?.pause()
 })
 </script>
 
@@ -310,6 +407,27 @@ onBeforeUnmount(() => {
   background: linear-gradient(to bottom, rgba(62, 46, 34, 0), rgba(62, 46, 34, 0.32));
 }
 
+.audio-hint {
+  position: absolute;
+  bottom: clamp(18px, 4.5vh, 40px);
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: rgba(62, 46, 34, 0.38);
+  animation: audio-hint-in 600ms ease both;
+}
+
+@keyframes audio-hint-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .greet {
   position: absolute;
   left: clamp(20px, 8vw, 128px);
@@ -376,6 +494,12 @@ onBeforeUnmount(() => {
   gap: 16px;
   padding-top: 24px;
   border-top: 1px solid var(--line);
+}
+
+.rest__actions {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 18px;
 }
 
 .rest__mark {

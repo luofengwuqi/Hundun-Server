@@ -1,6 +1,7 @@
 <template>
   <main
     class="home"
+    :class="{ 'hide-cursor': page > 0 }"
     @wheel.prevent="onWheel"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
@@ -23,6 +24,7 @@
 
       <!-- 第二屏：服务。左边是当前账户能进的门，右边是那间屋子 -->
       <section class="rest rest--services">
+        <span class="ghost" aria-hidden="true">02</span>
         <img class="services__art" :src="servicesArt" alt="" aria-hidden="true" />
 
         <div class="rest__body">
@@ -47,6 +49,7 @@
 
       <!-- 第三屏：用户。账户本身，退出也在这里 -->
       <section class="rest rest--user">
+        <span class="ghost" aria-hidden="true">03</span>
         <div class="rest__body">
           <hr class="rest__rule" />
           <p class="eyebrow">当前账户</p>
@@ -65,6 +68,7 @@
 
       <!-- 第四屏：关于 -->
       <section class="rest rest--about">
+        <span class="ghost" aria-hidden="true">04</span>
         <div class="rest__body">
           <hr class="rest__rule" />
           <p class="eyebrow">关于</p>
@@ -108,6 +112,10 @@
       </button>
     </nav>
 
+    <TargetCursor :active="page > 0" />
+
+    <TargetCursor :active="page > 0" />
+
     <!-- 第一屏展开时起，之后一直循环；音量淡入，避免突兀 -->
     <audio ref="audioEl" :src="bgm" loop preload="auto" hidden></audio>
   </main>
@@ -119,6 +127,7 @@ import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
 import servicesArt from '@/assets/images/snowfield-services.jpg'
 import bgm from '@/assets/audio/underverse-trailer.mp4'
+import TargetCursor from '@/components/TargetCursor.vue'
 import { getServices } from '@/api/services'
 import { useAuthStore } from '@/stores/auth'
 import { identityLabel } from '@/utils/labels'
@@ -406,6 +415,20 @@ onBeforeUnmount(() => {
   transition: transform 900ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 
+@media (pointer: fine) {
+  .home.hide-cursor,
+  .home.hide-cursor * {
+    cursor: none;
+  }
+}
+
+@media (pointer: fine) {
+  .home.hide-cursor,
+  .home.hide-cursor * {
+    cursor: none;
+  }
+}
+
 /* ---------- 第一屏 ---------- */
 
 .stage {
@@ -525,10 +548,35 @@ onBeforeUnmount(() => {
 .rest {
   position: relative;
   height: 100%;
+  /* 大号数字会溢出下缘，裁在本屏内，别渗到下一屏 */
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: 18vh clamp(20px, 8vw, 128px) clamp(24px, 6vh, 56px);
+}
+
+/* 巨大的屏幕号，压到几乎看不见，只负责撑住版面重量 */
+.ghost {
+  position: absolute;
+  left: 3vw;
+  bottom: -0.16em;
+  z-index: 0;
+  font-size: clamp(140px, 23vw, 340px);
+  line-height: 0.8;
+  letter-spacing: -0.03em;
+  color: rgba(62, 46, 34, 0.045);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 用户 / 关于两屏右侧是空的，把数字挪过去，别压住页脚的字 */
+.rest--user .ghost,
+.rest--about .ghost {
+  left: auto;
+  right: 3vw;
+  /* 抬高一点，别压住页脚的「退出」 */
+  bottom: 12vh;
 }
 
 .rest__body {
@@ -569,7 +617,7 @@ onBeforeUnmount(() => {
 
 .rest__note {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 300;
   letter-spacing: 0.2em;
   color: rgba(62, 46, 34, 0.58);
@@ -581,8 +629,8 @@ onBeforeUnmount(() => {
   position: absolute;
   right: 2%;
   bottom: 0;
-  width: 46%;
-  height: 72%;
+  width: 54%;
+  height: 82%;
   object-fit: contain;
   object-position: 100% 100%;
   opacity: 1;
@@ -595,7 +643,7 @@ onBeforeUnmount(() => {
 }
 
 .rest--services .rest__body {
-  max-width: min(38vw, 560px);
+  max-width: min(46vw, 700px);
 }
 
 .svc {
@@ -615,11 +663,11 @@ onBeforeUnmount(() => {
 
 .svc__btn {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 14px;
+  gap: 18px;
   width: 100%;
-  padding: 13px 2px;
+  padding: 20px 2px;
   border: 0;
   background: none;
   font: inherit;
@@ -636,13 +684,13 @@ onBeforeUnmount(() => {
 }
 
 .svc__cat {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   color: rgba(62, 46, 34, 0.4);
 }
 
 .svc__name {
-  font-size: 15px;
+  font-size: 19px;
   letter-spacing: 0.05em;
   white-space: nowrap;
   overflow: hidden;
@@ -650,8 +698,8 @@ onBeforeUnmount(() => {
 }
 
 .svc__desc {
-  max-width: 22ch;
-  font-size: 12px;
+  max-width: 26ch;
+  font-size: 13px;
   letter-spacing: 0.06em;
   color: rgba(62, 46, 34, 0.42);
   white-space: nowrap;
@@ -772,7 +820,7 @@ onBeforeUnmount(() => {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.18em;
   color: rgba(62, 46, 34, 0.3);
   transition: color 220ms ease;
@@ -794,7 +842,7 @@ onBeforeUnmount(() => {
 
 .about__h {
   margin: 0;
-  font-size: clamp(20px, 1.8vw, 26px);
+  font-size: clamp(28px, 2.8vw, 44px);
   font-weight: 300;
   letter-spacing: 0.08em;
 }
@@ -881,8 +929,18 @@ onBeforeUnmount(() => {
     display: none;
   }
 
+  .ghost {
+    display: none;
+  }
+
   .svc__btn {
     grid-template-columns: 18px minmax(0, 1fr);
+    gap: 14px;
+    padding: 13px 2px;
+  }
+
+  .svc__name {
+    font-size: 16px;
   }
 
   /* 手机上横排一行，只留名字，避免压到内容 */

@@ -1,8 +1,13 @@
 <template>
-  <main class="home">
-    <!-- 第一屏：一帧静止的画面，随滚动展开到满屏 -->
-    <section class="stage" :style="{ '--p': progress }">
-      <div class="pin">
+  <main
+    class="home"
+    @wheel.prevent="onWheel"
+    @touchstart.passive="onTouchStart"
+    @touchend.passive="onTouchEnd"
+  >
+    <div class="deck" :style="{ '--i': page }">
+      <!-- 第一屏：一帧静止的画面，滚一下展开到满屏 -->
+      <section class="stage" :style="{ '--p': progress }">
         <figure class="frame">
           <img class="frame__img" :src="snow" alt="雪原黄昏：一串脚印通向远处的小屋" />
           <h1 class="brand">HUNDUN SERVER</h1>
@@ -14,21 +19,21 @@
           <h2 class="greet__h">晚上好，{{ username }}</h2>
           <p class="greet__p">欢迎来到馄炖Server。</p>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- 第二屏：几乎没有东西。房间以后开在这里 -->
-    <section class="rest">
-      <div class="rest__body">
-        <hr class="rest__rule" />
-        <p class="rest__note">还没有开门的房间。</p>
-      </div>
+      <!-- 第二屏：几乎没有东西。房间以后开在这里 -->
+      <section class="rest">
+        <div class="rest__body">
+          <hr class="rest__rule" />
+          <p class="rest__note">还没有开门的房间。</p>
+        </div>
 
-      <footer class="rest__foot">
-        <span class="rest__mark">HUNDUN SERVER</span>
-        <button type="button" class="rest__quit" @click="onQuit">退出</button>
-      </footer>
-    </section>
+        <footer class="rest__foot">
+          <span class="rest__mark">HUNDUN SERVER</span>
+          <button type="button" class="rest__quit" @click="onQuit">退出</button>
+        </footer>
+      </section>
+    </div>
   </main>
 </template>
 
@@ -39,28 +44,40 @@ import snow from '@/assets/images/snowfield-dusk.jpg'
 import { useAuthStore } from '@/stores/auth'
 
 /*
- * 展开 / 收起：不再跟滚动位置绑定。
- * 向下滚一下 → 用固定时长补间到满屏；向上滚一下 → 补间回小画框。
- * 方向判定走 scroll 事件（滚轮、触摸、拖滚动条都覆盖），视觉只认 progress。
+ * 整屏翻页：不允许自由滚动，一次手势只走一屏。
+ * 第一屏的展开/收起也是"一次手势一步"：向下 → 先展开，再向下 → 进第二屏；
+ * 向上 → 回第一屏并同时收回画框。
  */
-const DURATION = 900 // 一次展开/收起的时长，毫秒
-const OPEN_THRESHOLD = 24 // 页面顶到多少像素时视为"已经开滚"
+const STEP_MS = 900 // 一次翻屏 / 一次展开的时长，两处共用同一个节奏
+const WHEEL_STEP = 24 // 滚轮累计到这个量才算"滚了一下"
+const SWIPE_MIN = 40 // 触摸滑动的最小距离
+const IDLE_RESET = 180 // 滚轮停顿多久后清空累计
 
 const auth = useAuthStore()
 const router = useRouter()
 
 const username = computed(() => auth.user?.username ?? '旅人')
-const progress = ref(0)
+const page = ref(0) // 0 = 第一屏，1 = 第二屏
+const progress = ref(0) // 第一屏画框的展开进度
 
 let animId = 0
 let from = 0
 let to = 0
 let startedAt = 0
-let duration = DURATION
-let lastY = 0
+let duration = STEP_MS
 let reduced = false
+let lockUntil = 0
+let wheelAcc = 0
+let wheelTimer = 0
+let touchY = 0
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+const locked = () => performance.now() < lockUntil
+const lock = () => {
+  lockUntil = performance.now() + (reduced ? 0 : STEP_MS)
+}
+
+/* ---------- 画框展开：定时补间 ---------- */
 
 function step(now) {
   const t = duration === 0 ? 1 : Math.min(1, (now - startedAt) / duration)
@@ -78,17 +95,84 @@ function animateTo(value) {
   from = progress.value
   to = value
   startedAt = performance.now()
-  duration = reduced ? 0 : DURATION
+  duration = reduced ? 0 : STEP_MS
   window.cancelAnimationFrame(animId)
   animId = window.requestAnimationFrame(step)
 }
 
-function onScroll() {
-  const y = window.scrollY
-  const dy = y - lastY
-  lastY = y
-  if (dy > 2) animateTo(1)
-  else if (dy < -2) animateTo(0)
+/* ---------- 翻屏 ---------- */
+
+function goNext() {
+  if (locked()) return
+
+  // 第一屏还没展开：这一步用来展开，不翻屏
+  if (page.value === 0 && progress.value < 0.999) {
+    animateTo(1)
+    lock()
+    return
+  }
+
+  if (page.value === 0) {
+    page.value = 1
+    lock()
+  }
+}
+
+function goPrev() {
+  if (locked()) return
+
+  if (page.value === 1) {
+    page.value = 0
+    animateTo(0) // 回第一屏的同时把画框收回去
+    lock()
+    return
+  }
+
+  if (progress.value > 0.001) {
+    animateTo(0)
+    lock()
+  }
+}
+
+/* ---------- 输入 ---------- */
+
+function onWheel(event) {
+  if (locked()) return
+  wheelAcc += event.deltaY
+  window.clearTimeout(wheelTimer)
+  wheelTimer = window.setTimeout(() => {
+    wheelAcc = 0
+  }, IDLE_RESET)
+
+  if (wheelAcc >= WHEEL_STEP) {
+    wheelAcc = 0
+    goNext()
+  } else if (wheelAcc <= -WHEEL_STEP) {
+    wheelAcc = 0
+    goPrev()
+  }
+}
+
+function onTouchStart(event) {
+  touchY = event.touches[0]?.clientY ?? 0
+}
+
+function onTouchEnd(event) {
+  const endY = event.changedTouches[0]?.clientY ?? touchY
+  const dy = touchY - endY // 向上滑为正
+  if (Math.abs(dy) < SWIPE_MIN) return
+  if (dy > 0) goNext()
+  else goPrev()
+}
+
+function onKey(event) {
+  if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
+    event.preventDefault()
+    goNext()
+  } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
+    event.preventDefault()
+    goPrev()
+  }
 }
 
 function onQuit() {
@@ -98,19 +182,14 @@ function onQuit() {
 
 onMounted(() => {
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  lastY = window.scrollY
-
-  // 刷新时停在半路：按当前位置直接给结果，别补一段动画
-  if (lastY > OPEN_THRESHOLD) {
-    progress.value = 1
-    to = 1
-  }
-
-  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', onKey)
+  // 整屏翻页不该有原生滚动条：把页面顶回原点，防止刷新后带着旧偏移
+  window.scrollTo(0, 0)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('keydown', onKey)
+  window.clearTimeout(wheelTimer)
   window.cancelAnimationFrame(animId)
 })
 </script>
@@ -126,27 +205,29 @@ onBeforeUnmount(() => {
   --h0: 58vh;
   --z0: 1.35;
 
-  min-height: 100vh;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
   background: var(--paper);
   color: var(--ink);
   font-family: 'Noto Serif CJK SC', 'Songti SC', 'Noto Serif', serif;
-  overflow-x: clip;
+  overscroll-behavior: none;
+  /* 禁止纵向拖动翻页交给浏览器，但保留双指缩放 */
+  touch-action: pinch-zoom;
+}
+
+/* 两屏叠成一列，靠 translate 整屏推进；一屏一停，没有中间态 */
+.deck {
+  height: 100%;
+  transform: translateY(calc(var(--i, 0) * -100%));
+  transition: transform 900ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 /* ---------- 第一屏 ---------- */
 
 .stage {
   position: relative;
-  /* 一屏画面 + 一屏钉住：动画播完还有余量，之后才进入第二屏 */
-  height: 200vh;
-  height: 200svh;
-}
-
-.pin {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100svh;
+  height: 100%;
   display: grid;
   place-items: center;
   overflow: clip;
@@ -205,7 +286,6 @@ onBeforeUnmount(() => {
   color: rgba(62, 46, 34, 0.82);
   opacity: calc(1 - var(--p) * 2.4);
   transform: translateY(calc(-14px * var(--p)));
-  transition: none;
 }
 
 .hint {
@@ -216,6 +296,7 @@ onBeforeUnmount(() => {
   display: grid;
   justify-items: center;
   gap: 10px;
+  margin: 0;
   font-size: 11px;
   letter-spacing: 0.42em;
   text-indent: 0.42em;
@@ -259,9 +340,7 @@ onBeforeUnmount(() => {
 /* ---------- 第二屏 ---------- */
 
 .rest {
-  /* 至少一屏：滚到底时上一屏的画面刚好完全离开，不会在页顶留一条被切断的残影 */
-  min-height: 100vh;
-  min-height: 100svh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -359,6 +438,10 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .deck {
+    transition-duration: 1ms;
+  }
+
   .frame,
   .frame__img {
     will-change: auto;

@@ -1,329 +1,330 @@
 <template>
-  <main class="adm">
-    <nav class="rail">
-      <div class="rail__brand">
-        <p class="rail__mark">HUNDUN SERVER</p>
-        <h1 class="rail__title">管理</h1>
+  <el-container class="adm">
+    <el-aside width="228px" class="aside">
+      <div class="brand">
+        <p class="brand__mark">HUNDUN SERVER</p>
+        <p class="brand__title">管理</p>
       </div>
 
-      <ul class="rail__list">
-        <li v-for="item in TABS" :key="item.key">
-          <button
-            type="button"
-            class="rail__item"
-            :class="{ 'is-on': admin.tab.value === item.key }"
-            @click="admin.selectTab(item.key)"
-          >
-            <span class="rail__no mono">{{ item.no }}</span>
-            {{ item.label }}
-            <span v-if="item.key === 'users'" class="rail__count mono">{{ admin.userTotal.value }}</span>
-          </button>
-        </li>
-      </ul>
+      <el-menu :default-active="admin.tab.value" class="menu" @select="admin.selectTab">
+        <el-menu-item index="users">用户管理</el-menu-item>
+        <el-menu-item index="invites">邀请码</el-menu-item>
+        <el-menu-item index="posts">第五屏内容</el-menu-item>
+        <el-menu-item index="logs">操作记录</el-menu-item>
+      </el-menu>
 
-      <div class="rail__foot">
-        <RouterLink class="rail__back" to="/">← 回门厅</RouterLink>
-        <p v-if="admin.error.value" class="rail__err">{{ admin.error.value }}</p>
+      <div class="aside__foot">
+        <el-button link @click="router.push('/')">← 回门厅</el-button>
       </div>
-    </nav>
+    </el-aside>
 
-    <section class="pane">
-      <!-- 用户 -->
-      <template v-if="admin.tab.value === 'users'">
-        <header class="pane__head">
-          <h2 class="pane__h">用户</h2>
-          <form class="search" @submit.prevent="admin.loadUsers(1)">
-            <input
-              v-model="admin.keyword.value"
-              class="search__input"
-              type="search"
-              placeholder="用户名或邮箱"
-            />
-            <button type="submit" class="btn btn--ghost">查找</button>
-          </form>
-        </header>
+    <el-container>
+      <el-header class="head">
+        <span class="head__title">{{ title }}</span>
+        <span v-if="admin.error.value" class="head__err">{{ admin.error.value }}</span>
+      </el-header>
 
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>用户名</th>
-              <th>邮箱</th>
-              <th>身份</th>
-              <th>注册</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="user in admin.users.value"
-              :key="user.id"
-              class="tbl__row"
-              :class="{ 'is-on': admin.detail.value?.user.id === user.id }"
-              @click="admin.openUser(user.id)"
-            >
-              <td class="tbl__name">{{ user.username }}</td>
-              <td class="tbl__dim">{{ user.email }}</td>
-              <td>
-                <span v-for="type in user.identities" :key="type" class="tag">{{ label(type) }}</span>
-                <span v-if="!user.identities.length" class="tbl__dim">—</span>
-              </td>
-              <td class="tbl__dim mono">{{ fmtDate(user.createdAt) }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-if="!admin.users.value.length" class="empty">没有用户。</p>
-      </template>
-
-      <!-- 邀请码 -->
-      <template v-else-if="admin.tab.value === 'invites'">
-        <header class="pane__head">
-          <h2 class="pane__h">邀请码</h2>
-          <span class="pane__meta mono">{{ admin.inviteTotal.value }}</span>
-        </header>
-
-        <form class="maker" @submit.prevent="admin.createInvite()">
-          <div class="maker__row">
-            <span class="maker__label">预设身份</span>
-            <label v-for="item in IDENTITIES" :key="item.key" class="chk">
-              <input
-                type="checkbox"
-                :value="item.key"
-                v-model="admin.inviteDraft.presets"
-                :disabled="item.key === 'ADMIN'"
+      <el-main class="main">
+        <!-- 用户 -->
+        <template v-if="admin.tab.value === 'users'">
+          <el-form :inline="true" class="bar" @submit.prevent>
+            <el-form-item label="搜索">
+              <el-input
+                v-model="admin.keyword.value"
+                placeholder="用户名或邮箱"
+                clearable
+                style="width: 220px"
+                @keyup.enter="admin.loadUsers(1)"
               />
-              <span>{{ item.label }}</span>
-            </label>
-          </div>
-          <div class="maker__row">
-            <span class="maker__label">可用次数</span>
-            <input v-model.number="admin.inviteDraft.maxUses" class="maker__input mono" type="number" min="1" max="100" />
-            <span class="maker__label">过期</span>
-            <input v-model="admin.inviteDraft.expiresAt" class="maker__input" type="date" />
-            <button type="submit" class="btn">生成</button>
-          </div>
-          <p class="maker__hint">管理员身份不能靠邀请码扩散，只能直接授予。</p>
-        </form>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="admin.loadUsers(1)">查询</el-button>
+            </el-form-item>
+          </el-form>
 
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>码</th>
-              <th>预设身份</th>
-              <th>已用 / 上限</th>
-              <th>过期</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="code in admin.invites.value" :key="code.id">
-              <td class="mono tbl__code">{{ code.code }}</td>
-              <td>{{ code.presetIdentities }}</td>
-              <td class="mono">{{ code.usedCount }} / {{ code.maxUses }}</td>
-              <td class="tbl__dim">{{ code.expiresAt ? fmtDate(code.expiresAt) : '永久' }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-if="!admin.invites.value.length" class="empty">还没有邀请码。</p>
-      </template>
+          <el-table :data="admin.users.value" border style="width: 100%" @row-click="onRowClick">
+            <el-table-column prop="username" label="用户名" min-width="150" />
+            <el-table-column prop="email" label="邮箱" min-width="200" show-overflow-tooltip />
+            <el-table-column label="身份" width="190">
+              <template #default="{ row }">
+                <el-tag v-for="type in row.identities" :key="type" size="small" class="tag">
+                  {{ label(type) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="注册" width="120">
+              <template #default="{ row }">{{ fmtDate(row.createdAt) }}</template>
+            </el-table-column>
+          </el-table>
+        </template>
 
-      <!-- 内容 -->
-      <template v-else-if="admin.tab.value === 'posts'">
-        <header class="pane__head">
-          <h2 class="pane__h">第五屏内容</h2>
-          <div class="filters">
-            <select v-model="admin.postFilter.type" class="maker__input" @change="admin.loadPosts()">
-              <option value="">全部类型</option>
-              <option v-for="t in POST_TYPES" :key="t.key" :value="t.key">{{ t.label }}</option>
-            </select>
-            <select v-model="admin.postFilter.status" class="maker__input" @change="admin.loadPosts()">
-              <option value="">全部状态</option>
-              <option value="published">已发布</option>
-              <option value="draft">草稿</option>
-            </select>
-            <button type="button" class="btn btn--ghost" @click="admin.resetPost()">写新的</button>
-          </div>
-        </header>
-
-        <div class="split">
-          <ul class="posts">
-            <li
-              v-for="post in admin.posts.value"
-              :key="post.id"
-              class="posts__row"
-              :class="{ 'is-on': admin.postDraft.id === post.id }"
-              @click="admin.editPost(post)"
-            >
-              <span class="tag tag--type">{{ typeLabel(post.type) }}</span>
-              <span class="posts__title">{{ post.title || '（无标题）' }}</span>
-              <span class="posts__meta mono">
-                {{ post.status === 'draft' ? '草稿' : fmtDate(post.publishedAt) }}
-                <template v-if="post.pinned"> · 置顶</template>
-              </span>
-            </li>
-          </ul>
-          <p v-if="!admin.posts.value.length" class="empty">还没有内容。</p>
-
-          <form class="editor" @submit.prevent="admin.savePost()">
-            <div class="editor__row">
-              <select v-model="admin.postDraft.type" class="maker__input" :disabled="!!admin.postDraft.id">
-                <option v-for="t in POST_TYPES" :key="t.key" :value="t.key">{{ t.label }}</option>
-              </select>
-              <select v-model="admin.postDraft.status" class="maker__input">
-                <option value="published">已发布</option>
-                <option value="draft">草稿</option>
-              </select>
-            </div>
-
-            <input
-              v-if="admin.postDraft.type !== 'THOUGHT'"
-              v-model="admin.postDraft.title"
-              class="maker__input"
-              placeholder="标题（公告与日志必填）"
-            />
-
-            <textarea
-              v-model="admin.postDraft.content"
-              class="editor__area"
-              rows="6"
-              placeholder="正文"
-            ></textarea>
-
-            <label class="chk" v-if="admin.postDraft.type === 'ANNOUNCEMENT'">
-              <input v-model="admin.postDraft.pinned" type="checkbox" />
-              <span>置顶</span>
-            </label>
-
-            <div class="editor__cover">
-              <input
-                class="maker__input"
-                :value="admin.postDraft.coverUrl"
-                placeholder="配图地址（可上传）"
-                readonly
+        <!-- 邀请码 -->
+        <template v-else-if="admin.tab.value === 'invites'">
+          <el-form :inline="true" class="bar">
+            <el-form-item label="预设身份">
+              <el-checkbox-group v-model="admin.inviteDraft.presets">
+                <el-checkbox
+                  v-for="item in IDENTITIES"
+                  :key="item.key"
+                  :value="item.key"
+                  :disabled="item.key === 'ADMIN'"
+                >
+                  {{ item.label }}
+                </el-checkbox>
+              </el-checkbox-group>
+            </el-form-item>
+            <el-form-item label="可用次数">
+              <el-input-number v-model="admin.inviteDraft.maxUses" :min="1" :max="100" />
+            </el-form-item>
+            <el-form-item label="过期">
+              <el-date-picker
+                v-model="admin.inviteDraft.expiresAt"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="永久"
               />
-              <label class="btn btn--ghost">
-                上传
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  @change="admin.uploadCover($event.target.files[0])"
-                />
-              </label>
-              <img v-if="admin.postDraft.coverUrl" :src="admin.postDraft.coverUrl" class="editor__thumb" alt="" />
-            </div>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="admin.createInvite()">生成</el-button>
+            </el-form-item>
+          </el-form>
+          <p class="hint">管理员身份不能靠邀请码扩散，只能直接授予。</p>
 
-            <div class="editor__row">
-              <button type="submit" class="btn">{{ admin.postDraft.id ? '保存修改' : '发布' }}</button>
-              <button
-                v-if="admin.postDraft.id"
-                type="button"
-                class="btn btn--ghost"
-                @click="admin.removePost({ id: admin.postDraft.id })"
-              >
-                删除
-              </button>
-            </div>
-          </form>
-        </div>
-      </template>
+          <el-table :data="admin.invites.value" border style="width: 100%">
+            <el-table-column prop="code" label="邀请码" width="150" />
+            <el-table-column prop="presetIdentities" label="预设身份" min-width="180" />
+            <el-table-column label="已用 / 上限" width="130">
+              <template #default="{ row }">{{ row.usedCount }} / {{ row.maxUses }}</template>
+            </el-table-column>
+            <el-table-column label="过期" width="140">
+              <template #default="{ row }">{{ row.expiresAt ? fmtDate(row.expiresAt) : '永久' }}</template>
+            </el-table-column>
+          </el-table>
+        </template>
 
-      <!-- 记录 -->
-      <template v-else>
-        <header class="pane__head">
-          <h2 class="pane__h">操作记录</h2>
-          <select v-model="admin.logAction.value" class="maker__input" @change="admin.loadLogs()">
-            <option value="">全部</option>
-            <option value="USER_IDENTITIES">改身份</option>
-            <option value="SERVICE_GRANT">服务授权</option>
-            <option value="INVITE_CREATE">发邀请码</option>
-            <option value="POST_CREATE">新建内容</option>
-            <option value="POST_UPDATE">修改内容</option>
-            <option value="POST_DELETE">删除内容</option>
-          </select>
-        </header>
+        <!-- 内容 -->
+        <template v-else-if="admin.tab.value === 'posts'">
+          <el-form :inline="true" class="bar">
+            <el-form-item label="类型">
+              <el-select v-model="admin.postFilter.type" style="width: 130px" @change="admin.loadPosts()">
+                <el-option label="全部" value="" />
+                <el-option v-for="t in POST_TYPES" :key="t.key" :label="t.label" :value="t.key" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="状态">
+              <el-select v-model="admin.postFilter.status" style="width: 130px" @change="admin.loadPosts()">
+                <el-option label="全部" value="" />
+                <el-option label="已发布" value="published" />
+                <el-option label="草稿" value="draft" />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="openEditor(null)">新建</el-button>
+            </el-form-item>
+          </el-form>
 
-        <ul class="logs">
-          <li v-for="log in admin.logs.value" :key="log.id" class="logs__row">
-            <span class="logs__at mono">{{ fmtTime(log.createdAt) }}</span>
-            <span class="logs__who">{{ log.actorName }}</span>
-            <span class="tag">{{ actionLabel(log.action) }}</span>
-            <span class="logs__target">{{ log.target }}</span>
-            <span class="logs__detail">{{ log.detail }}</span>
-          </li>
-        </ul>
-        <p v-if="!admin.logs.value.length" class="empty">还没有记录。</p>
-      </template>
-    </section>
+          <el-table :data="admin.posts.value" border style="width: 100%">
+            <el-table-column label="类型" width="100">
+              <template #default="{ row }">{{ typeLabel(row.type) }}</template>
+            </el-table-column>
+            <el-table-column label="标题 / 摘要" min-width="260">
+              <template #default="{ row }">
+                <span>{{ row.title || row.content.slice(0, 30) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.status === 'draft' ? 'info' : 'success'">
+                  {{ row.status === 'draft' ? '草稿' : '已发布' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="置顶" width="80">
+              <template #default="{ row }">{{ row.pinned ? '是' : '' }}</template>
+            </el-table-column>
+            <el-table-column label="时间" width="130">
+              <template #default="{ row }">{{ fmtDate(row.publishedAt || row.updatedAt) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="150" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openEditor(row)">编辑</el-button>
+                <el-button link type="danger" @click="removePost(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
 
-    <!-- 用户详情抽屉 -->
-    <aside v-if="admin.detail.value" class="drawer">
-      <header class="drawer__head">
-        <div>
-          <p class="drawer__name">{{ admin.detail.value.user.username }}</p>
-          <p class="drawer__mail">{{ admin.detail.value.user.email }}</p>
-        </div>
-        <button type="button" class="drawer__close" @click="admin.closeUser()">关闭</button>
-      </header>
+        <!-- 记录 -->
+        <template v-else>
+          <el-form :inline="true" class="bar">
+            <el-form-item label="动作">
+              <el-select v-model="admin.logAction.value" style="width: 150px" @change="admin.loadLogs()">
+                <el-option label="全部" value="" />
+                <el-option label="改身份" value="USER_IDENTITIES" />
+                <el-option label="服务授权" value="SERVICE_GRANT" />
+                <el-option label="发邀请码" value="INVITE_CREATE" />
+                <el-option label="新建内容" value="POST_CREATE" />
+                <el-option label="修改内容" value="POST_UPDATE" />
+                <el-option label="删除内容" value="POST_DELETE" />
+              </el-select>
+            </el-form-item>
+          </el-form>
 
-      <section class="drawer__block">
-        <p class="drawer__label">身份</p>
-        <div class="drawer__tags">
-          <button
-            v-for="item in IDENTITIES"
-            :key="item.key"
-            type="button"
-            class="tag tag--btn"
-            :class="{ 'is-on': admin.detail.value.user.identities.includes(item.key) }"
-            @click="admin.toggleIdentity(item.key)"
-          >
+          <el-table :data="admin.logs.value" border style="width: 100%">
+            <el-table-column label="时间" width="150">
+              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            </el-table-column>
+            <el-table-column prop="actorName" label="操作人" width="180" show-overflow-tooltip />
+            <el-table-column label="动作" width="110">
+              <template #default="{ row }">
+                <el-tag size="small">{{ actionLabel(row.action) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="target" label="对象" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="detail" label="变更" min-width="220" show-overflow-tooltip />
+            <el-table-column prop="ip" label="IP" width="130" />
+          </el-table>
+        </template>
+      </el-main>
+    </el-container>
+
+    <!-- 用户详情 -->
+    <el-dialog :model-value="Boolean(admin.detail.value)" title="用户详情" width="620px" @close="admin.closeUser()">
+      <template v-if="admin.detail.value">
+        <p class="dlg__name">{{ admin.detail.value.user.username }}</p>
+        <p class="dlg__mail">{{ admin.detail.value.user.email }}</p>
+
+        <el-divider content-position="left">身份</el-divider>
+        <el-checkbox-group
+          :model-value="admin.detail.value.user.identities"
+          @change="admin.setUserIdentities($event)"
+        >
+          <el-checkbox v-for="item in IDENTITIES" :key="item.key" :value="item.key">
             {{ item.label }}
-          </button>
-        </div>
-      </section>
+          </el-checkbox>
+        </el-checkbox-group>
 
-      <section class="drawer__block">
-        <p class="drawer__label">服务覆盖</p>
-        <ul class="grants">
-          <li v-for="svc in admin.services.value" :key="svc.id" class="grants__row">
-            <span class="grants__code mono">{{ svc.code }}</span>
-            <span class="grants__name">{{ svc.name }}</span>
-            <span class="grants__ops">
-              <button
-                type="button"
-                class="mini"
-                :class="{ 'is-on': admin.grantMap.value[svc.id] === 1 }"
-                @click="admin.toggleGrant(svc.id, true)"
+        <el-divider content-position="left">服务覆盖</el-divider>
+        <el-table :data="admin.services.value" size="small" border>
+          <el-table-column prop="code" label="代号" width="70" />
+          <el-table-column prop="name" label="服务" min-width="140" />
+          <el-table-column label="覆盖" width="150">
+            <template #default="{ row }">
+              <el-button
+                size="small"
+                :type="admin.grantMap.value[row.id] === 1 ? 'primary' : 'info'"
+                :plain="admin.grantMap.value[row.id] !== 1"
+                @click="admin.toggleGrant(row.id, true)"
               >
                 开
-              </button>
-              <button
-                type="button"
-                class="mini"
-                :class="{ 'is-on': admin.grantMap.value[svc.id] === 0 }"
-                @click="admin.toggleGrant(svc.id, false)"
+              </el-button>
+              <el-button
+                size="small"
+                :type="admin.grantMap.value[row.id] === 0 ? 'danger' : 'info'"
+                :plain="admin.grantMap.value[row.id] !== 0"
+                @click="admin.toggleGrant(row.id, false)"
               >
                 关
-              </button>
-            </span>
-          </li>
-        </ul>
-        <p class="drawer__hint">「开」= 单独开通，「关」= 单独关闭；都不亮就是跟随身份默认。</p>
-      </section>
-    </aside>
-  </main>
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <p class="hint">都不亮 = 跟随身份默认；「开」单独开通，「关」单独关闭。</p>
+      </template>
+    </el-dialog>
+
+    <!-- 内容编辑 -->
+    <el-dialog v-model="postDialog" :title="admin.postDraft.id ? '编辑内容' : '新建内容'" width="620px">
+      <el-form label-width="70px">
+        <el-form-item label="类型">
+          <el-select v-model="admin.postDraft.type" :disabled="!!admin.postDraft.id" style="width: 160px">
+            <el-option v-for="t in POST_TYPES" :key="t.key" :label="t.label" :value="t.key" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="admin.postDraft.type !== 'THOUGHT'" label="标题">
+          <el-input v-model="admin.postDraft.title" maxlength="120" />
+        </el-form-item>
+        <el-form-item label="正文">
+          <el-input v-model="admin.postDraft.content" type="textarea" :rows="7" />
+        </el-form-item>
+        <el-form-item label="配图">
+          <div class="cover">
+            <el-input v-model="admin.postDraft.coverUrl" placeholder="上传后自动填入" readonly style="flex: 1" />
+            <el-button @click="fileInput?.click()">上传</el-button>
+            <input
+              ref="fileInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              @change="onUpload($event.target.files[0])"
+            />
+          </div>
+          <img v-if="admin.postDraft.coverUrl" :src="admin.postDraft.coverUrl" class="cover__img" alt="" />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-radio-group v-model="admin.postDraft.status">
+            <el-radio value="published">已发布</el-radio>
+            <el-radio value="draft">草稿</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="admin.postDraft.type === 'ANNOUNCEMENT'" label="置顶">
+          <el-switch v-model="admin.postDraft.pinned" />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="postDialog = false">取消</el-button>
+        <el-button type="primary" :loading="admin.busy.value" @click="savePost">保存</el-button>
+      </template>
+    </el-dialog>
+  </el-container>
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  ElAside,
+  ElButton,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElContainer,
+  ElDatePicker,
+  ElDialog,
+  ElDivider,
+  ElForm,
+  ElFormItem,
+  ElHeader,
+  ElInput,
+  ElInputNumber,
+  ElMain,
+  ElMenu,
+  ElMenuItem,
+  ElOption,
+  ElRadio,
+  ElRadioGroup,
+  ElSelect,
+  ElSwitch,
+  ElTable,
+  ElTableColumn,
+  ElTag,
+  ElMessage,
+} from 'element-plus'
 import { IDENTITIES, POST_TYPES, actionLabel, useAdmin } from '@/composables/useAdmin'
 
-const TABS = [
-  { key: 'users', no: '01', label: '用户' },
-  { key: 'invites', no: '02', label: '邀请码' },
-  { key: 'posts', no: '03', label: '内容' },
-  { key: 'logs', no: '04', label: '记录' },
-]
-
 const admin = useAdmin()
+const router = useRouter()
+
+const TITLES = {
+  users: '用户管理',
+  invites: '邀请码',
+  posts: '第五屏内容',
+  logs: '操作记录',
+}
+const title = computed(() => TITLES[admin.tab.value] || '管理')
+
+const postDialog = ref(false)
+const fileInput = ref(null)
 
 const label = (key) => IDENTITIES.find((i) => i.key === key)?.label || key
 const typeLabel = (key) => POST_TYPES.find((t) => t.key === key)?.label || key
@@ -335,542 +336,220 @@ function fmtTime(value) {
   return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
 }
 
+function onRowClick(row) {
+  admin.openUser(row.id)
+}
+
+function openEditor(post) {
+  if (post) admin.editPost(post)
+  else admin.resetPost()
+  postDialog.value = true
+}
+
+async function savePost() {
+  await admin.savePost()
+  if (!admin.error.value) {
+    postDialog.value = false
+    ElMessage.success('已保存')
+  }
+}
+
+async function removePost(post) {
+  await admin.removePost(post)
+  if (!admin.error.value) ElMessage.success('已删除')
+}
+
+async function onUpload(file) {
+  if (!file) return
+  await admin.uploadCover(file)
+  if (admin.error.value) ElMessage.error(admin.error.value)
+  else ElMessage.success('已上传')
+}
+
 onMounted(() => admin.loadUsers(1))
 </script>
 
 <style scoped>
 .adm {
-  --paper: #fbf2df;
-  --ink: #3e2e22;
-  --line: rgba(62, 46, 34, 0.16);
-  --soft: rgba(62, 46, 34, 0.55);
-
-  display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
-  /* 只做桌面：窄屏不重排，整页横向滚动，免得表格被挤成一团 */
-  min-width: 1080px;
   min-height: 100vh;
-  min-height: 100svh;
-  background: var(--paper);
-  color: var(--ink);
+  min-width: 1080px;
+  background: #fbf2df;
   font-family: 'Noto Serif CJK SC', 'Songti SC', 'Noto Serif', serif;
+  --el-color-primary: #3e2e22;
+  --el-text-color-primary: #3e2e22;
+  --el-border-color: rgba(62, 46, 34, 0.18);
 }
 
-/* ---------- 左侧栏 ---------- */
-.rail {
+.aside {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: 40px 24px 32px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid rgba(62, 46, 34, 0.14);
+  background: #fbf2df;
 }
 
-.rail__mark {
-  margin: 0 0 8px;
+.brand {
+  padding: 26px 20px 14px;
+}
+
+.brand__mark {
+  margin: 0 0 6px;
   font-size: 10px;
-  letter-spacing: 0.42em;
-  color: var(--soft);
+  letter-spacing: 0.4em;
+  color: rgba(62, 46, 34, 0.45);
 }
 
-.rail__title {
+.brand__title {
   margin: 0;
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 300;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
 }
 
-.rail__list {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.menu {
+  border-right: 0;
+  background: transparent;
+  --el-menu-bg-color: transparent;
+  --el-menu-hover-bg-color: rgba(62, 46, 34, 0.05);
+  --el-menu-active-color: #3e2e22;
+  --el-menu-text-color: rgba(62, 46, 34, 0.62);
 }
 
-.rail__item {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 8px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 14px;
-  color: var(--soft);
-  text-align: left;
-  transition: color 200ms ease, background-color 200ms ease;
-}
-
-.rail__item:hover {
-  color: var(--ink);
-  background: rgba(62, 46, 34, 0.04);
-}
-
-.rail__item.is-on {
-  color: var(--ink);
-  background: rgba(62, 46, 34, 0.06);
-}
-
-.rail__no {
-  font-size: 10px;
-  opacity: 0.6;
-}
-
-.rail__count {
-  margin-left: auto;
-  font-size: 10px;
-  opacity: 0.5;
-}
-
-.rail__foot {
+.aside__foot {
   margin-top: auto;
-  display: grid;
-  gap: 12px;
+  padding: 18px 20px 24px;
 }
 
-.rail__back {
-  font-size: 12px;
+.head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 58px;
+  border-bottom: 1px solid rgba(62, 46, 34, 0.14);
+  background: #fdf7ea;
+}
+
+.head__title {
+  font-size: 15px;
   letter-spacing: 0.2em;
-  color: var(--soft);
-  text-decoration: none;
 }
 
-.rail__back:hover {
-  color: var(--ink);
-}
-
-.rail__err {
-  margin: 0;
+.head__err {
+  margin-left: auto;
   font-size: 12px;
   color: #8c4a31;
 }
 
-/* ---------- 右侧内容 ---------- */
-.pane {
-  padding: 40px clamp(24px, 4vw, 56px) 64px;
-  min-width: 0;
+.main {
+  background: #fbf2df;
 }
 
-.pane__head {
-  display: flex;
-  align-items: baseline;
-  gap: 20px;
-  margin-bottom: 24px;
+.bar {
+  margin-bottom: 8px;
 }
 
-.pane__h {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 300;
-  letter-spacing: 0.1em;
-}
-
-.pane__meta {
-  font-size: 11px;
-  color: var(--soft);
-}
-
-.search,
-.filters {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-}
-
-.search__input,
-.maker__input {
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.35);
-  font: inherit;
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.search__input {
-  width: 200px;
-}
-
-.btn {
-  padding: 7px 18px;
-  border: 1px solid rgba(62, 46, 34, 0.4);
-  border-radius: 0;
-  background: none;
-  font: inherit;
+.hint {
+  margin: 6px 0 0;
   font-size: 12px;
-  letter-spacing: 0.16em;
-  color: var(--ink);
-  transition: background-color 200ms ease;
-}
-
-.btn:hover {
-  background: rgba(62, 46, 34, 0.06);
-}
-
-.btn--ghost {
-  border-color: var(--line);
-  color: var(--soft);
-}
-
-/* ---------- 表格 ---------- */
-.tbl {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.tbl th {
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--line);
-  font-weight: 300;
-  font-size: 11px;
-  letter-spacing: 0.22em;
-  color: var(--soft);
-  text-align: left;
-}
-
-.tbl td {
-  padding: 12px 8px;
-  border-bottom: 1px solid var(--line);
-  vertical-align: baseline;
-}
-
-.tbl__row {
-  cursor: pointer;
-  transition: background-color 180ms ease;
-}
-
-.tbl__row:hover,
-.tbl__row.is-on {
-  background: rgba(62, 46, 34, 0.05);
-}
-
-.tbl__name {
-  letter-spacing: 0.04em;
-}
-
-.tbl__dim {
-  color: var(--soft);
-}
-
-.tbl__code {
-  letter-spacing: 0.14em;
+  color: rgba(62, 46, 34, 0.5);
 }
 
 .tag {
-  display: inline-block;
   margin-right: 6px;
-  padding: 1px 8px;
-  border: 1px solid var(--line);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--soft);
 }
 
-.tag--type {
-  color: var(--ink);
-}
-
-.empty {
-  margin: 24px 0;
-  font-size: 13px;
-  color: var(--soft);
-}
-
-/* ---------- 邀请码生成 ---------- */
-.maker {
-  display: grid;
-  gap: 14px;
-  margin-bottom: 28px;
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-}
-
-.maker__row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.maker__label {
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  color: var(--soft);
-}
-
-.maker__hint {
+.dlg__name {
   margin: 0;
-  font-size: 11px;
-  color: var(--soft);
-}
-
-.chk {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--ink);
-}
-
-/* ---------- 内容 ---------- */
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 32px;
-  align-items: start;
-}
-
-.posts {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.posts__row {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 12px 8px;
-  border-bottom: 1px solid var(--line);
-  cursor: pointer;
-}
-
-.posts__row:hover,
-.posts__row.is-on {
-  background: rgba(62, 46, 34, 0.05);
-}
-
-.posts__title {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-}
-
-.posts__meta {
-  font-size: 11px;
-  color: var(--soft);
-  white-space: nowrap;
-}
-
-.editor {
-  display: grid;
-  gap: 14px;
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-}
-
-.editor__row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.editor__area {
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.35);
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--ink);
-  resize: vertical;
-}
-
-.editor__cover {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.editor__cover .maker__input {
-  flex: 1;
-}
-
-.editor__thumb {
-  width: 56px;
-  height: 40px;
-  object-fit: cover;
-  border: 1px solid var(--line);
-}
-
-/* ---------- 记录 ---------- */
-.logs {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.logs__row {
-  display: grid;
-  grid-template-columns: 118px minmax(90px, 150px) 76px minmax(90px, 0.9fr) minmax(140px, 1.3fr);
-  gap: 12px;
-  padding: 10px 6px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  align-items: baseline;
-}
-
-.logs__at {
-  color: var(--soft);
-  white-space: nowrap;
-}
-
-.logs__who {
-  color: var(--soft);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.logs__target {
-  letter-spacing: 0.04em;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.logs__detail {
-  color: var(--soft);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---------- 抽屉 ---------- */
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 380px;
-  padding: 28px 28px 32px;
-  background: var(--paper);
-  border-left: 1px solid var(--line);
-  overflow-y: auto;
-  z-index: 20;
-}
-
-.drawer__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--line);
-}
-
-.drawer__name {
-  margin: 0 0 4px;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 300;
 }
 
-.drawer__mail {
-  margin: 0;
+.dlg__mail {
+  margin: 4px 0 12px;
   font-size: 12px;
-  color: var(--soft);
+  color: rgba(62, 46, 34, 0.5);
 }
 
-.drawer__close {
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  color: var(--soft);
-}
-
-.drawer__block {
-  padding-top: 22px;
-}
-
-.drawer__label {
-  margin: 0 0 10px;
-  font-size: 11px;
-  letter-spacing: 0.24em;
-  color: var(--soft);
-}
-
-.drawer__tags {
+.cover {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  width: 100%;
 }
 
-.tag--btn {
-  padding: 4px 12px;
-  background: none;
-  font-size: 12px;
-  cursor: pointer;
-  transition: all 180ms ease;
+.cover__img {
+  width: 120px;
+  margin-top: 8px;
+  border: 1px solid rgba(62, 46, 34, 0.18);
 }
 
-.tag--btn.is-on {
-  border-color: rgba(62, 46, 34, 0.45);
-  background: rgba(62, 46, 34, 0.08);
-  color: var(--ink);
+/* tag 默认是浅蓝，压回纸墨 */
+.adm :deep(.el-tag) {
+  --el-tag-bg-color: rgba(62, 46, 34, 0.05);
+  --el-tag-border-color: rgba(62, 46, 34, 0.2);
+  --el-tag-text-color: rgba(62, 46, 34, 0.72);
+  --el-tag-hover-color: #3e2e22;
 }
 
-.grants {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.adm :deep(.el-tag--success) {
+  --el-tag-bg-color: rgba(74, 106, 74, 0.1);
+  --el-tag-border-color: rgba(74, 106, 74, 0.28);
+  --el-tag-text-color: #4a6a4a;
 }
 
-.grants__row {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line);
+.adm :deep(.el-tag--info) {
+  --el-tag-bg-color: rgba(62, 46, 34, 0.05);
+  --el-tag-border-color: rgba(62, 46, 34, 0.2);
+  --el-tag-text-color: rgba(62, 46, 34, 0.55);
+}
+
+.adm :deep(.el-menu-item) {
   font-size: 13px;
+  letter-spacing: 0.1em;
 }
 
-.grants__code {
-  width: 26px;
-  font-size: 10px;
-  color: var(--soft);
+/* tag 默认是浅蓝，压回纸墨 */
+.adm :deep(.el-tag) {
+  --el-tag-bg-color: rgba(62, 46, 34, 0.05);
+  --el-tag-border-color: rgba(62, 46, 34, 0.2);
+  --el-tag-text-color: rgba(62, 46, 34, 0.72);
+  --el-tag-hover-color: #3e2e22;
 }
 
-.grants__name {
-  flex: 1;
+.adm :deep(.el-tag--success) {
+  --el-tag-bg-color: rgba(74, 106, 74, 0.1);
+  --el-tag-border-color: rgba(74, 106, 74, 0.28);
+  --el-tag-text-color: #4a6a4a;
 }
 
-.grants__ops {
-  display: flex;
-  gap: 6px;
+.adm :deep(.el-tag--info) {
+  --el-tag-bg-color: rgba(62, 46, 34, 0.05);
+  --el-tag-border-color: rgba(62, 46, 34, 0.2);
+  --el-tag-text-color: rgba(62, 46, 34, 0.55);
 }
 
-.mini {
-  padding: 2px 10px;
-  border: 1px solid var(--line);
-  background: none;
-  font: inherit;
-  font-size: 11px;
-  color: var(--soft);
+.adm :deep(.el-menu-item) {
+  font-size: 13px;
+  letter-spacing: 0.1em;
 }
 
-.mini.is-on {
-  border-color: rgba(62, 46, 34, 0.45);
-  background: rgba(62, 46, 34, 0.1);
-  color: var(--ink);
+/* 表格与弹窗压回纸墨 */
+.adm :deep(.el-table) {
+  --el-table-border-color: rgba(62, 46, 34, 0.14);
+  --el-table-header-bg-color: #fdf7ea;
+  --el-table-row-hover-bg-color: rgba(62, 46, 34, 0.04);
+  background: transparent;
 }
 
-.drawer__hint {
-  margin: 12px 0 0;
-  font-size: 11px;
-  line-height: 1.7;
-  color: var(--soft);
+.adm :deep(.el-table th.el-table__cell) {
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: rgba(62, 46, 34, 0.7);
+}
+
+.adm :deep(.el-dialog) {
+  background: #fbf2df;
+}
+
+.adm :deep(.el-dialog__title) {
+  letter-spacing: 0.14em;
 }
 </style>

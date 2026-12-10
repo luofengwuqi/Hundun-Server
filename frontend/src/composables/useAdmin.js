@@ -136,6 +136,16 @@ export function useAdmin() {
     }
   }
 
+  /** 整表覆盖身份：勾选框直接调这个，比逐个 toggle 稳。 */
+  async function setUserIdentities(list) {
+    if (!detail.value) return
+    const data = await run(() => setIdentities(detail.value.user.id, list))
+    if (data) {
+      detail.value = { ...detail.value, user: { ...detail.value.user, identities: data } }
+      await loadUsers(userPage.value)
+    }
+  }
+
   async function toggleGrant(serviceId, allow) {
     if (!detail.value) return
     const done = await run(() => setServiceGrant(detail.value.user.id, serviceId, allow))
@@ -284,6 +294,7 @@ export function useAdmin() {
     openUser,
     closeUser,
     toggleIdentity,
+    setUserIdentities,
     toggleGrant,
     loadInvites,
     createInvite,

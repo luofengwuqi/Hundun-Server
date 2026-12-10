@@ -3,7 +3,6 @@ import { useAuthStore } from '@/stores/auth'
 import { getToken } from '@/api/session'
 import LoginView from '@/views/LoginView.vue'
 import HomeView from '@/views/HomeView.vue'
-import AdminView from '@/views/AdminView.vue'
 
 /**
  * 两条路由：/login 独立，其余所有页面都长在 / 上（2026-12-09 新要求）。
@@ -20,7 +19,7 @@ const routes = [
   {
     path: '/admin',
     name: 'admin',
-    component: AdminView,
+    component: () => import('@/views/AdminView.vue'),
     meta: { title: '管理', requiresAuth: true, adminOnly: true, page: 'admin' },
   },
   {

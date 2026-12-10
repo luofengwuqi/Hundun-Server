@@ -3,10 +3,12 @@ import { useAuthStore } from '@/stores/auth'
 import { getToken } from '@/api/session'
 import LoginView from '@/views/LoginView.vue'
 import HomeView from '@/views/HomeView.vue'
+import AdminView from '@/views/AdminView.vue'
 
 /**
  * 两条路由：/login 独立，其余所有页面都长在 / 上（2026-12-09 新要求）。
  * 后续新增内容一律做 HomeView 里的分区，不再开新路由。
+ * 例外：/admin 是 A2 服务的站内落点（D014、D022），ADMIN 专属。
  */
 const routes = [
   {
@@ -14,6 +16,12 @@ const routes = [
     name: 'home',
     component: HomeView,
     meta: { title: '门厅', requiresAuth: true, page: 'home' },
+  },
+  {
+    path: '/admin',
+    name: 'admin',
+    component: AdminView,
+    meta: { title: '管理', requiresAuth: true, adminOnly: true, page: 'admin' },
   },
   {
     path: '/login',
@@ -45,6 +53,11 @@ router.beforeEach(async (to) => {
 
   // 已登录还去登录页：直接回门厅
   if (to.meta.guestOnly && auth.isAuthenticated) {
+    return { name: 'home' }
+  }
+
+  // 管理页只给 ADMIN；这里只是体验层的门，真正的 403 由接口给
+  if (to.meta.adminOnly && !auth.isAdmin) {
     return { name: 'home' }
   }
 

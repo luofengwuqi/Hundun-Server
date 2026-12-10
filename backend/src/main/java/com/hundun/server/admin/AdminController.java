@@ -45,6 +45,12 @@ public class AdminController {
         return ApiResponse.ok(adminService.listUsers(page, size, keyword));
     }
 
+    @GetMapping("/users/{id}")
+    public ApiResponse<com.hundun.server.admin.dto.AdminUserDetail> userDetail(@PathVariable long id) {
+        CurrentUser.requireAdmin();
+        return ApiResponse.ok(adminService.userDetail(id));
+    }
+
     @PatchMapping("/users/{id}/identities")
     public ApiResponse<List<String>> setIdentities(@PathVariable long id,
                                                    @RequestBody IdentitiesRequest request,

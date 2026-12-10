@@ -2,7 +2,7 @@
   <main
     class="home"
     :class="{ 'hide-cursor': page > 0 }"
-    @wheel.prevent="onWheel"
+    @wheel="onWheel"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
@@ -66,15 +66,18 @@
         </footer>
       </section>
 
-      <!-- 第四屏：关于 -->
-      <section class="rest rest--about">
+      <!-- 第四屏：关于作者 -->
+      <section class="rest rest--author">
+        <div class="screenbg" :style="{ backgroundImage: `url(${aboutArt})` }" aria-hidden="true"></div>
         <span class="ghost" aria-hidden="true">04</span>
-        <div class="rest__body">
-          <hr class="rest__rule" />
-          <p class="eyebrow">关于</p>
-          <h2 class="about__h">馄炖 Server</h2>
-          <p class="rest__note">放在家里的一台服务器。只开该开的门，其余留白。</p>
-        </div>
+        <AboutScreen />
+      </section>
+
+      <!-- 第五屏：芜柒的碎碎念（公告 / 碎碎念 / 日志） -->
+      <section class="rest rest--journal">
+        <div class="screenbg" :style="{ backgroundImage: `url(${journalArt})` }" aria-hidden="true"></div>
+        <span class="ghost" aria-hidden="true">05</span>
+        <JournalScreen />
       </section>
     </div>
 
@@ -112,15 +115,7 @@
       </button>
     </nav>
 
-    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第四屏 -->
-    <SnowFall :active="page > 0 || progress > 0.12" />
-    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第四屏 -->
-    <SnowFall :active="page > 0 || progress > 0.12" />
-    <TargetCursor :active="page > 0" />
-
-    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第四屏 -->
-    <SnowFall :active="page > 0 || progress > 0.12" />
-    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第四屏 -->
+    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第五屏 -->
     <SnowFall :active="page > 0 || progress > 0.12" />
     <TargetCursor :active="page > 0" />
 
@@ -133,10 +128,14 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
-import servicesArt from '@/assets/images/snowfield-services.jpg'
+import servicesArt from '@/assets/images/snowfield-services-ink.webp'
+import aboutArt from '@/assets/images/snowfield-about-ink.webp'
+import journalArt from '@/assets/images/snowfield-journal-ink.webp'
 import bgm from '@/assets/audio/underverse-trailer.mp4'
 import SnowFall from '@/components/SnowFall.vue'
 import TargetCursor from '@/components/TargetCursor.vue'
+import AboutScreen from '@/views/home/AboutScreen.vue'
+import JournalScreen from '@/views/home/JournalScreen.vue'
 import { getServices } from '@/api/services'
 import { useAuthStore } from '@/stores/auth'
 import { identityLabel } from '@/utils/labels'
@@ -162,6 +161,7 @@ const PAGES = [
   { key: 'services', label: '服务' },
   { key: 'user', label: '用户' },
   { key: 'about', label: '关于' },
+  { key: 'journal', label: '碎碎念' },
 ]
 const LAST_PAGE = PAGES.length - 1
 
@@ -171,7 +171,7 @@ const identitiesText = computed(() => {
   const list = auth.user?.identities || []
   return list.length ? list.map(identityLabel).join(' · ') : '还没有身份'
 })
-const page = ref(0) // 0 首页 / 1 服务 / 2 用户 / 3 关于
+const page = ref(0) // 0 首页 / 1 服务 / 2 用户 / 3 关于 / 4 碎碎念
 const services = ref([])
 const servicesError = ref('')
 const progress = ref(0) // 第一屏画框的展开进度
@@ -186,6 +186,7 @@ let lockUntil = 0
 let wheelAcc = 0
 let wheelTimer = 0
 let touchY = 0
+let touchInPane = false
 
 const audioEl = ref(null)
 const musicOn = ref(false)
@@ -316,7 +317,22 @@ function goPrev() {
 
 /* ---------- 输入 ---------- */
 
+/**
+ * 第四、第五屏的内容高于一屏，屏内单独滚动（IMPLEMENTATION §8.1）。
+ * 指针在可滚区域里、且该方向还滚得动时，把手势交还给原生滚动；
+ * 滚到边界后继续滚，才当成一次翻屏。
+ */
+function canScrollInside(target, deltaY) {
+  const pane = target?.closest?.('[data-scroll]')
+  if (!pane) return false
+  const { scrollTop, scrollHeight, clientHeight } = pane
+  if (scrollHeight <= clientHeight + 1) return false
+  return deltaY > 0 ? scrollTop + clientHeight < scrollHeight - 1 : scrollTop > 0
+}
+
 function onWheel(event) {
+  if (canScrollInside(event.target, event.deltaY)) return
+  event.preventDefault()
   if (locked()) return
   wheelAcc += event.deltaY
   window.clearTimeout(wheelTimer)
@@ -335,11 +351,26 @@ function onWheel(event) {
 
 function onTouchStart(event) {
   touchY = event.touches[0]?.clientY ?? 0
+  // 手指落在可滚区域里：这一下交给原生滚动，不翻屏
+  touchInPane = Boolean(event.target?.closest?.('[data-scroll]'))
 }
 
 function onTouchEnd(event) {
   const endY = event.changedTouches[0]?.clientY ?? touchY
   const dy = touchY - endY // 向上滑为正
+  if (touchInPane) {
+    touchInPane = false
+    // 滑到边界后的那一下仍可翻屏；但只在已经滚到尽头时放行
+    const pane = event.target?.closest?.('[data-scroll]')
+    if (pane) {
+      const { scrollTop, scrollHeight, clientHeight } = pane
+      const atTop = scrollTop <= 0
+      const atBottom = scrollTop + clientHeight >= scrollHeight - 1
+      if ((dy > 0 && !atBottom) || (dy < 0 && !atTop)) return
+    } else {
+      return
+    }
+  }
   if (Math.abs(dy) < SWIPE_MIN) return
   if (dy > 0) goNext()
   else goPrev()
@@ -413,8 +444,8 @@ onBeforeUnmount(() => {
   color: var(--ink);
   font-family: 'Noto Serif CJK SC', 'Songti SC', 'Noto Serif', serif;
   overscroll-behavior: none;
-  /* 禁止纵向拖动翻页交给浏览器，但保留双指缩放 */
-  touch-action: pinch-zoom;
+  /* 禁止纵向拖动翻页交给浏览器，但保留双指缩放；屏内滚动区自己写 pan-y */
+  touch-action: pan-y pinch-zoom;
 }
 
 /* 两屏叠成一列，靠 translate 整屏推进；一屏一停，没有中间态 */
@@ -587,13 +618,65 @@ onBeforeUnmount(() => {
   font-size: clamp(92px, 11.5vw, 168px);
 }
 
-/* 用户 / 关于两屏右侧是空的，把数字挪过去，别压住页脚的字 */
+/* 用户 / 关于 / 碎碎念三屏右侧是空的，把数字挪过去，别压住页脚的字 */
 .rest--user .ghost,
-.rest--about .ghost {
+.rest--about .ghost,
+.rest--author .ghost,
+.rest--journal .ghost {
   left: auto;
   right: 4vw;
   /* 抬高一点，别压住页脚的「退出」 */
   bottom: 12vh;
+}
+
+/* 第四、第五屏：内容自己带内边距与滚动，section 只负责给满高度 */
+.rest--author,
+.rest--journal {
+  padding: 0 clamp(20px, 8vw, 128px);
+  justify-content: stretch;
+}
+
+/* 第四、第五屏的底图：压成淡墨，正片叠底融进纸色，不抢正文 */
+.screenbg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  /* 图已去掉纸色、只剩墨线（墙缝也压淡了），这里只调浓度 */
+  opacity: 0.42;
+}
+
+/* 第四屏两栏都是字，底图只当纸纹，压到最淡 */
+.rest--author .screenbg {
+  opacity: 0.3;
+}
+
+/* 第五屏字少，正文左侧压一层纸色薄雾，让字落在墙上 */
+.rest--journal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    78% 88% at 44% 48%,
+    rgba(251, 242, 223, 0.9) 0%,
+    rgba(251, 242, 223, 0.72) 42%,
+    rgba(251, 242, 223, 0.28) 70%,
+    rgba(251, 242, 223, 0) 86%
+  );
+}
+
+/* 第四、第五屏内容长，大号数字会压住正文，单独收小并挪到右下角外缘 */
+.rest--author .ghost,
+.rest--journal .ghost {
+  right: 2vw;
+  bottom: 14vh;
+  font-size: clamp(72px, 9vw, 132px);
+  z-index: 0;
 }
 
 .rest__body {
@@ -653,17 +736,7 @@ onBeforeUnmount(() => {
   object-position: 100% 100%;
   opacity: 1;
   pointer-events: none;
-  /* 正片叠底：画面自带的纸色直接融进底色，只留下墨线 */
-  mix-blend-mode: multiply;
-  /* 上缘与左缘再化开一层，避免出现矩形边界 */
-  mask-image:
-    radial-gradient(115% 105% at 100% 100%, #000 52%, transparent 78%),
-    linear-gradient(to bottom, transparent 0%, #000 16%);
-  mask-composite: intersect;
-  -webkit-mask-image:
-    radial-gradient(115% 105% at 100% 100%, #000 52%, transparent 78%),
-    linear-gradient(to bottom, transparent 0%, #000 16%);
-  -webkit-mask-composite: source-in;
+  /* 图已在预处理时去掉纸色，只剩墨线，直接叠在纸底上，没有矩形边界 */
 }
 
 .rest--services .rest__body {
@@ -942,8 +1015,6 @@ onBeforeUnmount(() => {
     aspect-ratio: 16 / 9;
     height: auto;
     object-position: 100% 100%;
-    mask-image: radial-gradient(120% 110% at 100% 100%, #000 55%, transparent 84%);
-    -webkit-mask-image: radial-gradient(120% 110% at 100% 100%, #000 55%, transparent 84%);
   }
 
   .rest--services .rest__body {

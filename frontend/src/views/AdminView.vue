@@ -1,8 +1,12 @@
 <template>
-  <!-- 管理端只做桌面（2026-12-10 确认）：窄屏不做适配，横向滚动即可 -->
-  <AdminDesktop />
+  <!-- 管理端：直接搬老项目 Hundun-Bone 的 AdminLayout（左菜单 + 顶栏 + 内容区） -->
+  <el-config-provider :locale="zhCn">
+    <AdminLayout />
+  </el-config-provider>
 </template>
 
 <script setup>
-import AdminDesktop from '@/views/admin/AdminDesktop.vue'
+import 'element-plus/dist/index.css'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import AdminLayout from '@/views/admin/AdminLayout.vue'
 </script>

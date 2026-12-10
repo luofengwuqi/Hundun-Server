@@ -1,0 +1,577 @@
+<template>
+  <div v-show="!detailStatus">
+    <!-- 搜索栏：沿用老项目的 inline 表单 + 圆角输入 -->
+    <el-form :inline="true" :model="searchForm" class="search-form" @submit.prevent>
+      <el-form-item label="用户名">
+        <el-input
+          v-model="searchForm.name"
+          placeholder="用户名或邮箱"
+          clearable
+          @keydown.enter.prevent="handleSearch"
+        />
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" class="search-btn" @click="handleSearch">查询</el-button>
+        <el-button @click="handleReset">重置</el-button>
+      </el-form-item>
+    </el-form>
+
+    <!-- 表格 -->
+    <transition-group name="table-list" tag="div">
+      <el-table
+        :key="tableKey"
+        :data="tableData"
+        style="width: 100%"
+        :row-class-name="tableRowClassName"
+        v-loading="loading"
+        :header-cell-style="{ background: '#FFEFD5', color: '#606266', fontWeight: '600' }"
+        :cell-style="{ padding: '12px 0' }"
+        border
+      >
+        <el-table-column prop="username" label="用户名" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="email" label="邮箱" min-width="220" show-overflow-tooltip />
+        <el-table-column label="身份" width="220">
+          <template #default="{ row }">
+            <el-tag
+              v-for="type in row.identities"
+              :key="type"
+              size="small"
+              :type="type === 'ADMIN' ? 'danger' : 'info'"
+              effect="light"
+              style="margin-right: 6px"
+            >
+              {{ identityLabel(type) }}
+            </el-tag>
+            <span v-if="!row.identities.length" style="color: #a8a8a8">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="注册" width="130" align="center">
+          <template #default="{ row }">{{ fmtDate(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" fixed="right" width="140" align="center">
+          <template #default="scope">
+            <el-button type="primary" size="small" plain @click="handleViewDetail(scope.row)">
+              修改
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </transition-group>
+
+    <!-- 分页 -->
+    <el-pagination
+      v-model:current-page="pagination.page"
+      v-model:page-size="pagination.size"
+      :page-sizes="[10, 20, 50]"
+      :total="pagination.total"
+      layout="total, sizes, prev, pager, next"
+      @size-change="handleSizeChange"
+      @current-change="handlePageChange"
+      class="pagination"
+      background
+    />
+  </div>
+
+  <!-- 详情：沿用老项目的整页切换 + 卡片 -->
+  <transition name="detail-fade">
+    <div v-show="detailStatus" class="user-detail-container">
+      <div class="detail-header">
+        <el-button type="primary" class="back-btn" @click="handleBackToList">
+          <el-icon><ArrowLeft /></el-icon>
+          返回列表
+        </el-button>
+        <h2 class="detail-title">用户详细信息</h2>
+      </div>
+
+      <el-card class="detail-card" shadow="hover">
+        <div class="detail-content">
+          <div class="basic-info" style="margin-bottom: 12px">
+            <h3 class="username">{{ currentUser?.username }}</h3>
+            <p class="nickname">{{ currentUser?.email }}</p>
+          </div>
+
+          <el-divider />
+
+          <div class="info-grid">
+            <div class="info-item">
+              <span class="info-label">注册时间</span>
+              <span class="info-value">{{ fmtDate(currentUser?.createdAt) }}</span>
+            </div>
+            <div class="info-item">
+              <span class="info-label">身份数量</span>
+              <span class="info-value">{{ currentUser?.identities.length || 0 }}</span>
+            </div>
+          </div>
+
+          <el-divider content-position="left">身份（勾选即保存）</el-divider>
+          <el-checkbox-group
+            :model-value="currentUser?.identities || []"
+            @change="onIdentitiesChange"
+          >
+            <el-checkbox v-for="item in IDENTITIES" :key="item.key" :value="item.key">
+              {{ item.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+
+          <el-divider content-position="left">服务覆盖</el-divider>
+          <el-table :data="services" size="small" border>
+            <el-table-column prop="code" label="代号" width="70" />
+            <el-table-column prop="name" label="服务" min-width="160" />
+            <el-table-column label="覆盖" width="170" align="center">
+              <template #default="{ row }">
+                <el-button
+                  size="small"
+                  :type="grantMap[row.id] === 1 ? 'primary' : 'default'"
+                  @click="setGrant(row.id, true)"
+                >
+                  开
+                </el-button>
+                <el-button
+                  size="small"
+                  :type="grantMap[row.id] === 0 ? 'danger' : 'default'"
+                  @click="setGrant(row.id, false)"
+                >
+                  关
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <p style="margin-top: 8px; font-size: 12px; color: #999">
+            都不亮 = 跟随身份默认；「开」单独开通，「关」单独关闭。
+          </p>
+        </div>
+      </el-card>
+    </div>
+  </transition>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ArrowLeft } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { IDENTITIES, useAdmin } from '@/composables/useAdmin'
+
+/*
+ * 版式来自 Hundun-Bone 的 admin/User.vue（搜索栏 + 表格 + 整页详情 + 分页），
+ * 只把字段与接口换成本项目的：身份是多值、服务按人覆盖，没有手机号/头像/最后登录。
+ */
+const admin = useAdmin()
+
+const detailStatus = computed(() => Boolean(admin.detail.value))
+const tableKey = ref(0)
+const searchForm = reactive({ name: '' })
+
+const tableData = computed(() => admin.users.value)
+const loading = computed(() => admin.busy.value)
+const currentUser = computed(() => admin.detail.value?.user || null)
+const services = computed(() => admin.services.value)
+const grantMap = computed(() => admin.grantMap.value || {})
+
+const pagination = reactive({ page: 1, size: 20, total: 0 })
+
+const identityLabel = (key) => IDENTITIES.find((i) => i.key === key)?.label || key
+const fmtDate = (value) => (value ? String(value).slice(0, 10) : '—')
+
+function tableRowClassName() {
+  return ''
+}
+
+async function load() {
+  admin.keyword.value = searchForm.name
+  await admin.loadUsers(pagination.page)
+  pagination.total = admin.userTotal.value
+  pagination.page = admin.userPage.value
+  tableKey.value += 1
+}
+
+function handleSearch() {
+  pagination.page = 1
+  load()
+}
+
+function handleReset() {
+  searchForm.name = ''
+  pagination.page = 1
+  load()
+}
+
+function handleSizeChange(size) {
+  pagination.size = size
+  pagination.page = 1
+  load()
+}
+
+function handlePageChange(page) {
+  pagination.page = page
+  load()
+}
+
+function handleViewDetail(row) {
+  admin.openUser(row.id)
+}
+
+function handleBackToList() {
+  admin.closeUser()
+  load()
+}
+
+async function onIdentitiesChange(list) {
+  await admin.setUserIdentities(list)
+  if (admin.error.value) ElMessage.error(admin.error.value)
+  else ElMessage.success('身份已更新')
+}
+
+async function setGrant(serviceId, allow) {
+  await admin.toggleGrant(serviceId, allow)
+  if (admin.error.value) ElMessage.error(admin.error.value)
+}
+
+onMounted(load)
+</script>
+<style scoped>
+.search-form {
+  margin-bottom: 20px;
+  background: #FFF8E8;
+  padding: 24px 24px 16px;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
+/* 查询按钮样式 */
+.search-btn {
+  background-color: #C3272B !important;
+  border-color: #C3272B !important;
+}
+
+.search-btn:hover {
+  background-color: #D64A4F !important;
+  border-color: #D64A4F !important;
+}
+
+.pagination {
+  margin-top: 24px;
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 0;
+  background: #FFF8E8;
+  border-radius: 8px;
+}
+
+/* 分页当前页样式 */
+:deep(.el-pagination.is-background .el-pager li.is-active) {
+  background-color: #C3272B !important;
+  color: #fff !important;
+}
+
+:deep(.el-pagination.is-background .el-pager li:not(.is-active):hover) {
+  color: #C3272B !important;
+}
+
+.el-table {
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+  background-color: #FFF8E8;
+}
+
+.el-table .super-admin-row {
+  background-color: #ecf5ff !important;
+}
+
+.el-table .super-admin-row .cell {
+  color: #409eff;
+  font-weight: 500;
+}
+
+/* 表格头部样式 */
+.el-table th {
+  background-color: #FFEFD5 !important;
+  color: #606266;
+  font-weight: 600;
+}
+
+/* 表格行样式 */
+:deep(.el-table__row) {
+  background-color: #FFF8E8 !important;
+}
+
+:deep(.el-table__row td) {
+  background-color: #FFF8E8 !important;
+}
+
+:deep(.el-table th.el-table__cell) {
+  background-color: #FFEFD5 !important;
+}
+
+:deep(.el-table td.el-table__cell) {
+  background-color: #FFF8E8 !important;
+}
+
+:deep(.el-table__body tr) {
+  background-color: #FFF8E8 !important;
+}
+
+/* 按钮组样式 */
+.el-table .el-button {
+  margin: 2px;
+  min-width: 60px;
+}
+
+/* 状态标签样式 */
+.el-tag--small {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+/* 表格列表过渡动画 */
+.table-list-enter-active,
+.table-list-leave-active {
+  transition: all 0.4s ease;
+}
+
+.table-list-enter-from {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+.table-list-enter-to {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* 表格行逐个出现动画 */
+:deep(.el-table__body tr) {
+  animation: table-row-fade-in 0.3s ease-in-out forwards;
+  opacity: 0;
+}
+
+:deep(.el-table__body tr:nth-child(1)) {
+  animation-delay: 0.05s;
+}
+
+:deep(.el-table__body tr:nth-child(2)) {
+  animation-delay: 0.1s;
+}
+
+:deep(.el-table__body tr:nth-child(3)) {
+  animation-delay: 0.15s;
+}
+
+:deep(.el-table__body tr:nth-child(4)) {
+  animation-delay: 0.2s;
+}
+
+:deep(.el-table__body tr:nth-child(5)) {
+  animation-delay: 0.25s;
+}
+
+:deep(.el-table__body tr:nth-child(6)) {
+  animation-delay: 0.3s;
+}
+
+:deep(.el-table__body tr:nth-child(7)) {
+  animation-delay: 0.35s;
+}
+
+:deep(.el-table__body tr:nth-child(8)) {
+  animation-delay: 0.4s;
+}
+
+:deep(.el-table__body tr:nth-child(9)) {
+  animation-delay: 0.45s;
+}
+
+:deep(.el-table__body tr:nth-child(10)) {
+  animation-delay: 0.5s;
+}
+
+@keyframes table-row-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 用户详情页面样式 */
+.user-detail-container {
+  padding: 20px;
+  animation: slideInRight 0.4s ease-out;
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.detail-header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+.back-btn {
+  background-color: #C3272B !important;
+  border-color: #C3272B !important;
+}
+
+.back-btn:hover {
+  background-color: #D64A4F !important;
+  border-color: #D64A4F !important;
+}
+
+.detail-title {
+  font-size: 24px;
+  color: #333;
+  margin: 0;
+  font-weight: 600;
+}
+
+.detail-card {
+  background-color: #FFF8E8;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.detail-content {
+  padding: 20px;
+}
+
+.avatar-section {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  margin-bottom: 20px;
+}
+
+.user-avatar {
+  border: 3px solid #FFEFD5;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  background-color: #FFEFD5;
+}
+
+.basic-info {
+  flex: 1;
+}
+
+.username {
+  font-size: 28px;
+  color: #333;
+  margin: 0 0 8px 0;
+  font-weight: 600;
+}
+
+.nickname {
+  font-size: 16px;
+  color: #666;
+  margin: 0 0 12px 0;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background-color: rgba(255, 239, 213, 0.5);
+  border-radius: 8px;
+  transition: all 0.3s ease;
+}
+
+.info-item:hover {
+  background-color: rgba(255, 239, 213, 0.8);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+}
+
+.info-item.full-width {
+  grid-column: 1 / -1;
+}
+
+.info-label {
+  font-size: 14px;
+  color: #999;
+  font-weight: 500;
+}
+
+.info-value {
+  font-size: 16px;
+  color: #333;
+  font-weight: 500;
+  word-break: break-all;
+}
+
+/* 可编辑字段样式 */
+.info-value.editable {
+  cursor: pointer;
+  transition: all 0.2s ease;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.info-value.editable:hover {
+  background-color: rgba(195, 39, 43, 0.1);
+  color: #C3272B;
+}
+
+/* 编辑输入框样式 */
+.edit-input {
+  width: 100%;
+}
+
+:deep(.edit-input .el-input__wrapper) {
+  background-color: rgba(255, 239, 213, 0.8) !important;
+  box-shadow: 0 0 0 1px #C3272B inset !important;
+  padding: 4px 12px !important;
+}
+
+:deep(.edit-input .el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px #C3272B inset !important;
+}
+
+:deep(.edit-input .el-input__inner) {
+  font-size: 16px !important;
+  color: #333 !important;
+  font-weight: 500 !important;
+}
+
+.password-masked {
+  font-family: 'Courier New', monospace;
+  letter-spacing: 2px;
+  color: #C3272B;
+  font-weight: 600;
+}
+
+/* 详情页面过渡动画 */
+.detail-fade-enter-active,
+.detail-fade-leave-active {
+  transition: all 0.4s ease;
+}
+
+.detail-fade-enter-from {
+  opacity: 0;
+  transform: translateX(30px);
+}
+
+.detail-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-30px);
+}
+</style>

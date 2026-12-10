@@ -347,6 +347,8 @@ onMounted(() => admin.loadUsers(1))
 
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
+  /* 只做桌面：窄屏不重排，整页横向滚动，免得表格被挤成一团 */
+  min-width: 1080px;
   min-height: 100vh;
   min-height: 100svh;
   background: var(--paper);

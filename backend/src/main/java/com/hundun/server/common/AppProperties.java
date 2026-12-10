@@ -28,6 +28,9 @@ public class AppProperties {
     @Valid
     private Mail mail = new Mail();
 
+    @Valid
+    private Upload upload = new Upload();
+
     @Data
     public static class Jwt {
 
@@ -47,5 +50,14 @@ public class AppProperties {
         private int smtpPort = 587;
         private String username = "";
         private String authCode = "";
+    }
+
+    /** 配图上传（D023）：只收 jpg/png/webp，落盘不用原文件名。 */
+    @Data
+    public static class Upload {
+        private String dir = "./data/uploads";
+        private String publicPrefix = "/uploads";
+        @Min(1)
+        private int maxMb = 5;
     }
 }

@@ -8,7 +8,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @MapperScan({
         "com.hundun.server.user",
         "com.hundun.server.service",
-        "com.hundun.server.auth"
+        "com.hundun.server.auth",
+        "com.hundun.server.admin",
+        "com.hundun.server.post"
 })
 public class HundunServerApplication {
 

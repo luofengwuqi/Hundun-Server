@@ -15,6 +15,10 @@ spring:
       maximum-pool-size: 10
       minimum-idle: 1
       connection-timeout: 5000
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 10MB
   data:
     redis:
       host: ${REDIS_HOST}
@@ -40,6 +44,11 @@ app:
     # 至少 32 字节；仅从此处读取，不写默认值
     secret: ${JWT_SECRET}
     expiration-hours: 24
+  # 配图上传：落盘目录、对外前缀、单文件上限（IMPLEMENTATION §4 / D023）
+  upload:
+    dir: ${UPLOAD_DIR:./data/uploads}
+    public-prefix: ${UPLOAD_PUBLIC_PREFIX:/uploads}
+    max-mb: ${UPLOAD_MAX_MB:5}
   # 邮件验证码为可选能力；不配置时 M3 需优雅降级（503「暂未开启」）
   mail:
     enabled: ${MAIL_ENABLED:false}

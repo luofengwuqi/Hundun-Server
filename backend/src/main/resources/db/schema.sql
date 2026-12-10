@@ -57,3 +57,32 @@ CREATE TABLE IF NOT EXISTS service_grants (
   allow      TINYINT NOT NULL,   -- 1 单独开通, 0 单独关闭
   UNIQUE KEY uk_user_service (user_id, service_id)
 );
+
+CREATE TABLE IF NOT EXISTS admin_logs (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  actor_id   BIGINT       NOT NULL,           -- 操作人
+  actor_name VARCHAR(64)  NOT NULL,           -- 操作人用户名（冗余，改名也能追溯）
+  action     VARCHAR(32)  NOT NULL,           -- USER_IDENTITIES / SERVICE_GRANT / INVITE_CREATE
+  target     VARCHAR(128) NOT NULL,           -- 目标描述，如用户名或邀请码
+  detail     VARCHAR(512) NULL,               -- 变更前后
+  ip         VARCHAR(64)  NULL,
+  ok         TINYINT      NOT NULL DEFAULT 1, -- 1 成功, 0 失败
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_admin_logs_created (created_at),
+  KEY idx_admin_logs_action (action)
+);
+
+CREATE TABLE IF NOT EXISTS posts (
+  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
+  type         VARCHAR(16)  NOT NULL,                     -- ANNOUNCEMENT / THOUGHT / LOG
+  title        VARCHAR(128) NULL,                         -- 公告与日志必填，碎碎念必须为空
+  content      TEXT         NOT NULL,
+  cover_url    VARCHAR(512) NULL,
+  pinned       TINYINT      NOT NULL DEFAULT 0,           -- 只对公告生效
+  status       VARCHAR(16)  NOT NULL DEFAULT 'published', -- published / draft
+  published_at DATETIME     NULL,
+  author_id    BIGINT       NOT NULL,
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_posts_type_status (type, status, published_at)
+);

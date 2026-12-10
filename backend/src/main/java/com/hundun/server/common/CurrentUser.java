@@ -36,6 +36,15 @@ public final class CurrentUser {
         return context;
     }
 
+    /** 管理接口入口：未登录 401，非管理员 403。 */
+    public static Context requireAdmin() {
+        Context context = require();
+        if (!context.isAdmin()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "需要管理员身份");
+        }
+        return context;
+    }
+
     public static void clear() {
         HOLDER.remove();
     }

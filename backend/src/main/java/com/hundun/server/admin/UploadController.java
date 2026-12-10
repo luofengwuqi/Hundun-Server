@@ -1,0 +1,87 @@
+package com.hundun.server.admin;
+
+import com.hundun.server.common.ApiResponse;
+import com.hundun.server.common.AppProperties;
+import com.hundun.server.common.BusinessException;
+import com.hundun.server.common.CurrentUser;
+import com.hundun.server.common.ErrorCode;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalDate;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 配图上传（D023）：只收 jpg/png/webp，≤ UPLOAD_MAX_MB；
+ * 落盘 {dir}/{yyyy}/{MM}/{uuid}.{ext}，不用原文件名，避免路径穿越与重名覆盖。
+ */
+@RestController
+@RequestMapping("/api/admin/uploads")
+public class UploadController {
+
+    private static final Set<String> ALLOWED = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final Set<String> EXT_BY_TYPE = Set.of("jpg", "png", "webp");
+
+    private final AppProperties properties;
+
+    public UploadController(AppProperties properties) {
+        this.properties = properties;
+    }
+
+    @PostMapping
+    public ApiResponse<UploadResult> upload(@RequestParam("file") MultipartFile file) {
+        CurrentUser.requireAdmin();
+
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "没有收到文件");
+        }
+        String contentType = file.getContentType() == null
+                ? ""
+                : file.getContentType().toLowerCase(Locale.ROOT);
+        if (!ALLOWED.contains(contentType)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "只支持 jpg / png / webp");
+        }
+        long maxBytes = properties.getUpload().getMaxMb() * 1024L * 1024L;
+        if (file.getSize() > maxBytes) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "文件不能超过 " + properties.getUpload().getMaxMb() + "MB");
+        }
+
+        String ext = contentType.substring("image/".length());
+        ext = "jpeg".equals(ext) ? "jpg" : ext;
+        if (!EXT_BY_TYPE.contains(ext)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "只支持 jpg / png / webp");
+        }
+
+        LocalDate today = LocalDate.now();
+        String relative = String.format("%04d/%02d/%s.%s",
+                today.getYear(), today.getMonthValue(), UUID.randomUUID(), ext);
+        Path base = Paths.get(properties.getUpload().getDir()).toAbsolutePath().normalize();
+        Path target = base.resolve(relative).normalize();
+        if (!target.startsWith(base)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "非法路径");
+        }
+
+        try {
+            Files.createDirectories(target.getParent());
+            file.transferTo(target);
+        } catch (IOException ex) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "写入文件失败");
+        }
+
+        String prefix = properties.getUpload().getPublicPrefix();
+        return ApiResponse.ok(new UploadResult(prefix + "/" + relative));
+    }
+
+    public record UploadResult(String url) {
+    }
+}

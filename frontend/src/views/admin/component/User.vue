@@ -92,16 +92,9 @@
 
           <el-divider />
 
-          <div class="info-grid">
-            <div class="info-item">
-              <span class="info-label">注册时间</span>
-              <span class="info-value">{{ fmtDate(currentUser?.createdAt) }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">身份数量</span>
-              <span class="info-value">{{ currentUser?.identities.length || 0 }}</span>
-            </div>
-          </div>
+          <p class="meta-line">
+            注册于 {{ fmtDate(currentUser?.createdAt) }} · 当前 {{ currentUser?.identities.length || 0 }} 个身份
+          </p>
 
           <el-divider content-position="left">身份（勾选即保存）</el-divider>
           <el-checkbox-group
@@ -399,7 +392,7 @@ onMounted(load)
 
 /* 用户详情页面样式 */
 .user-detail-container {
-  padding: 20px;
+  padding: 20px 20px 32px;
   animation: slideInRight 0.4s ease-out;
 }
 
@@ -466,7 +459,7 @@ onMounted(load)
 }
 
 .username {
-  font-size: 28px;
+  font-size: 22px;
   color: #333;
   margin: 0 0 8px 0;
   font-weight: 600;
@@ -573,5 +566,15 @@ onMounted(load)
 .detail-fade-leave-to {
   opacity: 0;
   transform: translateX(-30px);
+}
+.meta-line {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: #8a7a6a;
+}
+.meta-line {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: #8a7a6a;
 }
 </style>

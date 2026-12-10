@@ -148,8 +148,10 @@ export function useAdmin() {
 
   async function toggleGrant(serviceId, allow) {
     if (!detail.value) return
-    const done = await run(() => setServiceGrant(detail.value.user.id, serviceId, allow))
-    if (done !== null) await openUser(detail.value.user.id)
+    const userId = detail.value.user.id
+    // 这两个接口成功时 data 是 null，只能靠 error 判断，不能看返回值
+    await run(() => setServiceGrant(userId, serviceId, allow))
+    if (!error.value) await openUser(userId)
   }
 
   async function loadInvites() {
@@ -237,11 +239,10 @@ export function useAdmin() {
   }
 
   async function removePost(post) {
-    const done = await run(() => deletePost(post.id))
-    if (done !== null) {
-      if (postDraft.id === post.id) resetPost()
-      await loadPosts()
-    }
+    await run(() => deletePost(post.id))
+    if (error.value) return
+    if (postDraft.id === post.id) resetPost()
+    await loadPosts()
   }
 
   async function uploadCover(file) {

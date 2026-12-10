@@ -30,19 +30,9 @@
       >
         <el-table-column prop="username" label="用户名" min-width="150" show-overflow-tooltip />
         <el-table-column prop="email" label="邮箱" min-width="220" show-overflow-tooltip />
-        <el-table-column label="身份" width="220">
+        <el-table-column label="预设身份" width="200">
           <template #default="{ row }">
-            <el-tag
-              v-for="type in row.identities"
-              :key="type"
-              size="small"
-              :type="type === 'ADMIN' ? 'danger' : 'info'"
-              effect="light"
-              style="margin-right: 6px"
-            >
-              {{ identityLabel(type) }}
-            </el-tag>
-            <span v-if="!row.identities.length" style="color: #a8a8a8">—</span>
+            <span class="preset-text">{{ presetText(row.identities) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="注册" width="130" align="center">
@@ -96,16 +86,6 @@
             注册于 {{ fmtDate(currentUser?.createdAt) }} · 当前 {{ currentUser?.identities.length || 0 }} 个身份
           </p>
 
-          <el-divider content-position="left">身份（勾选即保存）</el-divider>
-          <el-checkbox-group
-            :model-value="currentUser?.identities || []"
-            @change="onIdentitiesChange"
-          >
-            <el-checkbox v-for="item in IDENTITIES" :key="item.key" :value="item.key">
-              {{ item.label }}
-            </el-checkbox>
-          </el-checkbox-group>
-
           <el-divider content-position="left">服务覆盖</el-divider>
           <el-table :data="services" size="small" border>
             <el-table-column prop="code" label="代号" width="70" />
@@ -129,9 +109,22 @@
               </template>
             </el-table-column>
           </el-table>
-          <p style="margin-top: 8px; font-size: 12px; color: #999">
-            都不亮 = 跟随身份默认；「开」单独开通，「关」单独关闭。
+          <p class="hint-text">
+            都不亮 = 跟随预设身份；「开」单独开通，「关」单独关闭。
           </p>
+
+          <div class="preset-block">
+            <span class="preset-label">预设身份</span>
+            <el-checkbox-group
+              :model-value="currentUser?.identities || []"
+              @change="onIdentitiesChange"
+            >
+              <el-checkbox v-for="item in IDENTITIES" :key="item.key" :value="item.key">
+                {{ item.label }}
+              </el-checkbox>
+            </el-checkbox-group>
+            <span class="preset-note">只在注册时决定默认能进哪些服务，勾选即保存</span>
+          </div>
         </div>
       </el-card>
     </div>
@@ -163,6 +156,9 @@ const grantMap = computed(() => admin.grantMap.value || {})
 const pagination = reactive({ page: 1, size: 20, total: 0 })
 
 const identityLabel = (key) => IDENTITIES.find((i) => i.key === key)?.label || key
+// 身份只是预设，用一行淡字带过，不做成标签墙
+const presetText = (list) => (list && list.length ? list.map(identityLabel).join(' · ') : '—')
+// 身份只是预设，用一行淡字带过，不做成标签墙
 const fmtDate = (value) => (value ? String(value).slice(0, 10) : '—')
 
 function tableRowClassName() {
@@ -576,5 +572,67 @@ onMounted(load)
   margin: 14px 0 6px;
   font-size: 13px;
   color: #8a7a6a;
+}
+.preset-text {
+  font-size: 13px;
+  color: #8a7a6a;
+}
+
+.hint-text {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #a39484;
+}
+
+.preset-block {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed #e6d9c6;
+}
+
+.preset-label {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #8a7a6a;
+}
+
+.preset-note {
+  font-size: 11px;
+  color: #b3a596;
+}
+.preset-text {
+  font-size: 13px;
+  color: #8a7a6a;
+}
+
+.hint-text {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #a39484;
+}
+
+.preset-block {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed #e6d9c6;
+}
+
+.preset-label {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #8a7a6a;
+}
+
+.preset-note {
+  font-size: 11px;
+  color: #b3a596;
 }
 </style>

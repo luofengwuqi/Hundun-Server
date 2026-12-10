@@ -9,7 +9,7 @@ import OperationPanel from '@/views/admin/component/OperationPanel.vue'
 const header = ref('用户管理');
 const menu = ref(0);
 // 与门厅四栏一一对应；老项目的「处理反馈」「敬请期待」没有对应模块，去掉
-const menuItems = ['用户管理','邀请码','第五屏内容','操作记录']
+const menuItems = ['用户管理','邀请用户','文章管理','操作记录']
 
 const changeMenu = (index) => {
   // console.log('切换菜单:', index);

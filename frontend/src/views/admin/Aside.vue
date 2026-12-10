@@ -9,8 +9,8 @@ const auth = useAuthStore()
 const emit = defineEmits(['changeMenu']);
 
 const activeIndex = ref(0);
-// 四项对应门厅：用户 / 邀请码 / 第五屏内容 / 操作记录
-const menuItems = ref(['用户管理', '邀请码', '第五屏内容', '操作记录']);
+// 四项：用户 / 邀请用户 / 文章管理 / 操作记录
+const menuItems = ref(['用户管理', '邀请用户', '文章管理', '操作记录']);
 
 const handleChoose = (index) => {
   activeIndex.value = index;

@@ -12,6 +12,8 @@ public enum ErrorCode {
     FORBIDDEN(40300, "无权访问", HttpStatus.FORBIDDEN),
     NOT_FOUND(40400, "资源不存在", HttpStatus.NOT_FOUND),
     CONFLICT(40900, "资源冲突", HttpStatus.CONFLICT),
+    PAYLOAD_TOO_LARGE(41300, "文件过大", HttpStatus.PAYLOAD_TOO_LARGE),
+    UNSUPPORTED_MEDIA_TYPE(41500, "不支持的文件类型", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     TOO_MANY_REQUESTS(42900, "请求过于频繁", HttpStatus.TOO_MANY_REQUESTS),
     INTERNAL_ERROR(50000, "服务器内部错误", HttpStatus.INTERNAL_SERVER_ERROR),
     SERVICE_UNAVAILABLE(50300, "服务暂未开启", HttpStatus.SERVICE_UNAVAILABLE);

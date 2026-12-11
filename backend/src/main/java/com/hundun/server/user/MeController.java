@@ -15,6 +15,6 @@ public class MeController {
     @GetMapping("/me")
     public ApiResponse<UserResponse> me() {
         CurrentUser.Context context = CurrentUser.require();
-        return ApiResponse.ok(new UserResponse(context.id(), context.username(), context.email(), context.identities()));
+        return ApiResponse.ok(new UserResponse(context.id(), context.username(), context.email(), context.phone(), context.identities()));
     }
 }

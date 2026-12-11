@@ -17,6 +17,10 @@ export function loginWithUsername(payload) {
   return request('/auth/login/username', { method: 'POST', body: payload })
 }
 
+export function loginWithPhone(payload) {
+  return request('/auth/login/phone', { method: 'POST', body: payload })
+}
+
 export function loginWithEmail(payload) {
   return request('/auth/login/email', { method: 'POST', body: payload })
 }

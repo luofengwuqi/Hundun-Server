@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.hundun.server.auth.dto.AuthResponse;
 import com.hundun.server.auth.dto.EmailCodeLoginRequest;
 import com.hundun.server.auth.dto.EmailLoginRequest;
+import com.hundun.server.auth.dto.PhoneLoginRequest;
 import com.hundun.server.auth.dto.RegisterRequest;
 import com.hundun.server.auth.dto.UsernameLoginRequest;
 import com.hundun.server.common.BusinessException;
@@ -77,6 +78,10 @@ public class AuthService {
         if (userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getEmail, email)) > 0) {
             throw new BusinessException(ErrorCode.CONFLICT, "邮箱已被注册");
         }
+        String phone = normalizePhone(request.phone());
+        if (phone != null && userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getPhone, phone)) > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "手机号已被注册");
+        }
 
         List<IdentityType> identityTypes = inviteCode.isEmpty()
                 ? List.of(IdentityType.GUEST)
@@ -91,6 +96,7 @@ public class AuthService {
         User user = new User();
         user.setUsername(username);
         user.setEmail(email);
+        user.setPhone(phone);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setStatus(1);
         try {
@@ -126,6 +132,17 @@ public class AuthService {
         return authenticate(user, request.password());
     }
 
+    /** 手机号 + 密码登录。手机号只是账号标识，不发短信。 */
+    public AuthResponse loginByPhone(PhoneLoginRequest request, String clientIp) {
+        String phone = normalizePhone(request.phone());
+        if (phone == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请填写正确的手机号");
+        }
+        checkLoginRate(clientIp, phone);
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getPhone, phone));
+        return authenticate(user, request.password());
+    }
+
     /** 邮箱 + 密码登录。 */
     public AuthResponse loginByEmail(EmailLoginRequest request, String clientIp) {
         String email = request.email().trim().toLowerCase();
@@ -150,6 +167,23 @@ public class AuthService {
     /** 登出：删 Redis 会话，票据立即失效。 */
     public void logout(long userId) {
         sessionService.revoke(userId);
+    }
+
+    /** 手机号归一化：去空格与短横、去掉 +86/86 前缀；空串视为未填；格式不对抛 400。 */
+    private String normalizePhone(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String digits = raw.replaceAll("[\\s-]", "");
+        if (digits.startsWith("+86")) {
+            digits = digits.substring(3);
+        } else if (digits.startsWith("86") && digits.length() == 13) {
+            digits = digits.substring(2);
+        }
+        if (!digits.matches("^1[3-9]\\d{9}$")) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "手机号格式不正确");
+        }
+        return digits;
     }
 
     private AuthResponse authenticate(User user, String rawPassword) {

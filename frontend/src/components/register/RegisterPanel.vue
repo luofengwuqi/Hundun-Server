@@ -30,6 +30,20 @@
       </div>
 
       <div class="field">
+        <label class="field__label" for="reg-phone">手机号（选填）</label>
+        <input
+          id="reg-phone"
+          v-model.trim="form.phone"
+          class="field__input"
+          type="tel"
+          inputmode="numeric"
+          autocomplete="tel"
+          maxlength="20"
+          placeholder="填了就能用手机号 + 密码登录"
+        />
+      </div>
+
+      <div class="field">
         <label class="field__label" for="reg-password">密码</label>
         <span class="field__row">
           <input
@@ -100,13 +114,13 @@ import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const router = useRouter()
 
-const form = reactive({ username: '', email: '', password: '', confirm: '', inviteCode: '' })
+const form = reactive({ username: '', email: '', phone: '', password: '', confirm: '', inviteCode: '' })
 const showPassword = ref(false)
 const formError = ref('')
 
 // 用户一开始改，就把上一条报错收掉，别让它挂在底下晃
 watch(
-  () => [form.username, form.email, form.password, form.confirm, form.inviteCode],
+  () => [form.username, form.email, form.phone, form.password, form.confirm, form.inviteCode],
   () => {
     if (formError.value) formError.value = ''
   },
@@ -114,7 +128,7 @@ watch(
 
 // 用户一开始改，就把上一条报错收掉，别让它挂在底下晃
 watch(
-  () => [form.username, form.email, form.password, form.confirm, form.inviteCode],
+  () => [form.username, form.email, form.phone, form.password, form.confirm, form.inviteCode],
   () => {
     if (formError.value) formError.value = ''
   },
@@ -124,6 +138,9 @@ function validate() {
   if (!form.username) return '请填写用户名。'
   if (form.username.length > 32) return '用户名最多 32 位。'
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return '请填写正确的邮箱。'
+  if (form.phone && !/^1[3-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, ''))) {
+    return '手机号格式不对，或者留空。'
+  }
   if (form.password.length < 6 || form.password.length > 20) return '密码需要 6–20 位。'
   if (form.password !== form.confirm) return '两次输入的密码不一致。'
   return ''
@@ -141,6 +158,7 @@ async function submit() {
     await auth.register({
       username: form.username,
       email: form.email,
+      phone: form.phone || null,
       password: form.password,
       inviteCode: form.inviteCode || null,
     })

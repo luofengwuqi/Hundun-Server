@@ -34,7 +34,21 @@
         />
       </div>
 
-      <div v-if="mode !== 'username'" class="field">
+      <div v-if="mode === 'phone'" class="field">
+        <label class="field__label" for="login-phone">手机号</label>
+        <input
+          id="login-phone"
+          v-model.trim="form.phone"
+          class="field__input"
+          type="tel"
+          inputmode="numeric"
+          autocomplete="tel"
+          maxlength="20"
+          placeholder="11 位手机号"
+        />
+      </div>
+
+      <div v-if="mode === 'email' || mode === 'code'" class="field">
         <label class="field__label" for="login-email">邮箱</label>
         <input
           id="login-email"
@@ -135,6 +149,7 @@ onMounted(async () => {
 const tabs = computed(() => {
   const list = [
     { key: 'username', label: '用户名' },
+    { key: 'phone', label: '手机' },
     { key: 'email', label: '邮箱' },
   ]
   // D011：SMTP 未配置时不渲染验证码登录
@@ -144,7 +159,7 @@ const tabs = computed(() => {
 
 const mode = ref('username')
 
-const form = reactive({ username: '', email: '', password: '', code: '', codeSent: false })
+const form = reactive({ username: '', phone: '', email: '', password: '', code: '', codeSent: false })
 const showPassword = ref(false)
 const formError = ref('')
 const codeHint = ref('')
@@ -164,6 +179,7 @@ watch(mode, () => {
 
 function validate() {
   if (mode.value === 'username' && !form.username) return '请填写用户名。'
+  if (mode.value === 'phone' && !/^1[3-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, ''))) return '请填写正确的手机号。'
   if (mode.value === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return '请填写正确的邮箱。'
   if (mode.value === 'code' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return '请填写正确的邮箱。'
   if (mode.value !== 'code' && !form.password) return '请填写密码。'
@@ -173,6 +189,7 @@ function validate() {
 
 function payload() {
   if (mode.value === 'username') return { username: form.username, password: form.password }
+  if (mode.value === 'phone') return { phone: form.phone, password: form.password }
   if (mode.value === 'email') return { email: form.email, password: form.password }
   return { email: form.email, code: form.code }
 }

@@ -92,6 +92,7 @@ public class AdminService {
                         u.getId(),
                         u.getUsername(),
                         u.getEmail(),
+                        u.getPhone(),
                         u.getStatus() == null ? 1 : u.getStatus(),
                         identityMap.getOrDefault(u.getId(), List.of()),
                         u.getCreatedAt()))
@@ -113,7 +114,7 @@ public class AdminService {
                                 g.getServiceId(), g.getAllow() == null ? 1 : g.getAllow()))
                         .toList();
         return new com.hundun.server.admin.dto.AdminUserDetail(
-                new AdminUserView(user.getId(), user.getUsername(), user.getEmail(),
+                new AdminUserView(user.getId(), user.getUsername(), user.getEmail(), user.getPhone(),
                         user.getStatus() == null ? 1 : user.getStatus(), identities, user.getCreatedAt()),
                 grants);
     }

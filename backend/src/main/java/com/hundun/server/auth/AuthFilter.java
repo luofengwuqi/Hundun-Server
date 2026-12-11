@@ -37,6 +37,7 @@ public class AuthFilter extends OncePerRequestFilter {
             "/api/capabilities",
             "/api/auth/register",
             "/api/auth/login/username",
+            "/api/auth/login/phone",
             "/api/auth/login/email",
             "/api/auth/login/email-code",
             "/api/auth/email-code/send"
@@ -120,7 +121,7 @@ public class AuthFilter extends OncePerRequestFilter {
                 .map(Identity::getType)
                 .toList();
 
-        return new CurrentUser.Context(user.getId(), user.getUsername(), user.getEmail(), identities);
+        return new CurrentUser.Context(user.getId(), user.getUsername(), user.getEmail(), user.getPhone(), identities);
     }
 
     private String extractBearer(HttpServletRequest request) {

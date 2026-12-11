@@ -3,6 +3,7 @@ package com.hundun.server.auth;
 import com.hundun.server.auth.dto.AuthResponse;
 import com.hundun.server.auth.dto.EmailCodeLoginRequest;
 import com.hundun.server.auth.dto.EmailLoginRequest;
+import com.hundun.server.auth.dto.PhoneLoginRequest;
 import com.hundun.server.auth.dto.RegisterRequest;
 import com.hundun.server.auth.dto.SendEmailCodeRequest;
 import com.hundun.server.auth.dto.UsernameLoginRequest;
@@ -41,6 +42,12 @@ public class AuthController {
     public ApiResponse<AuthResponse> loginByUsername(@Valid @RequestBody UsernameLoginRequest request,
                                                      HttpServletRequest httpRequest) {
         return ApiResponse.ok(authService.loginByUsername(request, RequestUtil.clientIp(httpRequest)));
+    }
+
+    @PostMapping("/login/phone")
+    public ApiResponse<AuthResponse> loginByPhone(@Valid @RequestBody PhoneLoginRequest request,
+                                                  HttpServletRequest httpRequest) {
+        return ApiResponse.ok(authService.loginByPhone(request, RequestUtil.clientIp(httpRequest)));
     }
 
     @PostMapping("/login/email")

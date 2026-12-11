@@ -18,6 +18,9 @@ public class User {
 
     private String email;
 
+    /** 选填；11 位手机号，仅用于「手机号 + 密码」登录 */
+    private String phone;
+
     private String passwordHash;
 
     /** 1 正常, 0 禁用 */

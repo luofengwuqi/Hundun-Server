@@ -12,7 +12,7 @@ public final class CurrentUser {
     private CurrentUser() {
     }
 
-    public record Context(long id, String username, String email, List<String> identities) {
+    public record Context(long id, String username, String email, String phone, List<String> identities) {
 
         public boolean hasIdentity(String type) {
             return identities.contains(type);

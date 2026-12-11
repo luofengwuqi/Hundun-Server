@@ -8,6 +8,7 @@ public record AdminUserView(
         long id,
         String username,
         String email,
+        String phone,
         int status,
         List<String> identities,
         LocalDateTime createdAt

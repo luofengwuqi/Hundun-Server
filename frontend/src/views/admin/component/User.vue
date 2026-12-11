@@ -29,7 +29,10 @@
         border
       >
         <el-table-column prop="username" label="用户名" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="email" label="邮箱" min-width="220" show-overflow-tooltip />
+        <el-table-column prop="email" label="邮箱" min-width="200" show-overflow-tooltip />
+        <el-table-column label="手机号" width="140">
+          <template #default="{ row }">{{ row.phone || '—' }}</template>
+        </el-table-column>
         <el-table-column label="预设身份" width="200">
           <template #default="{ row }">
             <span class="preset-text">{{ presetText(row.identities) }}</span>
@@ -83,7 +86,9 @@
           <el-divider />
 
           <p class="meta-line">
-            注册于 {{ fmtDate(currentUser?.createdAt) }} · 当前 {{ currentUser?.identities.length || 0 }} 个身份
+            注册于 {{ fmtDate(currentUser?.createdAt) }} ·
+            {{ currentUser?.phone || '未填手机号' }} ·
+            当前 {{ currentUser?.identities.length || 0 }} 个身份
           </p>
 
           <el-divider content-position="left">服务覆盖</el-divider>

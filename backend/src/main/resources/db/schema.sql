@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS users (
   id            BIGINT PRIMARY KEY AUTO_INCREMENT,
   username      VARCHAR(32)  NOT NULL UNIQUE,
   email         VARCHAR(128) NOT NULL UNIQUE,
+  phone         VARCHAR(20)  NULL UNIQUE,          -- 选填；目前只用于「手机号 + 密码」登录
   password_hash VARCHAR(100) NOT NULL,
   status        TINYINT      NOT NULL DEFAULT 1,   -- 1 正常, 0 禁用
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,

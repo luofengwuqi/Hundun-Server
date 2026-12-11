@@ -4,6 +4,7 @@ import {
   getMe,
   loginWithEmail,
   loginWithEmailCode,
+  loginWithPhone,
   loginWithUsername,
   logout as logoutRequest,
   register as registerRequest,
@@ -13,6 +14,7 @@ import { getToken, setToken } from '@/api/session'
 
 const LOGIN_BY_MODE = {
   username: loginWithUsername,
+  phone: loginWithPhone,
   email: loginWithEmail,
   code: loginWithEmailCode,
 }

@@ -25,10 +25,22 @@ public class MailService {
         this.properties = properties;
     }
 
-    /** SMTP 是否可用：显式开启且填了主机才算。 */
+    /**
+     * SMTP 是否可用：开关打开 + 主机 + 发件人齐全，需要鉴权时还必须有授权码。
+     * 少一样就算不可用——宁可让前端不显示「验证码」Tab，也别让它显示出来却发不出去。
+     */
     public boolean isEnabled() {
         AppProperties.Mail mail = properties.getMail();
-        return mail.isEnabled() && mail.getSmtpHost() != null && !mail.getSmtpHost().isBlank();
+        if (!mail.isEnabled()) {
+            return false;
+        }
+        if (mail.getSmtpHost() == null || mail.getSmtpHost().isBlank()) {
+            return false;
+        }
+        if (mail.getUsername() == null || mail.getUsername().isBlank()) {
+            return false;
+        }
+        return !mail.isSmtpAuth() || (mail.getAuthCode() != null && !mail.getAuthCode().isBlank());
     }
 
     public void send(String to, String subject, String text) {

@@ -1,5 +1,6 @@
 package com.hundun.server.common;
 
+import com.hundun.server.auth.MailService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -12,17 +13,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 public class CapabilitiesController {
 
-    private final AppProperties properties;
+    private final MailService mailService;
 
-    public CapabilitiesController(AppProperties properties) {
-        this.properties = properties;
+    public CapabilitiesController(MailService mailService) {
+        this.mailService = mailService;
     }
 
     @GetMapping("/capabilities")
     public ApiResponse<Capabilities> capabilities() {
-        AppProperties.Mail mail = properties.getMail();
-        boolean smtp = mail.isEnabled() && mail.getSmtpHost() != null && !mail.getSmtpHost().isBlank();
-        return ApiResponse.ok(new Capabilities(smtp));
+        return ApiResponse.ok(new Capabilities(mailService.isEnabled()));
     }
 
     public record Capabilities(boolean smtp) {

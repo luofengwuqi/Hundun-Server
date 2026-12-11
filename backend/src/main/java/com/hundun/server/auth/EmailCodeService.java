@@ -4,6 +4,9 @@ import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.ErrorCode;
 import com.hundun.server.common.RateLimiter;
 import com.hundun.server.common.RedisKeys;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.hundun.server.user.User;
+import com.hundun.server.user.UserMapper;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -26,11 +29,16 @@ public class EmailCodeService {
     private final StringRedisTemplate redis;
     private final MailService mailService;
     private final RateLimiter rateLimiter;
+    private final UserMapper userMapper;
 
-    public EmailCodeService(StringRedisTemplate redis, MailService mailService, RateLimiter rateLimiter) {
+    public EmailCodeService(StringRedisTemplate redis,
+                            MailService mailService,
+                            RateLimiter rateLimiter,
+                            UserMapper userMapper) {
         this.redis = redis;
         this.mailService = mailService;
         this.rateLimiter = rateLimiter;
+        this.userMapper = userMapper;
     }
 
     public void sendCode(String email, String clientIp) {
@@ -38,6 +46,12 @@ public class EmailCodeService {
             throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "验证码登录暂未开启");
         }
         String normalizedEmail = normalize(email);
+
+        // 没注册过的邮箱不发：否则等于替陌生地址消耗发信额度，还让人误以为有这个账号
+        if (userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getEmail, normalizedEmail)) == 0) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "该邮箱还没有注册，先去注册");
+        }
+
         if (!rateLimiter.tryAcquire(RedisKeys.rateLimit("email-code", "ip", clientIp), SEND_LIMIT, SEND_WINDOW_SECONDS)
                 || !rateLimiter.tryAcquire(RedisKeys.rateLimit("email-code", "email", normalizedEmail), SEND_LIMIT, SEND_WINDOW_SECONDS)) {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, "发送太频繁，请稍后再试");

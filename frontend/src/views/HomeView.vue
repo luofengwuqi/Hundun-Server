@@ -160,8 +160,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
 import servicesArt from '@/assets/images/snowfield-services-ink.webp'
-import aboutArt from '@/assets/images/snowfield-about-ink.webp'
-import journalArt from '@/assets/images/snowfield-journal-ink.webp'
+import aboutArt from '@/assets/images/snowfield-about-v2.jpg'
+import journalArt from '@/assets/images/snowfield-journal-v2.jpg'
 import bgm from '@/assets/audio/underverse-trailer.mp4'
 import SnowFall from '@/components/SnowFall.vue'
 import TargetCursor from '@/components/TargetCursor.vue'
@@ -695,13 +695,16 @@ onBeforeUnmount(() => {
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
-  /* 图已去掉纸色、只剩墨线（墙缝也压淡了），这里只调浓度 */
-  opacity: 0.42;
+  /* 暂时用原图：正片叠底把图自带纸色融进底，等手改的图换上来再调 */
+  opacity: 0.34;
+  mix-blend-mode: multiply;
+  /* 压低对比度：线条从墨黑变铅笔灰，浓度不用再靠降透明度来削 */
+  filter: saturate(0.8) contrast(0.5) brightness(1.08);
 }
 
 /* 第四屏两栏都是字，底图只当纸纹，压到最淡 */
 .rest--author .screenbg {
-  opacity: 0.3;
+  opacity: 0.26;
 }
 
 /* 第五屏字少，正文左侧压一层纸色薄雾，让字落在墙上 */

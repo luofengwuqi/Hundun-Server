@@ -51,6 +51,8 @@ public class AppProperties {
         /** 调试 SMTP 可关掉鉴权与 STARTTLS（默认都开） */
         private boolean smtpAuth = true;
         private boolean smtpStarttls = true;
+        /** 465 端口走 SSL；开了就不要开 starttls */
+        private boolean smtpSsl = false;
         private String username = "";
         private String authCode = "";
     }

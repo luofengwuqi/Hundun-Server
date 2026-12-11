@@ -57,6 +57,8 @@ app:
     # 本地调试用：无鉴权/无 TLS 的调试 SMTP 也能发信
     smtp-auth: ${MAIL_SMTP_AUTH:true}
     smtp-starttls: ${MAIL_SMTP_STARTTLS:true}
+    # QQ/163 这类邮箱的 465 端口是 SSL（不是 STARTTLS）
+    smtp-ssl: ${MAIL_SMTP_SSL:false}
     username: ${MAIL_USERNAME:}
     auth-code: ${MAIL_AUTH_CODE:}
 

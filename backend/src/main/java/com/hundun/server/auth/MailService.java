@@ -43,7 +43,12 @@ public class MailService {
             }
             Properties props = sender.getJavaMailProperties();
             props.put("mail.smtp.auth", String.valueOf(mail.isSmtpAuth()));
-            props.put("mail.smtp.starttls.enable", String.valueOf(mail.isSmtpStarttls()));
+            if (mail.isSmtpSsl()) {
+                props.put("mail.smtp.ssl.enable", "true");
+                props.put("mail.smtp.starttls.enable", "false");
+            } else {
+                props.put("mail.smtp.starttls.enable", String.valueOf(mail.isSmtpStarttls()));
+            }
             props.put("mail.smtp.connectiontimeout", "5000");
             props.put("mail.smtp.timeout", "5000");
 

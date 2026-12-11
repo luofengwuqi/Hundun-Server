@@ -104,6 +104,19 @@ tail -f /tmp/mail.log                   # 里面就是验证码
 ```
 
 真实投递时把 `MAIL_SMTP_HOST/PORT/USERNAME/AUTH_CODE` 指向邮寄服务，`MAIL_SMTP_AUTH`、`MAIL_SMTP_STARTTLS` 保持默认 `true`。
+
+**官方发件邮箱（2026-12-11 起）**：`HundunLab@qq.com`，站点所有外发邮件都从它出，代码里只有 `MailService` 一个出口。
+QQ 邮箱的配置是 465 + **SSL**，不是 587 STARTTLS：
+
+```
+MAIL_SMTP_HOST=smtp.qq.com
+MAIL_SMTP_PORT=465
+MAIL_SMTP_SSL=true
+MAIL_SMTP_STARTTLS=false
+MAIL_USERNAME=HundunLab@qq.com
+MAIL_AUTH_CODE=QQ邮箱设置→账户→POP3/SMTP服务 生成的「授权码」（不是登录密码）
+MAIL_ENABLED=true
+```
 验证码存在 Redis `email:code:{email}`，TTL 5 分钟，校验通过即删除。
 
 ## 部署

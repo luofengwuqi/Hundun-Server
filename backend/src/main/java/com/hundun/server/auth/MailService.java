@@ -37,11 +37,13 @@ public class MailService {
             JavaMailSenderImpl sender = new JavaMailSenderImpl();
             sender.setHost(mail.getSmtpHost());
             sender.setPort(mail.getSmtpPort());
-            sender.setUsername(mail.getUsername());
-            sender.setPassword(mail.getAuthCode());
+            if (mail.isSmtpAuth()) {
+                sender.setUsername(mail.getUsername());
+                sender.setPassword(mail.getAuthCode());
+            }
             Properties props = sender.getJavaMailProperties();
-            props.put("mail.smtp.auth", "true");
-            props.put("mail.smtp.starttls.enable", "true");
+            props.put("mail.smtp.auth", String.valueOf(mail.isSmtpAuth()));
+            props.put("mail.smtp.starttls.enable", String.valueOf(mail.isSmtpStarttls()));
             props.put("mail.smtp.connectiontimeout", "5000");
             props.put("mail.smtp.timeout", "5000");
 

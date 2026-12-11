@@ -34,6 +34,7 @@ public class AuthFilter extends OncePerRequestFilter {
     /** 免登录路径：健康检查、注册、三种登录、发验证码。 */
     private static final List<String> PUBLIC_PATHS = List.of(
             "/api/health",
+            "/api/capabilities",
             "/api/auth/register",
             "/api/auth/login/username",
             "/api/auth/login/email",

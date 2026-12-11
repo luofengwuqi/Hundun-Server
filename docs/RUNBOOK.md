@@ -86,6 +86,26 @@ mysql -h127.0.0.1 -P3306 -u"$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" \
 与 7 条服务种子数据（A1、A2、S1、O1、O2、F1、F2）导入成功。
 
 
+## 邮箱验证码登录（本地怎么验）
+
+本机默认没有 SMTP，`MAIL_ENABLED=false` 时后端返回 503「验证码登录暂未开启」，登录页也不会渲染「验证码」Tab
+（前端启动时会问一次 `GET /api/capabilities`，以它为准，构建期 `VITE_SMTP_ENABLED` 只是兜底）。
+
+要完整验证这条链路，用仓库里的调试 SMTP（只收不发，信写到 `/tmp/mail.log`）：
+
+```bash
+python3 scripts/dev-smtp.py &          # 监听 127.0.0.1:2525
+
+MAIL_ENABLED=true MAIL_SMTP_HOST=127.0.0.1 MAIL_SMTP_PORT=2525 \
+MAIL_SMTP_AUTH=false MAIL_SMTP_STARTTLS=false MAIL_USERNAME=dev@hundun.local \
+mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.arguments="--server.port=5757 --server.address=127.0.0.1"
+
+tail -f /tmp/mail.log                   # 里面就是验证码
+```
+
+真实投递时把 `MAIL_SMTP_HOST/PORT/USERNAME/AUTH_CODE` 指向邮寄服务，`MAIL_SMTP_AUTH`、`MAIL_SMTP_STARTTLS` 保持默认 `true`。
+验证码存在 Redis `email:code:{email}`，TTL 5 分钟，校验通过即删除。
+
 ## 部署
 
 - 生产构建、原生依赖、持久化目录、重启后数据可读 — [未执行]

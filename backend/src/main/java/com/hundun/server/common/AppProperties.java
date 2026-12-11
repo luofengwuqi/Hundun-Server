@@ -48,6 +48,9 @@ public class AppProperties {
         private boolean enabled = false;
         private String smtpHost = "";
         private int smtpPort = 587;
+        /** 调试 SMTP 可关掉鉴权与 STARTTLS（默认都开） */
+        private boolean smtpAuth = true;
+        private boolean smtpStarttls = true;
         private String username = "";
         private String authCode = "";
     }

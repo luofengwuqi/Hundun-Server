@@ -109,10 +109,11 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useRoute, useRouter } from 'vue-router'
 import { sendEmailCode } from '@/api/auth'
+import { getCapabilities } from '@/api/system'
 import { smtpEnabled } from '@/config'
 import { useAuthStore } from '@/stores/auth'
 
@@ -120,13 +121,24 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
+// 构建期开关只是兜底；运行时问后端一句，它说能发才渲染「验证码」Tab
+const smtpAvailable = ref(smtpEnabled)
+onMounted(async () => {
+  try {
+    const caps = await getCapabilities()
+    smtpAvailable.value = Boolean(caps?.smtp)
+  } catch {
+    /* 探测失败就沿用构建期开关 */
+  }
+})
+
 const tabs = computed(() => {
   const list = [
     { key: 'username', label: '用户名' },
     { key: 'email', label: '邮箱' },
   ]
   // D011：SMTP 未配置时不渲染验证码登录
-  if (smtpEnabled) list.push({ key: 'code', label: '验证码' })
+  if (smtpAvailable.value) list.push({ key: 'code', label: '验证码' })
   return list
 })
 

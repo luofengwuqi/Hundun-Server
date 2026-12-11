@@ -37,3 +37,6 @@ frontend/shots/
 
 # 本地设计原型（截图与导出稿，约 95MB）：仅供设计参考，不入库
 prototype/
+
+# 后端本地上传落盘（运行时产物，不入库）
+backend/data/

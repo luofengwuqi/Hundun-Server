@@ -187,11 +187,12 @@ public class PostService {
         return null;
     }
 
-    private int normalizePinned(PostType type, Integer pinned) {
-        if (pinned != null && pinned == 1 && type != PostType.ANNOUNCEMENT) {
+    private int normalizePinned(PostType type, Boolean pinned) {
+        boolean value = Boolean.TRUE.equals(pinned);
+        if (value && type != PostType.ANNOUNCEMENT) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "只有公告可以置顶");
         }
-        return pinned != null && pinned == 1 ? 1 : 0;
+        return value ? 1 : 0;
     }
 
     private String normalizeStatus(String status) {

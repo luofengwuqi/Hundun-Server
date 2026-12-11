@@ -11,7 +11,7 @@ public record PostRequest(
         String title,
         String content,
         String coverUrl,
-        Integer pinned,
+        Boolean pinned,
         String status,
         LocalDateTime publishedAt
 ) {

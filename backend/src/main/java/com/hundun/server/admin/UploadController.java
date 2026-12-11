@@ -44,22 +44,22 @@ public class UploadController {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "没有收到文件");
         }
+        long maxBytes = properties.getUpload().getMaxMb() * 1024L * 1024L;
+        if (file.getSize() > maxBytes) {
+            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE,
+                    "文件不能超过 " + properties.getUpload().getMaxMb() + "MB");
+        }
         String contentType = file.getContentType() == null
                 ? ""
                 : file.getContentType().toLowerCase(Locale.ROOT);
         if (!ALLOWED.contains(contentType)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "只支持 jpg / png / webp");
-        }
-        long maxBytes = properties.getUpload().getMaxMb() * 1024L * 1024L;
-        if (file.getSize() > maxBytes) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST,
-                    "文件不能超过 " + properties.getUpload().getMaxMb() + "MB");
+            throw new BusinessException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "只支持 jpg / png / webp");
         }
 
         String ext = contentType.substring("image/".length());
         ext = "jpeg".equals(ext) ? "jpg" : ext;
         if (!EXT_BY_TYPE.contains(ext)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "只支持 jpg / png / webp");
+            throw new BusinessException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "只支持 jpg / png / webp");
         }
 
         LocalDate today = LocalDate.now();

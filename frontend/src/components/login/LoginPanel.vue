@@ -101,12 +101,16 @@
       </button>
     </form>
 
-    <p class="foot">注册入口暂未开放；需要账号，找管理员开通。</p>
+    <p class="foot">
+      还没有账号？
+      <RouterLink class="foot__link" to="/register">注册</RouterLink>
+    </p>
   </div>
 </template>
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useRoute, useRouter } from 'vue-router'
 import { sendEmailCode } from '@/api/auth'
 import { smtpEnabled } from '@/config'
@@ -384,6 +388,20 @@ async function sendCode() {
 .submit:disabled {
   color: rgba(62, 46, 34, 0.4);
   border-color: var(--line);
+}
+
+.foot__link {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(62, 46, 34, 0.35);
+  padding-bottom: 2px;
+}
+
+.foot__link {
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(62, 46, 34, 0.35);
+  padding-bottom: 2px;
 }
 
 .foot {

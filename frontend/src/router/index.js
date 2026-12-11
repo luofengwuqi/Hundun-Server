@@ -23,6 +23,12 @@ const routes = [
     meta: { title: '管理', requiresAuth: true, adminOnly: true, page: 'admin' },
   },
   {
+    path: '/register',
+    name: 'register',
+    component: () => import('@/views/RegisterView.vue'),
+    meta: { title: '注册', guestOnly: true, page: 'login' },
+  },
+  {
     path: '/login',
     name: 'login',
     component: LoginView,

@@ -43,7 +43,7 @@
 | A14 | F01 | 已注册邮箱 + 有效验证码登录（SMTP 已配置） | 成功签发会话 | 阿渡 | 单人自查 | **PASS（2026-12-11）**：`smtp.qq.com:465` SSL 真实发信（QQ 授权码）→ `POST /api/auth/email-code/send` 200 → Redis `email:code:*` 取码 → `POST /api/auth/login/email-code` 200 签发 token → `GET /api/me` 200 | 未注册邮箱按设计返回 404（`d4e2363`）；生产发件箱待 2026-12-25 后切 `HundunLab@qq.com` |
 | A15 | F01 | 错误 / 过期验证码登录 | 拒绝并提示 | 阿渡 | 单人自查 | 通过（HTTP；验证码经 Redis 种入） | `scripts/verify-m3.sh`：错码 401「验证码错误」且不消费；重复使用 401「验证码已过期」；未注册邮箱 401 |
 | A16 | F01 | SMTP 未配置时 | 验证码入口隐藏或提示暂未开启，前两种登录正常 | 阿渡 | 单人自查 | 通过（HTTP；前端隐藏待浏览器验证；前端已于 2026-12-09 清空待重构） | `scripts/verify-m3.sh`：`POST /api/auth/email-code/send` → 503「暂未开启」，用户名/邮箱两种登录均正常；前端 Tab 隐藏依赖 `VITE_SMTP_ENABLED`，浏览器验证未执行 |
-| A17 | F02/F04 | Admin 登录后看首页 | 可见 A2「用户管理」，点击进入站内 `/admin` | 阿渡 | 单人自查 | 未执行（受阻：前端已清空待重构） | 后端部分已验（`scripts/verify-m4.sh`：Admin 列表含 A2 且 `url=/admin`）；首页与点击流程随新前端重建后再验 |
+| A17 | F02/F04 | Admin 登录后看首页 | 可见 A2「用户管理」，点击进入站内 `/admin` | 阿渡 | 单人自查 | **PASS（2026-12-11，真浏览器）**：Playwright 1440×900 登录 `a17admin`（ADMIN）→ 首页 → 点击「用户管理」→ 路由变 `/admin`，管理页正常渲染（用户列表可见），控制台无错误 | 后端侧另有 `verify-m4.sh` 佐证（Admin 列表含 A2 且 `url=/admin`） |
 | A18 | F03 | 非 Admin 请求 `/admin` 或 A2 | 403，不泄露页面内容 | 阿渡 | 单人自查 | 通过（HTTP；浏览器路由守卫待新前端重建后验） | `scripts/verify-m4.sh`：Guest 取 A2 入口 403 且无 `/admin` 泄露；前端路由守卫随 M6 验 |
 | A19 | F06 | Admin 新建公告并置顶，前台看第五屏 | 公告区首位为该条，其余按发布时间倒序 | 芜柒 | 单人自查 | **PASS（2026-12-11）**：`scripts/verify-m8.sh` 断言「置顶项为 `/api/posts?type=ANNOUNCEMENT` 首条」；`pinned=1` 与 `pinned=true` 均 200 | |
 | A20 | F06 | 新建碎碎念（无标题） | 前台以纯文字显示，不出现空标题占位 | 芜柒 | 单人自查 | **PASS（2026-12-11）**：`title` 返回 `null`，列表无占位 | |

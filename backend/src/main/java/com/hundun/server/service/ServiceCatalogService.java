@@ -55,6 +55,10 @@ public class ServiceCatalogService {
     }
 
     private boolean isVisible(Service service, Set<String> categories, Map<Long, Integer> grants, boolean admin) {
+        // 下线 = 前台彻底不出现（授权记录保留，重新上线即恢复）
+        if (isOffline(service)) {
+            return false;
+        }
         // A 类只对 ADMIN 生效：即便个人开通也不得把 A 类开给非 ADMIN
         if ("A".equalsIgnoreCase(service.getCategory()) && !admin) {
             return false;
@@ -65,5 +69,9 @@ public class ServiceCatalogService {
             return allow == 1;
         }
         return categories.contains(service.getCategory());
+    }
+
+    private boolean isOffline(Service service) {
+        return "offline".equalsIgnoreCase(service.getStatus());
     }
 }

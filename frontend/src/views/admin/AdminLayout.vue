@@ -2,14 +2,15 @@
 import { ref } from 'vue'
 import Aside from '@/views/admin/Aside.vue'
 import User from '@/views/admin/component/User.vue'
+import ServicePanel from '@/views/admin/component/ServicePanel.vue'
 import InviteAdmin from '@/views/admin/component/InviteAdmin.vue'
 import ContentPanel from '@/views/admin/component/ContentPanel.vue'
 import OperationPanel from '@/views/admin/component/OperationPanel.vue'
 
 const header = ref('用户管理');
 const menu = ref(0);
-// 与门厅四栏一一对应；老项目的「处理反馈」「敬请期待」没有对应模块，去掉
-const menuItems = ['用户管理','邀请用户','文章管理','操作记录']
+// 服务管理插在用户管理后面：都是运维日常动作
+const menuItems = ['用户管理','服务','邀请用户','文章管理','操作记录']
 
 const changeMenu = (index) => {
   // console.log('切换菜单:', index);
@@ -30,9 +31,10 @@ const changeMenu = (index) => {
         <el-main :span="18">
           <transition name="slide-fade" mode="out-in">
             <div v-if="menu===0" key="user"><User/></div>
-            <div v-else-if="menu===1" key="invite"><InviteAdmin/></div>
-            <div v-else-if="menu===2" key="content"><ContentPanel/></div>
-            <div v-else-if="menu===3" key="operation"><OperationPanel/></div>
+            <div v-else-if="menu===1" key="service"><ServicePanel/></div>
+            <div v-else-if="menu===2" key="invite"><InviteAdmin/></div>
+            <div v-else-if="menu===3" key="content"><ContentPanel/></div>
+            <div v-else-if="menu===4" key="operation"><OperationPanel/></div>
           </transition>
           <!--     TODO:这里日后会放管理员的其他功能组件     -->
         </el-main>

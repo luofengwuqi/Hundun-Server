@@ -6,8 +6,10 @@ import com.hundun.server.admin.dto.AdminUserView;
 import com.hundun.server.admin.dto.InviteCodeCreateRequest;
 import com.hundun.server.admin.dto.InviteCodeView;
 import com.hundun.server.admin.dto.PageResult;
+import com.hundun.server.admin.dto.ServiceAdminView;
+import com.hundun.server.admin.dto.ServiceCreateRequest;
+import com.hundun.server.admin.dto.ServiceUpdateRequest;
 import com.hundun.server.admin.dto.ServiceGrantRequest;
-import com.hundun.server.admin.dto.ServiceOption;
 import com.hundun.server.auth.InviteCode;
 import com.hundun.server.auth.InviteCodeMapper;
 import com.hundun.server.common.BusinessException;
@@ -153,12 +155,154 @@ public class AdminService {
 
     /* ---------- 服务与授权 ---------- */
 
-    public List<ServiceOption> services() {
+    public List<ServiceAdminView> services() {
         return serviceMapper.selectList(
-                        new LambdaQueryWrapper<com.hundun.server.service.Service>().orderByAsc(com.hundun.server.service.Service::getSortOrder))
+                        new LambdaQueryWrapper<com.hundun.server.service.Service>()
+                                .orderByAsc(com.hundun.server.service.Service::getSortOrder))
                 .stream()
-                .map(s -> new ServiceOption(s.getId(), s.getCode(), s.getCategory(), s.getName(), s.getStatus()))
+                .map(s -> new ServiceAdminView(s.getId(), s.getCode(), s.getCategory(), s.getName(),
+                        s.getDescription(), s.getUrl(), s.getStatus(),
+                        s.getSortOrder() == null ? 0 : s.getSortOrder()))
                 .toList();
+    }
+
+    /** 新增服务：code 自动生成 = 分类字母 + 该类当前最大序号 +1（不补洞，避免复活旧编号）。 */
+    @Transactional
+    public ServiceAdminView createService(CurrentUser.Context actor, ServiceCreateRequest request, String ip) {
+        String category = normalizeCategory(request.category());
+        String name = requireText(request.name(), "服务名称", 64);
+        String url = requireText(request.url(), "跳转地址", 512);
+        String description = trimToNull(request.description(), 255);
+
+        int next = 1;
+        List<com.hundun.server.service.Service> sameCategory = serviceMapper.selectList(
+                new LambdaQueryWrapper<com.hundun.server.service.Service>()
+                        .eq(com.hundun.server.service.Service::getCategory, category));
+        for (com.hundun.server.service.Service s : sameCategory) {
+            String suffix = s.getCode().substring(1);
+            if (suffix.matches("\\d+")) {
+                next = Math.max(next, Integer.parseInt(suffix) + 1);
+            }
+        }
+        String code = category + next;
+
+        int sortOrder = request.sortOrder() != null
+                ? request.sortOrder()
+                : sameCategory.stream()
+                        .mapToInt(s -> s.getSortOrder() == null ? 0 : s.getSortOrder())
+                        .max().orElse(0) + 10;
+
+        com.hundun.server.service.Service service = new com.hundun.server.service.Service();
+        service.setCode(code);
+        service.setCategory(category);
+        service.setName(name);
+        service.setDescription(description);
+        service.setUrl(url);
+        service.setStatus("preparing");
+        service.setSortOrder(sortOrder);
+        serviceMapper.insert(service);
+
+        writeLog(actor, "SERVICE_CREATE", code, category + " 类 · " + name, ip);
+        return new ServiceAdminView(service.getId(), code, category, name, description, url, "preparing", sortOrder);
+    }
+
+    /** 修改服务：code / category 不可改；A2 的 url 锁死；A 类不允许下线。 */
+    @Transactional
+    public ServiceAdminView updateService(CurrentUser.Context actor, long id, ServiceUpdateRequest request, String ip) {
+        com.hundun.server.service.Service service = serviceMapper.selectById(id);
+        if (service == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "服务不存在");
+        }
+
+        List<String> changes = new ArrayList<>();
+        if (request.name() != null) {
+            String name = requireText(request.name(), "服务名称", 64);
+            if (!name.equals(service.getName())) {
+                changes.add("名称 " + service.getName() + " → " + name);
+                service.setName(name);
+            }
+        }
+        if (request.description() != null) {
+            String description = trimToNull(request.description(), 255);
+            if (!java.util.Objects.equals(description, service.getDescription())) {
+                changes.add("描述有改动");
+                service.setDescription(description);
+            }
+        }
+        if (request.url() != null) {
+            String url = requireText(request.url(), "跳转地址", 512);
+            if ("A2".equalsIgnoreCase(service.getCode()) && !"/admin".equals(url)) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "「用户管理」的地址必须留在 /admin，否则后台没有入口");
+            }
+            if (!url.equals(service.getUrl())) {
+                changes.add("地址 " + service.getUrl() + " → " + url);
+                service.setUrl(url);
+            }
+        }
+        if (request.status() != null) {
+            String status = normalizeStatus(request.status());
+            if ("A".equalsIgnoreCase(service.getCategory()) && "offline".equals(status)) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "A 类服务不允许下线");
+            }
+            if (!status.equals(service.getStatus())) {
+                changes.add("状态 " + service.getStatus() + " → " + status);
+                service.setStatus(status);
+            }
+        }
+        if (request.sortOrder() != null && !request.sortOrder().equals(service.getSortOrder())) {
+            changes.add("排序 " + service.getSortOrder() + " → " + request.sortOrder());
+            service.setSortOrder(request.sortOrder());
+        }
+
+        if (changes.isEmpty()) {
+            return new ServiceAdminView(service.getId(), service.getCode(), service.getCategory(), service.getName(),
+                    service.getDescription(), service.getUrl(), service.getStatus(),
+                    service.getSortOrder() == null ? 0 : service.getSortOrder());
+        }
+
+        serviceMapper.updateById(service);
+        writeLog(actor, "SERVICE_UPDATE", service.getCode(), String.join("；", changes), ip);
+        return new ServiceAdminView(service.getId(), service.getCode(), service.getCategory(), service.getName(),
+                service.getDescription(), service.getUrl(), service.getStatus(),
+                service.getSortOrder() == null ? 0 : service.getSortOrder());
+    }
+
+    private String normalizeCategory(String raw) {
+        String value = raw == null ? "" : raw.trim().toUpperCase();
+        if (!List.of("A", "S", "O", "F").contains(value)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "分类只能是 A / S / O / F");
+        }
+        return value;
+    }
+
+    private String normalizeStatus(String raw) {
+        String value = raw == null ? "" : raw.trim().toLowerCase();
+        if (!List.of("online", "preparing", "offline").contains(value)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "状态只能是 online / preparing / offline");
+        }
+        return value;
+    }
+
+    private String requireText(String raw, String label, int max) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, label + "不能为空");
+        }
+        if (value.length() > max) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, label + "不能超过 " + max + " 字");
+        }
+        return value;
+    }
+
+    private String trimToNull(String raw, int max) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (value.length() > max) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "描述不能超过 " + max + " 字");
+        }
+        return value;
     }
 
     @Transactional

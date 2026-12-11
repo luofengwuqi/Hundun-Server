@@ -34,8 +34,15 @@
           </p>
 
           <ul v-if="services.length" class="svc">
-            <li v-for="item in services" :key="item.code" class="svc__row">
-              <button type="button" class="svc__btn" @click="openService(item)">
+            <li v-for="item in svcPageList" :key="item.code" class="svc__row">
+              <button
+                type="button"
+                class="svc__btn"
+                :class="{ 'is-preparing': item.status === 'preparing' }"
+                :disabled="item.status === 'preparing'"
+                :title="item.status === 'preparing' ? '筹备中' : ''"
+                @click="openService(item)"
+              >
                 <span class="svc__cat mono" :class="`svc__cat--${item.category}`">{{ item.category }}</span>
                 <span class="svc__name">{{ item.name }}</span>
                 <span class="svc__desc">{{ item.description }}</span>
@@ -45,6 +52,30 @@
 
           <p v-else class="rest__note">{{ servicesError || '还没有开门的房间。' }}</p>
         </div>
+
+        <!-- 服务多于 7 个才翻页：条数一多一屏放不下，硬塞会把版式撑破 -->
+        <nav v-if="hasPager" class="pager" aria-label="服务翻页">
+          <button
+            type="button"
+            class="pager__btn pager__btn--prev"
+            :disabled="svcPage === 0"
+            aria-label="上一页"
+            @click="turnSvc(-1)"
+          >
+            <span class="pager__chev" aria-hidden="true">‹</span>
+            <span class="pager__i mono">{{ String(svcPage + 1).padStart(2, '0') }} / {{ String(svcPages).padStart(2, '0') }}</span>
+          </button>
+          <button
+            type="button"
+            class="pager__btn pager__btn--next"
+            :disabled="svcPage >= svcPages - 1"
+            aria-label="下一页"
+            @click="turnSvc(1)"
+          >
+            <span class="pager__chev" aria-hidden="true">›</span>
+            <span class="pager__i mono">{{ String(svcPage + 1).padStart(2, '0') }} / {{ String(svcPages).padStart(2, '0') }}</span>
+          </button>
+        </nav>
       </section>
 
       <!-- 第三屏：用户。账户本身，退出也在这里 -->
@@ -175,6 +206,21 @@ const page = ref(0) // 0 首页 / 1 服务 / 2 用户 / 3 关于 / 4 碎碎念
 const services = ref([])
 const servicesError = ref('')
 const progress = ref(0) // 第一屏画框的展开进度
+
+/* 第二屏翻页：一屏最多 7 条，超出才出现左右翻页条 */
+const SVC_PAGE_SIZE = 7
+const svcPage = ref(0)
+const svcPages = computed(() => Math.max(1, Math.ceil(services.value.length / SVC_PAGE_SIZE)))
+const hasPager = computed(() => services.value.length > SVC_PAGE_SIZE)
+const svcPageList = computed(() => {
+  const start = svcPage.value * SVC_PAGE_SIZE
+  return services.value.slice(start, start + SVC_PAGE_SIZE)
+})
+
+function turnSvc(delta) {
+  const next = Math.min(svcPages.value - 1, Math.max(0, svcPage.value + delta))
+  if (next !== svcPage.value) svcPage.value = next
+}
 
 let animId = 0
 let from = 0
@@ -391,6 +437,8 @@ function onKey(event) {
 async function loadServices() {
   try {
     services.value = (await getServices()) || []
+    // 服务变少时（授权被收回）别停在空页上
+    if (svcPage.value > svcPages.value - 1) svcPage.value = 0
   } catch {
     servicesError.value = '服务清单暂时取不到。'
   }
@@ -398,6 +446,8 @@ async function loadServices() {
 
 // url 以 / 开头走站内路由，否则新标签打开（D013）
 function openService(item) {
+  // 筹备中的服务不给进；后端 /entry 也会再拦一次（409）
+  if (item?.status === 'preparing') return
   if (!item?.url) return
   if (item.url.startsWith('/')) router.push(item.url)
   else window.open(item.url, '_blank', 'noopener')
@@ -750,6 +800,11 @@ onBeforeUnmount(() => {
   list-style: none;
 }
 
+.svc__btn.is-preparing {
+  opacity: 0.42;
+  cursor: default;
+}
+
 .svc__row {
   border-top: 1px solid var(--line);
 }
@@ -802,6 +857,61 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- 第二屏：翻页条 ---------- */
+
+/* 两侧各一根细条，纵向排页码；条数没超一屏就不出现 */
+.pager__btn {
+  position: absolute;
+  top: 34%;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  width: 30px;
+  height: 176px;
+  padding: 0;
+  border: 1px solid rgba(62, 46, 34, 0.14);
+  background: rgba(251, 242, 223, 0.34);
+  color: rgba(62, 46, 34, 0.44);
+  transition:
+    color 240ms ease,
+    border-color 240ms ease,
+    background-color 240ms ease;
+}
+
+.pager__btn--prev {
+  left: clamp(8px, 1.4vw, 20px);
+}
+
+.pager__btn--next {
+  right: clamp(8px, 1.4vw, 20px);
+}
+
+.pager__chev {
+  font-size: 15px;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
+.pager__i {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  writing-mode: vertical-rl;
+  opacity: 0.75;
+}
+
+.pager__btn:hover:not(:disabled),
+.pager__btn:focus-visible:not(:disabled) {
+  color: rgba(62, 46, 34, 0.88);
+  border-color: rgba(62, 46, 34, 0.3);
+  background: rgba(251, 242, 223, 0.6);
+}
+
+.pager__btn:disabled {
+  opacity: 0.26;
+  cursor: default;
 }
 
 .rest__foot {
@@ -1023,6 +1133,33 @@ onBeforeUnmount(() => {
 
   .svc__desc {
     display: none;
+  }
+
+  /* 手机上翻页条贴边收窄，别压住服务名 */
+  .pager__btn {
+    top: 30%;
+    width: 22px;
+    height: 118px;
+    gap: 8px;
+    border-color: rgba(62, 46, 34, 0.1);
+    background: rgba(251, 242, 223, 0.22);
+  }
+
+  .pager__btn--prev {
+    left: 4px;
+  }
+
+  .pager__btn--next {
+    right: 4px;
+  }
+
+  .pager__chev {
+    font-size: 13px;
+  }
+
+  .pager__i {
+    font-size: 8px;
+    letter-spacing: 0.1em;
   }
 
   .ghost {

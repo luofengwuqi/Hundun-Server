@@ -7,7 +7,9 @@ import com.hundun.server.admin.dto.InviteCodeCreateRequest;
 import com.hundun.server.admin.dto.InviteCodeView;
 import com.hundun.server.admin.dto.PageResult;
 import com.hundun.server.admin.dto.ServiceGrantRequest;
-import com.hundun.server.admin.dto.ServiceOption;
+import com.hundun.server.admin.dto.ServiceAdminView;
+import com.hundun.server.admin.dto.ServiceCreateRequest;
+import com.hundun.server.admin.dto.ServiceUpdateRequest;
 import com.hundun.server.common.ApiResponse;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.RequestUtil;
@@ -72,9 +74,24 @@ public class AdminController {
 
     /** 管理页要列出所有服务（含自己看不到的 A 类），不能复用面向用户的 /api/services。 */
     @GetMapping("/services")
-    public ApiResponse<List<ServiceOption>> services() {
+    public ApiResponse<List<ServiceAdminView>> services() {
         CurrentUser.requireAdmin();
         return ApiResponse.ok(adminService.services());
+    }
+
+    @PostMapping("/services")
+    public ApiResponse<ServiceAdminView> createService(@RequestBody ServiceCreateRequest request,
+                                                       HttpServletRequest http) {
+        CurrentUser.Context actor = CurrentUser.requireAdmin();
+        return ApiResponse.ok(adminService.createService(actor, request, RequestUtil.clientIp(http)));
+    }
+
+    @PatchMapping("/services/{id}")
+    public ApiResponse<ServiceAdminView> updateService(@PathVariable long id,
+                                                       @RequestBody ServiceUpdateRequest request,
+                                                       HttpServletRequest http) {
+        CurrentUser.Context actor = CurrentUser.requireAdmin();
+        return ApiResponse.ok(adminService.updateService(actor, id, request, RequestUtil.clientIp(http)));
     }
 
     @GetMapping("/invite-codes")

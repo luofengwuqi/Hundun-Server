@@ -27,6 +27,14 @@ export function listServices() {
   return request('/admin/services')
 }
 
+export function createService(body) {
+  return request('/admin/services', { method: 'POST', body })
+}
+
+export function updateService(id, body) {
+  return request(`/admin/services/${id}`, { method: 'PATCH', body })
+}
+
 export function listInviteCodes(params) {
   return request('/admin/invite-codes', { query: params })
 }

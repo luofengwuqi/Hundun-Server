@@ -25,7 +25,8 @@ public class ServiceEntryService {
     public ServiceEntry entry(String code, CurrentUser.Context user) {
         Service service = serviceMapper.selectOne(
                 new LambdaQueryWrapper<Service>().eq(Service::getCode, code == null ? "" : code.toUpperCase(Locale.ROOT)));
-        if (service == null) {
+        // 下线等同不存在：不暴露"这里曾经有过一个服务"
+        if (service == null || "offline".equalsIgnoreCase(service.getStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         boolean visible = catalogService.visibleFor(user).stream()
@@ -33,6 +34,9 @@ public class ServiceEntryService {
         if (!visible) {
             // 403 只说「无权访问」，不泄露名称/描述/地址
             throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        if ("preparing".equalsIgnoreCase(service.getStatus())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该服务还在筹备中");
         }
         return new ServiceEntry(service.getCode(), service.getUrl());
     }

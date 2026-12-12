@@ -136,8 +136,21 @@ req GET "/api/posts?type=ANNOUNCEMENT" "" "$ADMIN_TOKEN" >/dev/null
 check_ok "A22 发布后前台可见" "$(grep -c "${RUN} 草稿" /tmp/m8-body | awk '{print ($1>0)?1:0}')"
 
 # ---------------- A23 权限 ----------------
+# 留一条草稿供公开详情 404 校验（A22 那条已改回 published）
+c=$(req POST /api/admin/posts "{\"type\":\"ANNOUNCEMENT\",\"title\":\"${RUN} 详情草稿\",\"content\":\"${RUN} 详情草稿内容\",\"status\":\"draft\"}" "$ADMIN_TOKEN")
+check "A23 建详情用草稿 → 200" "200" "$c"
+DRAFT_DETAIL_ID=$(json_num "$(body)" id)
+# 已发布条目：由前面的公告建立，取列表第一条的 id（置顶/普通均可）
+req GET "/api/posts?type=ANNOUNCEMENT" "" "$ADMIN_TOKEN" >/dev/null
+PUB_DETAIL_ID=$(printf '%s' "$(body)" | python3 -c "import sys,json;d=json.load(sys.stdin).get('data') or [];print(d[0]['id'] if d else '')" 2>/dev/null)
+
 c=$(req GET /api/posts)
-check "A23 未登录 GET /api/posts → 401" "401" "$c"
+check "A23 未登录 GET /api/posts → 200" "200" "$c"
+check_ok "A23 未登录 GET /api/posts 不含草稿" "$(grep -c "${RUN} 草稿" /tmp/m8-body | awk '{print ($1==0)?1:0}')"
+c=$(req GET "/api/posts/${PUB_DETAIL_ID}")
+check "A23 未登录 GET /api/posts/{published_id} → 200" "200" "$c"
+c=$(req GET "/api/posts/${DRAFT_DETAIL_ID}")
+check "A23 未登录 GET /api/posts/{draft_id} → 404" "404" "$c"
 c=$(req GET "/api/admin/posts" "" "$GUEST_TOKEN")
 check "A23 非 Admin GET /api/admin/posts → 403" "403" "$c"
 c=$(req POST /api/admin/posts "{\"type\":\"THOUGHT\",\"content\":\"x\"}" "$GUEST_TOKEN")

@@ -141,7 +141,6 @@
         :aria-label="isAuthenticated ? `账户：${username}，展开账户面板` : '登录'"
         @click="onAccountClick"
       >
-        <span class="dot" :class="{ 'is-in': isAuthenticated }" aria-hidden="true"></span>
         <span class="label">{{ isAuthenticated ? username : '登录' }}</span>
       </button>
       <div v-if="isAuthenticated && authOpen" class="acct-pop" role="group" aria-label="账户信息">
@@ -1115,20 +1114,6 @@ onBeforeUnmount(() => {
 .index__account:focus-visible,
 .index__account.is-on {
   color: rgba(62, 46, 34, 0.88);
-}
-
-.index__account .dot {
-  width: 7px;
-  height: 7px;
-  border: 1px solid rgba(62, 46, 34, 0.5);
-  border-radius: 50%;
-  flex: 0 0 auto;
-}
-
-.index__account .dot.is-in {
-  border-color: rgba(52, 104, 74, 0.7);
-  background: #4f8f67;
-  box-shadow: 0 0 0 2px rgba(79, 143, 103, 0.14);
 }
 
 .index__account .label {

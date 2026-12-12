@@ -99,30 +99,6 @@
         <JournalScreen />
       </section>
 
-      <!-- 最后一屏（05）：用户。账户本身，退出也在这里 -->
-      <section class="rest rest--user">
-        <span class="ghost" aria-hidden="true">05</span>
-        <div class="rest__body">
-          <hr class="rest__rule" />
-          <p class="eyebrow">当前账户</p>
-          <template v-if="isAuthenticated">
-            <h2 class="about__h">{{ username }}</h2>
-            <p class="rest__note">{{ identitiesText }}</p>
-            <p v-if="email" class="rest__note rest__note--dim">{{ email }}</p>
-          </template>
-          <template v-else>
-            <p class="rest__note">未登录</p>
-            <button type="button" class="gate-btn" @click="goLogin">去登录</button>
-          </template>
-        </div>
-
-        <footer class="rest__foot">
-          <span class="rest__mark">HUNDUN SERVER</span>
-          <span class="rest__actions">
-            <button v-if="isAuthenticated" type="button" class="rest__quit" @click="onQuit">退出</button>
-          </span>
-        </footer>
-      </section>
     </div>
 
     <button
@@ -144,7 +120,7 @@
       </svg>
     </button>
 
-    <nav class="index" aria-label="屏幕索引">
+    <nav class="index" aria-label="屏幕索引" ref="indexEl">
       <button
         v-for="(item, i) in PAGES"
         :key="item.key"
@@ -157,6 +133,23 @@
         <span class="index__no mono">{{ String(i + 1).padStart(2, '0') }}</span>
         <span class="index__label">{{ item.label }}</span>
       </button>
+      <button
+        type="button"
+        class="index__account"
+        :class="{ 'is-on': authOpen }"
+        :aria-expanded="isAuthenticated ? authOpen : undefined"
+        :aria-label="isAuthenticated ? `账户：${username}，展开账户面板` : '登录'"
+        @click="onAccountClick"
+      >
+        <span class="dot" :class="{ 'is-in': isAuthenticated }" aria-hidden="true"></span>
+        <span class="label">{{ isAuthenticated ? username : '登录' }}</span>
+      </button>
+      <div v-if="isAuthenticated && authOpen" class="acct-pop" role="group" aria-label="账户信息">
+        <p class="acct-pop__name">{{ username }}</p>
+        <p class="acct-pop__meta">{{ identitiesText }}</p>
+        <p v-if="email" class="acct-pop__meta acct-pop__meta--dim">{{ email }}</p>
+        <button type="button" class="acct-pop__quit" @click="onQuit">退出登录</button>
+      </div>
     </nav>
 
     <!-- 第一屏没展开时不下雪；一展开就飘，一直到最后一屏 -->
@@ -205,9 +198,8 @@ const PAGES = [
   { key: 'services', label: '服务' },
   { key: 'about', label: '关于' },
   { key: 'journal', label: '碎碎念' },
-  { key: 'user', label: '用户' },
 ]
-const LAST_PAGE = PAGES.length - 1
+const LAST_PAGE = PAGES.length - 1 // 末屏 = 3，账户项不算屏
 
 const username = computed(() => auth.user?.username ?? '旅人')
 const email = computed(() => auth.user?.email || '')
@@ -215,8 +207,10 @@ const identitiesText = computed(() => {
   const list = auth.user?.identities || []
   return list.length ? list.map(identityLabel).join(' · ') : '还没有身份'
 })
-const page = ref(0) // 0 首页 / 1 服务 / 2 关于 / 3 碎碎念 / 4 用户（最后一屏）
+const page = ref(0) // 0 首页 / 1 服务 / 2 关于 / 3 碎碎念（共四屏）
 const isAuthenticated = computed(() => auth.isAuthenticated)
+const authOpen = ref(false) // 导航末项的账户面板
+const indexEl = ref(null)
 const services = ref([])
 const servicesError = ref('')
 const progress = ref(0) // 第一屏画框的展开进度
@@ -353,7 +347,8 @@ function goNext() {
 
 // 点索引直接跳：往回跳时顺手把画框收回去，保持一致
 function jumpTo(target) {
-  if (locked() || target === page.value) return
+  if (locked() || target < 0 || target > LAST_PAGE || target === page.value) return
+  authOpen.value = false
   page.value = target
   if (target === 0) animateTo(0)
   lock()
@@ -436,18 +431,6 @@ function onTouchEnd(event) {
   else goPrev()
 }
 
-function onKey(event) {
-  if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
-    event.preventDefault()
-    goNext()
-  } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
-    event.preventDefault()
-    goPrev()
-  } else if (event.key === 'm' || event.key === 'M') {
-    toggleMusic()
-  }
-}
-
 async function loadServices() {
   if (!isAuthenticated.value) return
   try {
@@ -472,14 +455,50 @@ function goLogin() {
   router.push({ name: 'login', query: { redirect: '/' } })
 }
 
+function onAccountClick() {
+  if (!isAuthenticated.value) {
+    authOpen.value = false
+    goLogin()
+    return
+  }
+  authOpen.value = !authOpen.value
+}
+
 function onQuit() {
+  authOpen.value = false
   auth.logout()
   router.replace({ name: 'login' })
+}
+
+function onGlobalPointerDown(event) {
+  if (authOpen.value && !indexEl.value?.contains(event.target)) authOpen.value = false
+}
+
+function onKey(event) {
+  if (event.key === 'Escape') {
+    if (authOpen.value) {
+      authOpen.value = false
+      return
+    }
+    return
+  }
+  // 面板打开时不让方向键翻屏，避免焦点跑到面板里的按钮上还触发翻页
+  if (authOpen.value && ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(event.key)) return
+  if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
+    event.preventDefault()
+    goNext()
+  } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
+    event.preventDefault()
+    goPrev()
+  } else if (event.key === 'm' || event.key === 'M') {
+    toggleMusic()
+  }
 }
 
 onMounted(() => {
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   window.addEventListener('keydown', onKey)
+  window.addEventListener('pointerdown', onGlobalPointerDown)
   loadServices()
   // 整屏翻页不该有原生滚动条：把页面顶回原点，防止刷新后带着旧偏移
   window.scrollTo(0, 0)
@@ -487,6 +506,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('pointerdown', onGlobalPointerDown)
   window.clearTimeout(wheelTimer)
   window.cancelAnimationFrame(animId)
   window.cancelAnimationFrame(fadeId)
@@ -687,14 +707,10 @@ onBeforeUnmount(() => {
   font-size: clamp(92px, 11.5vw, 168px);
 }
 
-/* 用户 / 关于 / 碎碎念三屏右侧是空的，把数字挪过去，别压住页脚的字 */
-.rest--user .ghost,
-.rest--about .ghost,
-.rest--author .ghost,
-.rest--journal .ghost {
+/* 关于屏右侧是空的，把数字挪过去，别压住文字 */
+.rest--about .ghost {
   left: auto;
   right: 4vw;
-  /* 抬高一点，别压住页脚的「退出」 */
   bottom: 12vh;
 }
 
@@ -954,15 +970,6 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 
-.rest__foot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding-top: 24px;
-  border-top: 1px solid var(--line);
-}
-
 /* 右上角圆形声音按钮：默认关闭，点一下开始播 */
 .sound {
   position: fixed;
@@ -1087,39 +1094,100 @@ onBeforeUnmount(() => {
   opacity: 0.7;
 }
 
-.about__h {
-  margin: 0;
-  font-size: clamp(28px, 2.8vw, 44px);
-  font-weight: 300;
-  letter-spacing: 0.08em;
-}
-
-.rest__actions {
+/* 末项不是页面：比四个索引更小，配一个状态点区分「门」和「账户」 */
+.index__account {
   display: inline-flex;
-  align-items: baseline;
-  gap: 18px;
-}
-
-.rest__mark {
-  font-size: 10px;
-  letter-spacing: 0.38em;
-  color: rgba(62, 46, 34, 0.32);
-}
-
-.rest__quit {
-  padding: 6px 2px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 4px 0 4px 10px;
   border: 0;
+  border-left: 1px solid var(--line);
   background: none;
   font: inherit;
-  font-size: 12px;
-  letter-spacing: 0.2em;
-  color: rgba(62, 46, 34, 0.55);
-  border-bottom: 1px solid transparent;
-  transition: color 200ms ease, border-color 200ms ease;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(62, 46, 34, 0.42);
+  transition: color 200ms ease;
 }
 
-.rest__quit:hover,
-.rest__quit:focus-visible {
+.index__account:hover,
+.index__account:focus-visible,
+.index__account.is-on {
+  color: rgba(62, 46, 34, 0.88);
+}
+
+.index__account .dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid rgba(62, 46, 34, 0.5);
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.index__account .dot.is-in {
+  border-color: rgba(52, 104, 74, 0.7);
+  background: #4f8f67;
+  box-shadow: 0 0 0 2px rgba(79, 143, 103, 0.14);
+}
+
+.index__account .label {
+  white-space: nowrap;
+}
+
+/* 账户面板贴着索引，不遮着页面项；层级压过音乐按钮 */
+.acct-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 7;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  min-width: 190px;
+  max-width: min(72vw, 260px);
+  padding: 16px 18px;
+  border: 1px solid rgba(62, 46, 34, 0.16);
+  border-radius: 3px;
+  background: rgba(251, 242, 223, 0.96);
+  box-shadow: 0 16px 40px -24px rgba(62, 46, 34, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+.acct-pop__name {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+}
+
+.acct-pop__meta {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(62, 46, 34, 0.55);
+  overflow-wrap: anywhere;
+}
+
+.acct-pop__meta--dim {
+  color: rgba(62, 46, 34, 0.38);
+}
+
+.acct-pop__quit {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 5px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(62, 46, 34, 0.24);
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: rgba(62, 46, 34, 0.62);
+}
+
+.acct-pop__quit:hover,
+.acct-pop__quit:focus-visible {
   color: var(--ink);
   border-bottom-color: var(--ink);
 }
@@ -1219,12 +1287,12 @@ onBeforeUnmount(() => {
   /* 手机上横排一行，只留名字，避免压到内容 */
   .index {
     top: 74px;
-    right: 20px;
+    right: 16px;
     bottom: auto;
     display: flex;
     flex-direction: row;
     align-items: baseline;
-    gap: 14px;
+    gap: 12px;
   }
 
   .index__item {
@@ -1238,6 +1306,25 @@ onBeforeUnmount(() => {
 
   .index__item {
     font-size: 11px;
+  }
+
+  /* 手机上索引横向一行，账户项必须露出来；面板被夹在视口内 */
+  .index {
+    right: 16px;
+    gap: 12px;
+  }
+
+  .index__account {
+    margin-top: 0;
+    padding-left: 8px;
+    font-size: 10px;
+  }
+
+  .acct-pop {
+    right: -4px;
+    min-width: 164px;
+    max-width: calc(100vw - 32px);
+    padding: 14px 16px;
   }
 }
 

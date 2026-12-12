@@ -46,7 +46,7 @@ function isEmpty(type) {
     <div class="journal">
       <header class="head">
         <hr class="rule" />
-        <p class="eyebrow">第五屏</p>
+        <p class="eyebrow">第四屏</p>
         <h2 class="title">芜柒的碎碎念</h2>
       </header>
 

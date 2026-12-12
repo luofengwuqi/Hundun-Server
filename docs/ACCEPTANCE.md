@@ -49,7 +49,7 @@
 | A20 | F06 | 新建碎碎念（无标题） | 前台以纯文字显示，不出现空标题占位 | 芜柒 | 单人自查 | **PASS（2026-12-11）**：`title` 返回 `null`，列表无占位 | |
 | A21 | F06 | 新建日志并上传一张配图 | 前台显示配图，图片能从 `/uploads/` 取到 | 芜柒 | 单人自查 | **PASS（2026-12-11）**：上传返回 `/uploads/2026/12/<uuid>.png`，`GET` 该地址 200；落盘 `backend/data/uploads`（已 gitignore） | |
 | A22 | F06 | 条目设为草稿 | 前台不可见；管理端可见并可改回已发布 | 芜柒 | 单人自查 | **PASS（2026-12-11）**：草稿不在 `/api/posts`、在 `/api/admin/posts`；`PATCH status=published` 后前台可见 | |
-| A23 | F06/F03 | 非 Admin 调 `/api/admin/posts`；未登录调 `/api/posts` | 403 / 401，不泄露条目内容 | 芜柒 | 单人自查 | **PASS（2026-12-11）**：未登录 401、非 Admin 403（GET 与 POST 均验） | |
+| A23 | F06/F03 | 非 Admin 调 `/api/admin/posts`；未登录只读 `/api/posts` | 管理端 403/401；碎碎念公开只读且草稿不可见 | 芜柒 | 单人自查 | **PASS（2026-12-11，契约变更后）**：未登录 `GET /api/posts` 200 且不含草稿、published 详情 200、draft 详情 404；未登录 `GET /api/admin/posts` 401、非 Admin GET/POST 403。`scripts/verify-m8.sh` PASS=29 FAIL=0 | 负责人拍板：碎碎念正文对未登录可见 |
 | A24 | F06 | 上传 6MB 文件或 gif | 413 / 415，提示可读且文件不落盘 | 芜柒 | 单人自查 | **PASS（2026-12-11）**：6MB→413、gif→415、被拒文件未落盘；9MB 亦 413（Servlet 层异常已处理） | |
 
 - 每行回指一个 F 编号或开发书章节号，**不复述需求内容**。

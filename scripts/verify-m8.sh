@@ -146,7 +146,7 @@ PUB_DETAIL_ID=$(printf '%s' "$(body)" | python3 -c "import sys,json;d=json.load(
 
 c=$(req GET /api/posts)
 check "A23 未登录 GET /api/posts → 200" "200" "$c"
-check_ok "A23 未登录 GET /api/posts 不含草稿" "$(grep -c "${RUN} 草稿" /tmp/m8-body | awk '{print ($1==0)?1:0}')"
+check_ok "A23 未登录 GET /api/posts 不含草稿" "$(grep -c "${RUN} 详情草稿" /tmp/m8-body | awk '{print ($1==0)?1:0}')"
 c=$(req GET "/api/posts/${PUB_DETAIL_ID}")
 check "A23 未登录 GET /api/posts/{published_id} → 200" "200" "$c"
 c=$(req GET "/api/posts/${DRAFT_DETAIL_ID}")

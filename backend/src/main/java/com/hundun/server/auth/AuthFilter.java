@@ -31,7 +31,7 @@ public class AuthFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(AuthFilter.class);
 
-    /** 免登录路径：健康检查、注册、三种登录、发验证码。 */
+    /** 免登录路径：健康检查、注册、三种登录、发验证码，以及碎碎念公开只读 GET。 */
     private static final List<String> PUBLIC_PATHS = List.of(
             "/api/health",
             "/api/capabilities",
@@ -63,7 +63,7 @@ public class AuthFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (PUBLIC_PATHS.contains(path)) {
+        if (PUBLIC_PATHS.contains(path) || isPublicPostRead(request, path)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -87,6 +87,16 @@ public class AuthFilter extends OncePerRequestFilter {
         } finally {
             CurrentUser.clear();
         }
+    }
+
+    /**
+     * 门厅碎碎念公开只读：仅放行 GET /api/posts 与 GET /api/posts/{id}。
+     * /api/admin/posts* 不在此列，仍走完整鉴权与 ADMIN 判定。
+     */
+    private boolean isPublicPostRead(HttpServletRequest request, String path) {
+        if (!"GET".equals(request.getMethod())) return false;
+        if ("/api/posts".equals(path)) return true;
+        return path.startsWith("/api/posts/") && path.length() > "/api/posts/".length();
     }
 
     /** 鉴权成功返回上下文；失败抛业务异常或其它异常，由调用方统一转 401。 */

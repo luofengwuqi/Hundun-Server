@@ -14,7 +14,7 @@ const routes = [
     path: '/',
     name: 'home',
     component: HomeView,
-    meta: { title: '门厅', requiresAuth: true, page: 'home' },
+    meta: { title: '门厅', page: 'home' },
   },
   {
     path: '/admin',

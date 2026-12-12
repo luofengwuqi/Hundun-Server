@@ -30,10 +30,10 @@
         <div class="rest__body">
           <hr class="rest__rule" />
           <p class="eyebrow">
-            可用服务<span v-if="services.length" class="eyebrow__n mono">{{ String(services.length).padStart(2, '0') }}</span>
+            可用服务<span v-if="isAuthenticated && services.length" class="eyebrow__n mono">{{ String(services.length).padStart(2, '0') }}</span>
           </p>
 
-          <ul v-if="services.length" class="svc">
+          <ul v-if="isAuthenticated && services.length" class="svc">
             <li v-for="item in svcPageList" :key="item.code" class="svc__row">
               <button
                 type="button"
@@ -50,11 +50,18 @@
             </li>
           </ul>
 
-          <p v-else class="rest__note">{{ servicesError || '还没有开门的房间。' }}</p>
+          <template v-else-if="isAuthenticated">
+            <p class="rest__note">{{ servicesError || '还没有开门的房间。' }}</p>
+          </template>
+
+          <div v-else>
+            <p class="rest__note">这里要登录才看得见</p>
+            <button type="button" class="gate-btn" @click="goLogin">去登录</button>
+          </div>
         </div>
 
         <!-- 服务多于 7 个才翻页：条数一多一屏放不下，硬塞会把版式撑破 -->
-        <nav v-if="hasPager" class="pager" aria-label="服务翻页">
+        <nav v-if="isAuthenticated && hasPager" class="pager" aria-label="服务翻页">
           <button
             type="button"
             class="pager__btn pager__btn--prev"
@@ -78,37 +85,43 @@
         </nav>
       </section>
 
-      <!-- 第三屏：用户。账户本身，退出也在这里 -->
-      <section class="rest rest--user">
+      <!-- 第三屏：关于作者 -->
+      <section class="rest rest--author">
+        <div class="screenbg" :style="{ backgroundImage: `url(${aboutArt})` }" aria-hidden="true"></div>
         <span class="ghost" aria-hidden="true">03</span>
+        <AboutScreen />
+      </section>
+
+      <!-- 第四屏：芜柒的碎碎念（公告 / 碎碎念 / 日志） -->
+      <section class="rest rest--journal">
+        <div class="screenbg" :style="{ backgroundImage: `url(${journalArt})` }" aria-hidden="true"></div>
+        <span class="ghost" aria-hidden="true">04</span>
+        <JournalScreen />
+      </section>
+
+      <!-- 最后一屏（05）：用户。账户本身，退出也在这里 -->
+      <section class="rest rest--user">
+        <span class="ghost" aria-hidden="true">05</span>
         <div class="rest__body">
           <hr class="rest__rule" />
           <p class="eyebrow">当前账户</p>
-          <h2 class="about__h">{{ username }}</h2>
-          <p class="rest__note">{{ identitiesText }}</p>
-          <p v-if="email" class="rest__note rest__note--dim">{{ email }}</p>
+          <template v-if="isAuthenticated">
+            <h2 class="about__h">{{ username }}</h2>
+            <p class="rest__note">{{ identitiesText }}</p>
+            <p v-if="email" class="rest__note rest__note--dim">{{ email }}</p>
+          </template>
+          <template v-else>
+            <p class="rest__note">未登录</p>
+            <button type="button" class="gate-btn" @click="goLogin">去登录</button>
+          </template>
         </div>
 
         <footer class="rest__foot">
           <span class="rest__mark">HUNDUN SERVER</span>
           <span class="rest__actions">
-            <button type="button" class="rest__quit" @click="onQuit">退出</button>
+            <button v-if="isAuthenticated" type="button" class="rest__quit" @click="onQuit">退出</button>
           </span>
         </footer>
-      </section>
-
-      <!-- 第四屏：关于作者 -->
-      <section class="rest rest--author">
-        <div class="screenbg" :style="{ backgroundImage: `url(${aboutArt})` }" aria-hidden="true"></div>
-        <span class="ghost" aria-hidden="true">04</span>
-        <AboutScreen />
-      </section>
-
-      <!-- 第五屏：芜柒的碎碎念（公告 / 碎碎念 / 日志） -->
-      <section class="rest rest--journal">
-        <div class="screenbg" :style="{ backgroundImage: `url(${journalArt})` }" aria-hidden="true"></div>
-        <span class="ghost" aria-hidden="true">05</span>
-        <JournalScreen />
       </section>
     </div>
 
@@ -146,7 +159,7 @@
       </button>
     </nav>
 
-    <!-- 第一屏没展开时不下雪；一展开就飘，一直到第五屏 -->
+    <!-- 第一屏没展开时不下雪；一展开就飘，一直到最后一屏 -->
     <SnowFall :active="page > 0 || progress > 0.12" />
     <TargetCursor :active="page > 0" />
 
@@ -190,9 +203,9 @@ const router = useRouter()
 const PAGES = [
   { key: 'home', label: '首页' },
   { key: 'services', label: '服务' },
-  { key: 'user', label: '用户' },
   { key: 'about', label: '关于' },
   { key: 'journal', label: '碎碎念' },
+  { key: 'user', label: '用户' },
 ]
 const LAST_PAGE = PAGES.length - 1
 
@@ -202,7 +215,8 @@ const identitiesText = computed(() => {
   const list = auth.user?.identities || []
   return list.length ? list.map(identityLabel).join(' · ') : '还没有身份'
 })
-const page = ref(0) // 0 首页 / 1 服务 / 2 用户 / 3 关于 / 4 碎碎念
+const page = ref(0) // 0 首页 / 1 服务 / 2 关于 / 3 碎碎念 / 4 用户（最后一屏）
+const isAuthenticated = computed(() => auth.isAuthenticated)
 const services = ref([])
 const servicesError = ref('')
 const progress = ref(0) // 第一屏画框的展开进度
@@ -364,7 +378,7 @@ function goPrev() {
 /* ---------- 输入 ---------- */
 
 /**
- * 第四、第五屏的内容高于一屏，屏内单独滚动（IMPLEMENTATION §8.1）。
+ * 关于与碎碎念两屏的内容高于一屏，屏内单独滚动（IMPLEMENTATION §8.1）。
  * 指针在可滚区域里、且该方向还滚得动时，把手势交还给原生滚动；
  * 滚到边界后继续滚，才当成一次翻屏。
  */
@@ -435,6 +449,7 @@ function onKey(event) {
 }
 
 async function loadServices() {
+  if (!isAuthenticated.value) return
   try {
     services.value = (await getServices()) || []
     // 服务变少时（授权被收回）别停在空页上
@@ -451,6 +466,10 @@ function openService(item) {
   if (!item?.url) return
   if (item.url.startsWith('/')) router.push(item.url)
   else window.open(item.url, '_blank', 'noopener')
+}
+
+function goLogin() {
+  router.push({ name: 'login', query: { redirect: '/' } })
 }
 
 function onQuit() {
@@ -679,14 +698,14 @@ onBeforeUnmount(() => {
   bottom: 12vh;
 }
 
-/* 第四、第五屏：内容自己带内边距与滚动，section 只负责给满高度 */
+/* 关于、碎碎念两屏：内容自己带内边距与滚动，section 只负责给满高度 */
 .rest--author,
 .rest--journal {
   padding: 0 clamp(20px, 8vw, 128px);
   justify-content: stretch;
 }
 
-/* 第四、第五屏的底图：压成淡墨，正片叠底融进纸色，不抢正文 */
+/* 关于、碎碎念两屏的底图：压成淡墨，正片叠底融进纸色，不抢正文 */
 .screenbg {
   position: absolute;
   inset: 0;
@@ -702,12 +721,12 @@ onBeforeUnmount(() => {
   filter: saturate(0.8) contrast(0.5) brightness(1.08);
 }
 
-/* 第四屏两栏都是字，底图只当纸纹，压到最淡 */
+/* 关于屏两栏都是字，底图只当纸纹，压到最淡 */
 .rest--author .screenbg {
   opacity: 0.26;
 }
 
-/* 第五屏字少，正文左侧压一层纸色薄雾，让字落在墙上 */
+/* 碎碎念屏字少，正文左侧压一层纸色薄雾，让字落在墙上 */
 .rest--journal::after {
   content: '';
   position: absolute;
@@ -723,7 +742,7 @@ onBeforeUnmount(() => {
   );
 }
 
-/* 第四、第五屏内容长，大号数字会压住正文，单独收小并挪到右下角外缘 */
+/* 关于、碎碎念两屏内容长，大号数字会压住正文，单独收小并挪到右下角外缘 */
 .rest--author .ghost,
 .rest--journal .ghost {
   right: 2vw;
@@ -774,6 +793,24 @@ onBeforeUnmount(() => {
   font-weight: 300;
   letter-spacing: 0.2em;
   color: rgba(62, 46, 34, 0.58);
+}
+
+/* 未登录提示下方的小入口：沿用手写细线与字距，不做弹窗打断翻屏 */
+.gate-btn {
+  padding: 8px 22px;
+  border: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: var(--ink-soft);
+  transition: color 200ms ease, border-color 200ms ease;
+}
+
+.gate-btn:hover,
+.gate-btn:focus-visible {
+  color: var(--ink);
+  border-color: rgba(62, 46, 34, 0.4);
 }
 
 /* ---------- 第二屏：服务 ---------- */

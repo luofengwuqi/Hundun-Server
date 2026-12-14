@@ -1093,15 +1093,17 @@ onBeforeUnmount(() => {
   opacity: 0.7;
 }
 
-/* 末项不是页面：比四个索引更小，配一个状态点区分「门」和「账户」 */
+/* 末项不是页面：用一条与「04 碎碎念」等宽的上边框隔开，名字在线下方居中 */
 .index__account {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  margin-top: 8px;
-  padding: 4px 0 4px 10px;
+  justify-self: stretch;
+  margin-top: 2px;
+  padding: 8px 0;
   border: 0;
-  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   background: none;
   font: inherit;
   font-size: 11px;
@@ -1299,9 +1301,11 @@ onBeforeUnmount(() => {
     gap: 12px;
   }
 
+  /* 手机上横排，上边框和留白都收掉，靠索引间距分隔 */
   .index__account {
     margin-top: 0;
-    padding-left: 8px;
+    padding: 0;
+    border-top: 0;
     font-size: 10px;
   }
 

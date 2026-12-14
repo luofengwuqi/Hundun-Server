@@ -25,28 +25,29 @@ const stack = [
 
 const works = [
   {
-    name: '馄饨骨架',
+    name: 'Hundun Bone',
     tag: '手写',
     href: 'https://github.com/luofengwuqi/Hundun-Bone',
     desc: '后台管理系统骨架。Spring Boot + MyBatis + MySQL + Redis + JWT，文件走 OSS，邮件走 SMTP。设计上想兼顾两件事：让用户尽量自由，也别让程序太脆弱',
+  },
+  {
+    name: 'Hundun Desktop',
+    tag: 'Electron 28 + Vue 3',
+    href: 'https://github.com/luofengwuqi/Hundun-Desktop',
+    desc: '复古像素风桌面工具，母程序 + 卡带式子程序，功能做成卡带，插上就用',
+  },
+  {
+    name: 'Hundun Server',
+    tag: '',
+    href: 'https://github.com/luofengwuqi/Hundun-Server',
+    // 描述待定：先留空，模板里 v-if 会跳过空描述
+    desc: '',
   },
   {
     name: '拾物馆',
     tag: '团队 5 人 · 我负责后端',
     href: 'https://github.com/kumu314/Museum-of-Old-Objects-and-Memories',
     desc: '把旧物做成可以分享的线上纪念展。上传照片与讲述，生成 3D 模型和展签草稿，确认后发布成一条需登录的参观链接。Next.js 16 + TypeScript + PostgreSQL 18',
-  },
-  {
-    name: '馄饨 Desktop',
-    tag: 'Electron 28 + Vue 3',
-    href: 'https://github.com/luofengwuqi/Hundun-Desktop',
-    desc: '复古像素风桌面工具，母程序 + 卡带式子程序，功能做成卡带，插上就用',
-  },
-  {
-    name: '这台服务器',
-    tag: '',
-    href: 'https://github.com/luofengwuqi/Hundun-Server',
-    desc: '闲鱼淘的旧件自己组，Docker 自己部署，不租云',
   },
 ]
 
@@ -63,8 +64,7 @@ const honors = [
         <span class="rule" aria-hidden="true"></span>
         <p class="eyebrow">关于作者</p>
         <h2 class="name">芜柒</h2>
-        <p class="lede">主要写 Java 后端。前端和桌面也能自己来，所以东西从数据库到界面，基本是一个人走完的。</p>
-        <p class="lede lede--thin">现在再加一层：我定架构和标准，AI 帮我铺实现。</p>
+        <p class="lede">音乐区最失败的程序媛</p>
       </header>
 
       <div class="cols">
@@ -121,7 +121,7 @@ const honors = [
                   <span v-if="item.tag" class="works__tag mono">{{ item.tag }}</span>
                   <span class="works__go mono" aria-hidden="true">↗</span>
                 </p>
-                <p class="works__desc">{{ item.desc }}</p>
+                <p v-if="item.desc" class="works__desc">{{ item.desc }}</p>
               </a>
             </li>
           </ul>
@@ -374,7 +374,7 @@ const honors = [
 .socials {
   display: flex;
   align-items: center;
-  gap: clamp(14px, 1.8vw, 24px);
+  gap: clamp(16px, 2vw, 28px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -383,8 +383,8 @@ const honors = [
 .socials__a {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border: 1px solid rgba(62, 46, 34, 0.12);
   border-radius: 50%;
   text-decoration: none;
@@ -394,8 +394,8 @@ const honors = [
 }
 
 .socials__a img {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   opacity: 0.55;
   transition: opacity 0.3s ease;
 }

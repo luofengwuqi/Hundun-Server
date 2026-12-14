@@ -134,7 +134,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { createAbout, deleteAbout, listAbout, patchAbout, updateAbout } from '@/api/admin'
+import { createAbout, deleteAbout, listAbout, patchAbout, updateAbout } from '@/api/aboutAdmin'
 
 const SECTIONS = [
   { kind: 'honors', label: '荣誉', hint: '按年份与内容展示在关于屏左栏' },

@@ -110,9 +110,16 @@
         <span v-if="codeHint" class="field__hint">{{ codeHint }}</span>
       </div>
 
-      <button type="submit" class="submit" :disabled="auth.pending">
-        {{ auth.pending ? '正在进入…' : '登录' }}
-      </button>
+      <div class="actions">
+        <button type="submit" class="submit" :disabled="auth.pending">
+          {{ auth.pending ? '正在进入…' : '登录' }}
+        </button>
+        <!-- 不登录也能看门厅：走站内路由，不写死域名 -->
+        <button type="button" class="guest" @click="enterAsGuest">
+          <span class="guest__text">以游客身份进入</span>
+          <span class="guest__arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
     </form>
 
     <p class="foot">
@@ -211,6 +218,11 @@ async function submit() {
   } catch (error) {
     formError.value = error.message
   }
+}
+
+// 游客入口只回首页：即使带着 redirect=/admin 也不去，避免被守卫弹回后来回跳
+function enterAsGuest() {
+  router.replace('/')
 }
 
 async function sendCode() {
@@ -392,9 +404,16 @@ async function sendCode() {
   opacity: 0.6;
 }
 
-.submit {
-  justify-self: start;
+/* 登录与游客入口同一行：主按钮在左，次要出口在右 */
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: clamp(14px, 1.6vw, 22px);
   margin-top: 4px;
+}
+
+.submit {
   padding: 14px 46px;
   border: 1px solid rgba(62, 46, 34, 0.32);
   border-radius: 0;
@@ -417,6 +436,46 @@ async function sendCode() {
 .submit:disabled {
   color: rgba(62, 46, 34, 0.4);
   border-color: var(--line);
+}
+
+/* 游客入口：做成按钮，但比主按钮轻一档——细边框 + 淡文字，不抢登录 */
+.guest {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border: 1px solid rgba(62, 46, 34, 0.18);
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+  white-space: nowrap;
+  color: rgba(62, 46, 34, 0.58);
+  transition:
+    color 240ms ease,
+    border-color 240ms ease,
+    background-color 240ms ease;
+}
+
+.guest:hover,
+.guest:focus-visible {
+  color: var(--ink);
+  border-color: rgba(62, 46, 34, 0.45);
+  background: rgba(62, 46, 34, 0.03);
+}
+
+.guest__arrow {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-indent: 0;
+  transition: transform 260ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.guest:hover .guest__arrow,
+.guest:focus-visible .guest__arrow {
+  transform: translateX(5px);
 }
 
 .foot__link {
@@ -444,14 +503,28 @@ async function sendCode() {
 .tab:focus-visible,
 .field__input:focus-visible,
 .field__toggle:focus-visible,
-.submit:focus-visible {
+.submit:focus-visible,
+.guest:focus-visible {
   outline: 1px solid rgba(62, 46, 34, 0.4);
   outline-offset: 4px;
 }
 
+/* 窄屏只把字号再收一档，内边距沿用桌面值保证两按钮同高 */
+@media (max-width: 720px) {
+  .actions {
+    gap: 12px;
+  }
+
+  .guest {
+    font-size: 11px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tab::after,
-  .submit {
+  .submit,
+  .guest,
+  .guest__arrow {
     transition: none;
   }
 }

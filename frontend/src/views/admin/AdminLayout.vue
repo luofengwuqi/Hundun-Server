@@ -6,11 +6,12 @@ import ServicePanel from '@/views/admin/component/ServicePanel.vue'
 import InviteAdmin from '@/views/admin/component/InviteAdmin.vue'
 import ContentPanel from '@/views/admin/component/ContentPanel.vue'
 import OperationPanel from '@/views/admin/component/OperationPanel.vue'
+import AboutPanel from '@/views/admin/component/AboutPanel.vue'
 
 const header = ref('用户管理');
 const menu = ref(0);
-// 服务管理插在用户管理后面：都是运维日常动作
-const menuItems = ['用户管理','服务','邀请用户','文章管理','操作记录']
+// 关于页内容管理放在操作记录之后
+const menuItems = ['用户管理','服务','邀请用户','文章管理','操作记录','关于页']
 
 const changeMenu = (index) => {
   // console.log('切换菜单:', index);
@@ -35,6 +36,7 @@ const changeMenu = (index) => {
             <div v-else-if="menu===2" key="invite"><InviteAdmin/></div>
             <div v-else-if="menu===3" key="content"><ContentPanel/></div>
             <div v-else-if="menu===4" key="operation"><OperationPanel/></div>
+            <div v-else-if="menu===5" key="about"><AboutPanel/></div>
           </transition>
           <!--     TODO:这里日后会放管理员的其他功能组件     -->
         </el-main>

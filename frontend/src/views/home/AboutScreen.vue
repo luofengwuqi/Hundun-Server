@@ -1,7 +1,10 @@
 <script setup>
+import { onMounted, ref } from 'vue'
 import LogoLoop from '@/components/LogoLoop.vue'
+import { getAbout } from '@/api/about'
 
-const socials = [
+// 写死常量作为接口失败 / 空数据 / 字段缺失时的兜底，保证公开屏永不白屏
+const socials = ref([
   { src: '/logos/github.svg', alt: 'GitHub', title: 'GitHub', href: 'https://github.com/luofengwuqi' },
   { src: '/logos/gitee.svg', alt: 'Gitee', title: 'Gitee', href: 'https://gitee.com/luofengwuqi' },
   {
@@ -10,7 +13,7 @@ const socials = [
     title: 'bilibili',
     href: 'https://space.bilibili.com/621178064',
   },
-]
+])
 
 const stack = [
   { src: '/logos/java.svg', alt: 'Java' },
@@ -23,7 +26,7 @@ const stack = [
   { src: '/logos/git.svg', alt: 'Git' },
 ]
 
-const works = [
+const works = ref([
   {
     name: 'Hundun Bone',
     tag: '手写',
@@ -49,12 +52,58 @@ const works = [
     href: 'https://github.com/kumu314/Museum-of-Old-Objects-and-Memories',
     desc: '把旧物做成可以分享的线上纪念展。上传照片与讲述，生成 3D 模型和展签草稿，确认后发布成一条需登录的参观链接。Next.js 16 + TypeScript + PostgreSQL 18',
   },
-]
+])
 
-const honors = [
+const honors = ref([
   { year: '2026', text: '「挑战杯」河南省大学生创业计划竞赛 · 金奖（团队）' },
   { year: '2026', text: 'WaytoAGI 1024 超能 Coding 周末 · 优秀作品奖｜作品《拾物馆》，两天从想法做到能跑' },
-]
+])
+
+/**
+ * 接口数据 → 页面渲染形状。逐项检查必需字段，任何一项缺失就整组回退到写死常量。
+ * 图标 src 直接用接口的 icon_url，不做额外转换。
+ */
+function useRemoteData(data) {
+  if (!data || typeof data !== 'object') return false
+  const nextHonors = Array.isArray(data.honors) ? data.honors : null
+  const nextWorks = Array.isArray(data.works) ? data.works : null
+  const nextSocials = Array.isArray(data.socials) ? data.socials : null
+  if (!nextHonors || !nextWorks || !nextSocials) return false
+
+  const goodHonors = nextHonors.every((h) => h && typeof h.year === 'string' && typeof h.text === 'string')
+  const goodWorks = nextWorks.every((w) => w && typeof w.name === 'string' && typeof w.href === 'string'
+    && (w.tag == null || typeof w.tag === 'string') && (w.description == null || typeof w.description === 'string'))
+  const goodSocials = nextSocials.every((s) => s && typeof s.title === 'string' && typeof s.alt === 'string'
+    && typeof s.iconUrl === 'string' && typeof s.href === 'string')
+
+  if (!goodHonors || !goodWorks || !goodSocials) return false
+
+  // 空数组也算「返回空」，保留兜底数据，不显示空白区块
+  if (!nextHonors.length || !nextWorks.length || !nextSocials.length) return false
+
+  honors.value = nextHonors.map((h) => ({ year: h.year, text: h.text }))
+  works.value = nextWorks.map((w) => ({
+    name: w.name,
+    tag: w.tag || '',
+    href: w.href,
+    desc: w.description || '',
+  }))
+  socials.value = nextSocials.map((s) => ({
+    src: s.iconUrl,
+    alt: s.alt,
+    title: s.title,
+    href: s.href,
+  }))
+  return true
+}
+
+onMounted(async () => {
+  try {
+    useRemoteData(await getAbout())
+  } catch {
+    // 接口失败时静默保留写死常量
+  }
+})
 </script>
 
 <template>

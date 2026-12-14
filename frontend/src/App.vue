@@ -1,11 +1,13 @@
 <template>
   <RouterView />
+  <RouteTransition />
   <ToastHost />
 </template>
 
 <script setup>
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
+import RouteTransition from '@/components/RouteTransition.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { SESSION_EXPIRED_EVENT } from '@/api/http'
 import { useToastStore } from '@/stores/toast'

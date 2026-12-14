@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useNavigationStore } from '@/stores/navigation'
 import { getToken } from '@/api/session'
 import LoginView from '@/views/LoginView.vue'
 import HomeView from '@/views/HomeView.vue'
@@ -46,32 +47,49 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  const auth = useAuthStore()
+  const nav = useNavigationStore()
+  const attempt = nav.start()
 
-  // 刚刷新页面：先确认 token 还有效、拿到身份，再决定放不放行
-  if (getToken() && !auth.user) await auth.ensureUser()
+  try {
+    const auth = useAuthStore()
 
-  // 需要登录的页面：未登录送回登录页，并记住原地址
-  if (to.meta.requiresAuth && !auth.isAuthenticated) {
-    return { name: 'login', query: { redirect: to.fullPath } }
+    // 刚刷新页面：先确认 token 还有效、拿到身份，再决定放不放行
+    if (getToken() && !auth.user) await auth.ensureUser()
+
+    // 需要登录的页面：未登录送回登录页，并记住原地址
+    if (to.meta.requiresAuth && !auth.isAuthenticated) {
+      return { name: 'login', query: { redirect: to.fullPath } }
+    }
+
+    // 已登录还去登录页：直接回门厅
+    if (to.meta.guestOnly && auth.isAuthenticated) {
+      return { name: 'home' }
+    }
+
+    // 管理页只给 ADMIN；这里只是体验层的门，真正的 403 由接口给
+    if (to.meta.adminOnly && !auth.isAdmin) {
+      return { name: 'home' }
+    }
+
+    return true
+  } catch (error) {
+    // 守卫自身出错（例如 /api/me 抛出未捕获异常）：停在失败态，不无限转
+    nav.fail('服务台没能接上，请重试。', to.fullPath, attempt)
+    return false
   }
-
-  // 已登录还去登录页：直接回门厅
-  if (to.meta.guestOnly && auth.isAuthenticated) {
-    return { name: 'home' }
-  }
-
-  // 管理页只给 ADMIN；这里只是体验层的门，真正的 403 由接口给
-  if (to.meta.adminOnly && !auth.isAdmin) {
-    return { name: 'home' }
-  }
-
-  return true
 })
 
 router.afterEach((to) => {
   const title = to.meta?.title
   document.title = title ? `${title} · Hundun Server` : 'Hundun Server'
+  // 守卫 start 到这里覆盖整段等待：ensureUser() + 异步路由 chunk 解析。
+  // 守卫重定向会另起一轮并再 start()，故这里按「当前轮次」收尾即可。
+  useNavigationStore().finish()
+})
+
+router.onError((error, to) => {
+  // 动态 import 或守卫解析失败都走这里；失败态保留目标，供重试按钮使用
+  useNavigationStore().fail('这一段路暂时没铺好，请重试。', to.fullPath)
 })
 
 export default router

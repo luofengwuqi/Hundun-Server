@@ -179,7 +179,8 @@ function retry() {
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
-  transform: rotate(-14deg);
+  /* 整体上移：让印章底边止于同色红条上方，留出 >=24px 纸色间隙 */
+  transform: translateY(-96px) rotate(-14deg);
   /* 双线 + 缺口：内层用遮罩留出两处断口，模仿套印盖章 */
   box-shadow: inset 0 0 0 5px var(--c-card), inset 0 0 0 7px var(--c-primary-soft);
   -webkit-mask-image: conic-gradient(

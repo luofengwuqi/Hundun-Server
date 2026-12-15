@@ -938,12 +938,13 @@ onBeforeUnmount(() => {
     background-color 240ms ease;
 }
 
+/* 贴紧服务列表两侧：跟 .rest 的横向 padding 联动，不贴浏览器窗口边缘 */
 .pager__btn--prev {
-  left: clamp(8px, 1.4vw, 20px);
+  left: max(12px, calc(clamp(20px, 8vw, 128px) - 40px));
 }
 
 .pager__btn--next {
-  right: clamp(8px, 1.4vw, 20px);
+  right: max(12px, calc(clamp(20px, 8vw, 128px) - 40px));
 }
 
 .pager__chev {

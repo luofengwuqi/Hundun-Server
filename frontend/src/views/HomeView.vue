@@ -943,8 +943,10 @@ onBeforeUnmount(() => {
   left: max(12px, calc(clamp(20px, 8vw, 128px) - 40px));
 }
 
+/* 下一页贴服务列表的实际右缘（列表 max-width 是 min(46vw,700px)），不贴窗口右边 */
 .pager__btn--next {
-  right: max(12px, calc(clamp(20px, 8vw, 128px) - 40px));
+  right: auto;
+  left: calc(clamp(20px, 8vw, 128px) + min(46vw, 700px) + 12px);
 }
 
 .pager__chev {

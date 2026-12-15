@@ -176,8 +176,6 @@ onMounted(async () => {
           </ul>
         </section>
       </div>
-
-      <p class="closing">这些项目由我起意、我定架构，AI 帮着把代码铺开。慢，但都跑得起来。</p>
     </div>
   </div>
 </template>
@@ -458,15 +456,6 @@ onMounted(async () => {
 .socials__a:hover img,
 .socials__a:focus-visible img {
   opacity: 0.95;
-}
-
-.closing {
-  margin: 0;
-  padding-top: 8px;
-  font-size: 12.5px;
-  font-weight: 300;
-  letter-spacing: 0.14em;
-  color: rgba(62, 46, 34, 0.48);
 }
 
 @media (max-width: 900px) {

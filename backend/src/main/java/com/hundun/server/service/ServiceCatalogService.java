@@ -6,6 +6,7 @@ import com.hundun.server.user.IdentityType;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -43,8 +44,12 @@ public class ServiceCatalogService {
             grants.put(grant.getServiceId(), grant.getAllow() == null ? 0 : grant.getAllow());
         }
 
+        // 先按 sort_order 升序，再把筹备中的整体挪到末尾：
+        // preparing 不可点，排在可用服务后面才不让入口区被"看得见点不动"占住。
         List<Service> all = serviceMapper.selectList(
                 new LambdaQueryWrapper<Service>().orderByAsc(Service::getSortOrder));
+        all.sort(Comparator.comparingInt(
+                (Service s) -> "preparing".equalsIgnoreCase(s.getStatus()) ? 1 : 0));
         List<ServiceView> visible = new ArrayList<>();
         for (Service service : all) {
             if (isVisible(service, categories, grants, user.isAdmin())) {

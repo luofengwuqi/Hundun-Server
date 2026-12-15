@@ -916,10 +916,11 @@ onBeforeUnmount(() => {
 
 /* ---------- 第二屏：翻页条 ---------- */
 
-/* 两侧各一根细条，纵向排页码；条数没超一屏就不出现 */
+/* 两侧各一根细条，纵向排页码；桌面端贴左右边垂直居中 */
 .pager__btn {
   position: absolute;
-  top: 34%;
+  top: 50%;
+  transform: translateY(-50%);
   z-index: 3;
   display: grid;
   place-items: center;
@@ -1230,31 +1231,9 @@ onBeforeUnmount(() => {
     display: none;
   }
 
-  /* 手机上翻页条贴边收窄，别压住服务名 */
-  .pager__btn {
-    top: 30%;
-    width: 22px;
-    height: 118px;
-    gap: 8px;
-    border-color: rgba(62, 46, 34, 0.1);
-    background: rgba(251, 242, 223, 0.22);
-  }
-
-  .pager__btn--prev {
-    left: 4px;
-  }
-
-  .pager__btn--next {
-    right: 4px;
-  }
-
-  .pager__chev {
-    font-size: 13px;
-  }
-
-  .pager__i {
-    font-size: 8px;
-    letter-spacing: 0.1em;
+  /* 手机端不设服务翻页（用户 2026-12-14 明确要求），整组隐藏 */
+  .pager {
+    display: none;
   }
 
   .ghost {

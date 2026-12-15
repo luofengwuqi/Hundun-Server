@@ -8,7 +8,9 @@
     aria-live="polite"
     :aria-busy="isBusy ? 'true' : undefined"
   >
-    <div v-if="isBusy" class="nav-veil__center">
+    <!-- 失败态只由 nav.error 决定；淡出期间 isBusy 已 false 但 error 仍为空，
+         若用 v-else 判断会把正常收尾误显示成「加载失败」 -->
+    <div v-if="!isFailed" class="nav-veil__center">
       <span class="nav-veil__spinner" aria-hidden="true"></span>
       <p class="nav-veil__text">Loading...</p>
     </div>
@@ -39,6 +41,7 @@ const leaving = ref(false)
 let hideTimer = 0
 
 const visible = computed(() => nav.pending || Boolean(nav.error) || shown.value)
+const isFailed = computed(() => Boolean(nav.error))
 
 watch(
   () => nav.pending,

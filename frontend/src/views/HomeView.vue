@@ -732,8 +732,9 @@ onBeforeUnmount(() => {
   /* 暂时用原图：正片叠底把图自带纸色融进底，等手改的图换上来再调 */
   opacity: 0.34;
   mix-blend-mode: multiply;
-  /* 压低对比度：线条从墨黑变铅笔灰，浓度不用再靠降透明度来削 */
-  filter: saturate(0.8) contrast(0.5) brightness(1.08);
+  /* 压低对比度：线条从墨黑变铅笔灰。brightness 1.4 是把底图提亮回纸色，
+     否则 multiply 正片叠底会把整屏压灰（实测 236,227,209 vs 纸色 251,242,223） */
+  filter: saturate(0.8) contrast(0.5) brightness(1.4);
 }
 
 /* 关于屏两栏都是字，底图只当纸纹，压到最淡 */

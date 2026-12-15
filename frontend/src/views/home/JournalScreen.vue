@@ -47,7 +47,7 @@ function isEmpty(type) {
       <header class="head">
         <hr class="rule" />
         <p class="eyebrow">第四屏</p>
-        <h2 class="title">芜柒的碎碎念</h2>
+        <h2 class="title">乱七八糟的随笔...</h2>
       </header>
 
       <nav class="tabs" aria-label="内容分区">

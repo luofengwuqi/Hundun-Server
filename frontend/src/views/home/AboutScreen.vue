@@ -3,7 +3,8 @@ import { onMounted, ref } from 'vue'
 import LogoLoop from '@/components/LogoLoop.vue'
 import { getAbout } from '@/api/about'
 
-// 写死常量作为接口失败 / 空数据 / 字段缺失时的兜底，保证公开屏永不白屏
+const loading = ref(true)
+
 const socials = ref([
   { src: '/logos/github.svg', alt: 'GitHub', title: 'GitHub', href: 'https://github.com/luofengwuqi' },
   { src: '/logos/gitee.svg', alt: 'Gitee', title: 'Gitee', href: 'https://gitee.com/luofengwuqi' },
@@ -59,42 +60,35 @@ const honors = ref([
   { year: '2026', text: 'WaytoAGI 1024 超能 Coding 周末 · 优秀作品奖｜作品《拾物馆》，两天从想法做到能跑' },
 ])
 
-/**
- * 接口数据 → 页面渲染形状。逐项检查必需字段，任何一项缺失就整组回退到写死常量。
- * 图标 src 直接用接口的 icon_url，不做额外转换。
- */
 function useRemoteData(data) {
-  if (!data || typeof data !== 'object') return false
+  if (!data || typeof data !== 'object') return
   const nextHonors = Array.isArray(data.honors) ? data.honors : null
   const nextWorks = Array.isArray(data.works) ? data.works : null
   const nextSocials = Array.isArray(data.socials) ? data.socials : null
-  if (!nextHonors || !nextWorks || !nextSocials) return false
 
-  const goodHonors = nextHonors.every((h) => h && typeof h.year === 'string' && typeof h.text === 'string')
-  const goodWorks = nextWorks.every((w) => w && typeof w.name === 'string' && typeof w.href === 'string'
-    && (w.tag == null || typeof w.tag === 'string') && (w.description == null || typeof w.description === 'string'))
-  const goodSocials = nextSocials.every((s) => s && typeof s.title === 'string' && typeof s.alt === 'string'
-    && typeof s.iconUrl === 'string' && typeof s.href === 'string')
+  if (nextHonors?.every((honor) => honor && typeof honor.year === 'string' && typeof honor.text === 'string')) {
+    honors.value = nextHonors.map((honor) => ({ year: honor.year, text: honor.text }))
+  }
 
-  if (!goodHonors || !goodWorks || !goodSocials) return false
+  if (nextWorks?.every((work) => work && typeof work.name === 'string' && typeof work.href === 'string'
+    && (work.tag == null || typeof work.tag === 'string') && (work.description == null || typeof work.description === 'string'))) {
+    works.value = nextWorks.map((work) => ({
+      name: work.name,
+      tag: work.tag || '',
+      href: work.href,
+      desc: work.description || '',
+    }))
+  }
 
-  // 空数组也算「返回空」，保留兜底数据，不显示空白区块
-  if (!nextHonors.length || !nextWorks.length || !nextSocials.length) return false
-
-  honors.value = nextHonors.map((h) => ({ year: h.year, text: h.text }))
-  works.value = nextWorks.map((w) => ({
-    name: w.name,
-    tag: w.tag || '',
-    href: w.href,
-    desc: w.description || '',
-  }))
-  socials.value = nextSocials.map((s) => ({
-    src: s.iconUrl,
-    alt: s.alt,
-    title: s.title,
-    href: s.href,
-  }))
-  return true
+  if (nextSocials?.every((social) => social && typeof social.title === 'string' && typeof social.alt === 'string'
+    && typeof social.iconUrl === 'string' && typeof social.href === 'string')) {
+    socials.value = nextSocials.map((social) => ({
+      src: social.iconUrl,
+      alt: social.alt,
+      title: social.title,
+      href: social.href,
+    }))
+  }
 }
 
 onMounted(async () => {
@@ -102,13 +96,15 @@ onMounted(async () => {
     useRemoteData(await getAbout())
   } catch {
     // 接口失败时静默保留写死常量
+  } finally {
+    loading.value = false
   }
 })
 </script>
 
 <template>
   <div class="pane" data-scroll>
-    <div class="about">
+    <div class="about" :aria-busy="loading">
       <header class="head">
         <span class="rule" aria-hidden="true"></span>
         <p class="eyebrow">关于作者</p>
@@ -119,7 +115,7 @@ onMounted(async () => {
       <div class="cols">
         <!-- 左列：荣誉、联系、工具，像书页的页边栏 -->
         <div class="col col--side">
-          <section class="block">
+          <section v-if="!loading && honors.length" class="block">
             <h3 class="block__h">荣誉</h3>
             <ul class="honors">
               <li v-for="item in honors" :key="item.text" class="honors__li">
@@ -129,7 +125,7 @@ onMounted(async () => {
             </ul>
           </section>
 
-          <section class="block">
+          <section v-if="!loading && socials.length" class="block">
             <h3 class="block__h">在别处找到我</h3>
             <ul class="socials">
               <li v-for="item in socials" :key="item.alt" class="socials__li">
@@ -154,7 +150,7 @@ onMounted(async () => {
         </div>
 
         <!-- 右列：作品，占主要阅读区 -->
-        <section class="col col--main">
+        <section v-if="!loading && works.length" class="col col--main">
           <h3 class="block__h">做过的事</h3>
           <ul class="works">
             <li v-for="item in works" :key="item.name" class="works__li">

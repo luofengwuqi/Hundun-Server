@@ -10,6 +10,7 @@ import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
 import com.hundun.server.common.RequestUtil;
+import com.hundun.server.common.UrlValidator;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +28,15 @@ public class AboutService {
     private final AboutWorkMapper workMapper;
     private final AboutSocialMapper socialMapper;
     private final AdminLogWriter logWriter;
+    private final RequestUtil requestUtil;
 
     public AboutService(AboutHonorMapper honorMapper, AboutWorkMapper workMapper,
-                        AboutSocialMapper socialMapper, AdminLogWriter logWriter) {
+                        AboutSocialMapper socialMapper, AdminLogWriter logWriter, RequestUtil requestUtil) {
         this.honorMapper = honorMapper;
         this.workMapper = workMapper;
         this.socialMapper = socialMapper;
         this.logWriter = logWriter;
+        this.requestUtil = requestUtil;
     }
 
     /* ---------- 公开侧 ---------- */
@@ -245,16 +248,11 @@ public class AboutService {
         return value.trim();
     }
 
-    /** URL 宽松校验：允许站内路径（/ 开头）或 http(s):// 开头。 */
     private String requireUrl(String value, String message) {
         String url = require(value, message);
-        if (!url.startsWith("/") && !url.matches("(?i)^https?://\\S+$")) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "地址需以 / 或 http(s):// 开头");
-        }
-        return url;
+        return UrlValidator.requireWebUrl(url);
     }
 
-    /** 图标可以是站内路径或完整 URL，宽松校验同上。 */
     private String requireIcon(String value) {
         return requireUrl(value, "图标路径不能为空");
     }
@@ -275,6 +273,6 @@ public class AboutService {
             case SOCIALS -> view.title();
         };
         logWriter.write(actor, "ABOUT_" + action, kind.name().toLowerCase() + "#" + id,
-                label == null ? "" : label, RequestUtil.clientIp(http));
+                label == null ? "" : label, requestUtil.clientIp(http));
     }
 }

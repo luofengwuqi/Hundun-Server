@@ -22,6 +22,8 @@ public class AppProperties {
     @NotBlank(message = "APP_ORIGIN 必填")
     private String origin;
 
+    private String trustedProxyIps = "";
+
     @Valid
     private Jwt jwt = new Jwt();
 

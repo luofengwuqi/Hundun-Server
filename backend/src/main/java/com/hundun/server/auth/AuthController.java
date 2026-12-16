@@ -27,51 +27,54 @@ public class AuthController {
 
     private final AuthService authService;
     private final EmailCodeService emailCodeService;
+    private final RequestUtil requestUtil;
 
-    public AuthController(AuthService authService, EmailCodeService emailCodeService) {
+    public AuthController(AuthService authService, EmailCodeService emailCodeService, RequestUtil requestUtil) {
         this.authService = authService;
         this.emailCodeService = emailCodeService;
+        this.requestUtil = requestUtil;
     }
 
     @PostMapping("/register")
-    public ApiResponse<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ApiResponse.ok(authService.register(request));
+    public ApiResponse<AuthResponse> register(@Valid @RequestBody RegisterRequest request,
+                                               HttpServletRequest httpRequest) {
+        return ApiResponse.ok(authService.register(request, requestUtil.clientIp(httpRequest)));
     }
 
     @PostMapping("/login/username")
     public ApiResponse<AuthResponse> loginByUsername(@Valid @RequestBody UsernameLoginRequest request,
                                                      HttpServletRequest httpRequest) {
-        return ApiResponse.ok(authService.loginByUsername(request, RequestUtil.clientIp(httpRequest)));
+        return ApiResponse.ok(authService.loginByUsername(request, requestUtil.clientIp(httpRequest)));
     }
 
     @PostMapping("/login/phone")
     public ApiResponse<AuthResponse> loginByPhone(@Valid @RequestBody PhoneLoginRequest request,
                                                   HttpServletRequest httpRequest) {
-        return ApiResponse.ok(authService.loginByPhone(request, RequestUtil.clientIp(httpRequest)));
+        return ApiResponse.ok(authService.loginByPhone(request, requestUtil.clientIp(httpRequest)));
     }
 
     @PostMapping("/login/email")
     public ApiResponse<AuthResponse> loginByEmail(@Valid @RequestBody EmailLoginRequest request,
                                                   HttpServletRequest httpRequest) {
-        return ApiResponse.ok(authService.loginByEmail(request, RequestUtil.clientIp(httpRequest)));
+        return ApiResponse.ok(authService.loginByEmail(request, requestUtil.clientIp(httpRequest)));
     }
 
     @PostMapping("/login/email-code")
     public ApiResponse<AuthResponse> loginByEmailCode(@Valid @RequestBody EmailCodeLoginRequest request,
                                                       HttpServletRequest httpRequest) {
-        return ApiResponse.ok(authService.loginByEmailCode(request, RequestUtil.clientIp(httpRequest)));
+        return ApiResponse.ok(authService.loginByEmailCode(request, requestUtil.clientIp(httpRequest)));
     }
 
     @PostMapping("/email-code/send")
     public ApiResponse<Void> sendEmailCode(@Valid @RequestBody SendEmailCodeRequest request,
                                            HttpServletRequest httpRequest) {
-        emailCodeService.sendCode(request.email(), RequestUtil.clientIp(httpRequest));
+        emailCodeService.sendCode(request.email(), requestUtil.clientIp(httpRequest));
         return ApiResponse.ok();
     }
 
     @PostMapping("/logout")
-    public ApiResponse<Void> logout() {
-        authService.logout(CurrentUser.require().id());
+    public ApiResponse<Void> logout(HttpServletRequest request) {
+        authService.logout(CurrentUser.require().id(), AuthFilter.extractBearer(request));
         return ApiResponse.ok();
     }
 }

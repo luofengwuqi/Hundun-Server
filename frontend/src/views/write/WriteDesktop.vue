@@ -35,8 +35,57 @@
           spellcheck="true"
           :disabled="publishing"
         ></textarea>
+        <div class="write-desk__photos" aria-label="添加图片">
+          <figure v-for="image in images" :key="image.id" class="write-desk__photo">
+            <img :src="image.previewUrl" alt="待发布图片预览" />
+            <span v-if="image.status === 'queued' || image.status === 'uploading'" class="write-desk__photo-status">
+              {{ image.status === 'queued' ? '等待上传' : '上传中' }}
+            </span>
+            <button
+              v-if="image.status === 'failed'"
+              class="write-desk__photo-retry"
+              type="button"
+              :disabled="publishing"
+              @click="retryImage(image.id)"
+            >
+              重试上传
+            </button>
+            <button
+              class="write-desk__photo-remove"
+              type="button"
+              :disabled="publishing"
+              :aria-label="`移除第 ${images.indexOf(image) + 1} 张图片`"
+              @click="removeImage(image.id)"
+            >
+              ×
+            </button>
+          </figure>
+          <button
+            v-if="canAddImages"
+            class="write-desk__photo-add"
+            type="button"
+            :disabled="publishing"
+            @click="choosePhotos"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7.5h3l1.5-2h7l1.5 2h3v11H4z" />
+              <circle cx="12" cy="13" r="3.5" />
+              <path d="M18 10h.01" />
+            </svg>
+            <span>添加照片</span>
+          </button>
+        </div>
+        <input
+          ref="photoInput"
+          class="sr-only"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          :disabled="publishing"
+          @change="selectImages"
+        />
         <div class="write-desk__foot">
-          <span>无标题 · {{ characterCount }} 字</span>
+          <span>{{ uploadingImages ? '图片正在上传…' : `公开可见 · ${characterCount} 字 · ${images.length}/${maxImages} 图` }}</span>
           <button class="write-desk__publish" type="button" :disabled="!canPublish" @click="publish">
             {{ publishing ? '正在发布…' : '发表碎碎念' }}
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg>
@@ -51,30 +100,50 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
 import { useThoughtComposer } from '@/composables/useThoughtComposer'
 
-const { content, publishing, canPublish, characterCount, today, publish, goBack } = useThoughtComposer()
+const photoInput = ref(null)
+const {
+  content,
+  images,
+  publishing,
+  canAddImages,
+  uploadingImages,
+  canPublish,
+  characterCount,
+  today,
+  maxImages,
+  selectImages,
+  retryImage,
+  removeImage,
+  publish,
+  goBack,
+} = useThoughtComposer()
+
+function choosePhotos() {
+  photoInput.value?.click()
+}
 </script>
 
 <style scoped>
 .write-desk {
-  --write-paper: #f0ede4;
-  --write-sheet: #fffdf7;
-  --write-ink: #1e3330;
-  --write-muted: #7f8880;
-  --write-line: #dedbd1;
-  --write-accent: #b64b36;
+  --write-paper: var(--c-bg);
+  --write-sheet: var(--c-card);
+  --write-ink: var(--c-text);
+  --write-muted: var(--c-text-2);
+  --write-line: var(--c-border);
+  --write-accent: var(--c-primary);
 
   position: relative;
   display: flex;
   min-height: 100vh;
   min-height: 100svh;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 18px clamp(34px, 6vw, 96px) 42px;
-  background:
-    radial-gradient(ellipse at 72% 64%, rgba(30, 51, 48, 0.06), transparent 42%),
-    var(--write-paper);
+  background: var(--write-paper);
   color: var(--write-ink);
   font-family: var(--font-body, sans-serif);
 }
@@ -86,7 +155,7 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
   align-items: center;
   justify-content: space-between;
   min-height: 52px;
-  border-bottom: 1px solid rgba(30, 51, 48, 0.17);
+  border-bottom: 1px solid var(--write-line);
 }
 
 .write-desk__back {
@@ -186,7 +255,7 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
   width: min(330px, 100%);
   margin-top: 85px;
   padding-top: 12px;
-  border-top: 1px solid rgba(30, 51, 48, 0.2);
+  border-top: 1px solid var(--write-line);
   color: var(--write-muted);
   font-size: 10px;
 }
@@ -194,13 +263,13 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
 .write-desk__paper {
   position: relative;
   display: flex;
-  min-height: 560px;
+  min-height: 620px;
   flex-direction: column;
   padding: 32px 38px 23px;
-  border: 1px solid rgba(30, 51, 48, 0.08);
-  border-radius: 3px;
+  border: 1px solid var(--write-line);
+  border-radius: var(--r-card);
   background: var(--write-sheet);
-  box-shadow: 0 28px 70px rgba(54, 57, 47, 0.1), 0 4px 12px rgba(54, 57, 47, 0.04);
+  box-shadow: var(--shadow-card);
 }
 
 .write-desk__paper::before {
@@ -208,8 +277,9 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
   inset: 0 auto 0 0;
   width: 3px;
   background: var(--write-accent);
+  border-radius: var(--r-card) 0 0 var(--r-card);
   content: '';
-  opacity: 0.76;
+  opacity: 0.7;
 }
 
 .write-desk__paper-head {
@@ -236,14 +306,14 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
 .write-desk__pill {
   padding: 6px 10px;
   border: 1px solid var(--write-line);
-  border-radius: 2px;
+  border-radius: var(--r-badge);
   color: var(--write-muted);
   font-size: 11px;
 }
 
 .write-desk__textarea {
   width: 100%;
-  min-height: 320px;
+  min-height: 210px;
   flex: 1;
   margin: 20px 0;
   padding: 0;
@@ -258,7 +328,7 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
 }
 
 .write-desk__textarea::placeholder {
-  color: #a1a69e;
+  color: var(--c-text-3);
 }
 
 .write-desk__textarea:focus-visible {
@@ -274,6 +344,96 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
   border-top: 1px dashed var(--write-line);
 }
 
+.write-desk__photos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 20px;
+}
+
+.write-desk__photo,
+.write-desk__photo-add {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  aspect-ratio: 1;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--write-paper);
+}
+
+.write-desk__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.write-desk__photo-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(43, 38, 34, 0.5);
+  color: white;
+  font-size: 12px;
+}
+
+.write-desk__photo-remove,
+.write-desk__photo-retry {
+  position: absolute;
+  display: grid;
+  min-width: 32px;
+  min-height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: rgba(43, 38, 34, 0.68);
+  color: white;
+}
+
+.write-desk__photo-remove {
+  top: 6px;
+  right: 6px;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.write-desk__photo-retry {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.write-desk__photo-add {
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 1px dashed var(--write-line);
+  color: var(--write-muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.write-desk__photo-add:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.write-desk__photo-add svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.4;
+}
+
 .write-desk__foot > span {
   color: var(--write-muted);
   font-size: 10px;
@@ -286,7 +446,7 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
   gap: 14px;
   padding: 0 18px;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--r-ctl);
   background: var(--write-accent);
   color: #fffdf7;
   cursor: pointer;
@@ -324,7 +484,7 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
   position: absolute;
   right: 5vw;
   bottom: -54px;
-  color: rgba(30, 51, 48, 0.045);
+  color: color-mix(in srgb, var(--write-ink) 5%, transparent);
   font-size: clamp(160px, 23vw, 360px);
   font-weight: 700;
   line-height: 1;
@@ -333,7 +493,7 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
 
 @media (max-width: 1100px) {
   .write-desk__layout {
-    grid-template-columns: minmax(210px, 0.8fr) minmax(430px, 1.2fr);
+    grid-template-columns: minmax(200px, 0.75fr) minmax(420px, 1.25fr);
     gap: 44px;
   }
 

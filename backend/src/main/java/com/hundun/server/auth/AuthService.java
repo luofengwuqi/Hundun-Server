@@ -24,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 /**
  * 注册与登录（IMPLEMENTATION §4/§7）。
@@ -34,6 +36,10 @@ public class AuthService {
 
     static final int LOGIN_LIMIT = 10;
     static final int LOGIN_WINDOW_SECONDS = 60;
+    static final int REGISTER_IP_LIMIT = 5;
+    static final int REGISTER_IP_WINDOW_SECONDS = 60;
+    static final int REGISTER_ACCOUNT_LIMIT = 3;
+    static final int REGISTER_ACCOUNT_WINDOW_SECONDS = 3600;
 
     private final UserMapper userMapper;
     private final IdentityMapper identityMapper;
@@ -43,6 +49,7 @@ public class AuthService {
     private final EmailCodeService emailCodeService;
     private final RateLimiter rateLimiter;
     private final PasswordEncoder passwordEncoder;
+    private final String dummyPasswordHash;
 
     public AuthService(UserMapper userMapper,
                        IdentityMapper identityMapper,
@@ -60,6 +67,7 @@ public class AuthService {
         this.emailCodeService = emailCodeService;
         this.rateLimiter = rateLimiter;
         this.passwordEncoder = passwordEncoder;
+        this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     /**
@@ -67,20 +75,21 @@ public class AuthService {
      * 邀请码无效 / 过期 / 用尽 → 409，用户可改无码注册（前端负责引导）。
      */
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
+    public AuthResponse register(RegisterRequest request, String clientIp) {
         String username = request.username().trim();
-        String email = request.email().trim().toLowerCase();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
         String inviteCode = request.inviteCode() == null ? "" : request.inviteCode().trim();
+        String phone = normalizePhone(request.phone());
 
+        checkRegistrationRate(clientIp, email);
         if (userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getUsername, username)) > 0) {
-            throw new BusinessException(ErrorCode.CONFLICT, "用户名已被占用");
+            throw new BusinessException(ErrorCode.CONFLICT, "用户名、邮箱或手机号已被占用");
         }
         if (userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getEmail, email)) > 0) {
-            throw new BusinessException(ErrorCode.CONFLICT, "邮箱已被注册");
+            throw new BusinessException(ErrorCode.CONFLICT, "用户名、邮箱或手机号已被占用");
         }
-        String phone = normalizePhone(request.phone());
         if (phone != null && userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getPhone, phone)) > 0) {
-            throw new BusinessException(ErrorCode.CONFLICT, "手机号已被注册");
+            throw new BusinessException(ErrorCode.CONFLICT, "用户名、邮箱或手机号已被占用");
         }
 
         List<IdentityType> identityTypes = inviteCode.isEmpty()
@@ -103,7 +112,7 @@ public class AuthService {
             userMapper.insert(user);
         } catch (DuplicateKeyException ex) {
             // 并发注册撞上唯一索引
-            throw new BusinessException(ErrorCode.CONFLICT, "用户名或邮箱已被占用");
+            throw new BusinessException(ErrorCode.CONFLICT, "用户名、邮箱或手机号已被占用");
         }
 
         for (IdentityType type : identityTypes) {
@@ -145,7 +154,7 @@ public class AuthService {
 
     /** 邮箱 + 密码登录。 */
     public AuthResponse loginByEmail(EmailLoginRequest request, String clientIp) {
-        String email = request.email().trim().toLowerCase();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
         checkLoginRate(clientIp, email);
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getEmail, email));
         return authenticate(user, request.password());
@@ -153,20 +162,22 @@ public class AuthService {
 
     /** 邮箱验证码登录（已注册邮箱 + 有效验证码）。 */
     public AuthResponse loginByEmailCode(EmailCodeLoginRequest request, String clientIp) {
-        String email = request.email().trim().toLowerCase();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
         checkLoginRate(clientIp, email);
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getEmail, email));
-        if (user == null) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "该邮箱尚未注册");
+        try {
+            emailCodeService.verifyCode(email, request.code());
+        } catch (BusinessException ex) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "邮箱或验证码无效");
         }
-        emailCodeService.verifyCode(email, request.code());
+        if (user == null) throw new BusinessException(ErrorCode.UNAUTHORIZED, "邮箱或验证码无效");
         checkUsable(user);
         return issueFor(user);
     }
 
     /** 登出：删 Redis 会话，票据立即失效。 */
-    public void logout(long userId) {
-        sessionService.revoke(userId);
+    public void logout(long userId, String token) {
+        sessionService.revoke(userId, token);
     }
 
     /** 手机号归一化：去空格与短横、去掉 +86/86 前缀；空串视为未填；格式不对抛 400。 */
@@ -188,7 +199,9 @@ public class AuthService {
 
     private AuthResponse authenticate(User user, String rawPassword) {
         // 不区分「用户不存在」与「密码错误」，避免账号枚举
-        if (user == null || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+        String passwordHash = user == null ? dummyPasswordHash : user.getPasswordHash();
+        boolean matches = passwordEncoder.matches(rawPassword, passwordHash);
+        if (user == null || !matches) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号或密码不对");
         }
         checkUsable(user);
@@ -247,6 +260,19 @@ public class AuthService {
         if (!rateLimiter.tryAcquire(RedisKeys.rateLimit("login", "ip", clientIp), LOGIN_LIMIT, LOGIN_WINDOW_SECONDS)
                 || !rateLimiter.tryAcquire(RedisKeys.rateLimit("login", "acct", account), LOGIN_LIMIT, LOGIN_WINDOW_SECONDS)) {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, "尝试太频繁，请稍后再试");
+        }
+    }
+
+    private void checkRegistrationRate(String clientIp, String email) {
+        if (!rateLimiter.tryAcquire(
+                RedisKeys.rateLimit("register", "ip", clientIp),
+                REGISTER_IP_LIMIT,
+                REGISTER_IP_WINDOW_SECONDS)
+                || !rateLimiter.tryAcquire(
+                RedisKeys.rateLimit("register", "acct", email),
+                REGISTER_ACCOUNT_LIMIT,
+                REGISTER_ACCOUNT_WINDOW_SECONDS)) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, "注册尝试过于频繁，请稍后再试");
         }
     }
 }

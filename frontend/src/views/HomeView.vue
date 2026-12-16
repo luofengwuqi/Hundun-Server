@@ -17,7 +17,7 @@
         <p class="hint" aria-hidden="true"><span class="hint__line"></span>向下滚动</p>
 
         <div class="greet">
-          <h2 class="greet__h">晚上好，{{ username }}</h2>
+          <h2 class="greet__h">{{ greetingText }}，{{ username }}</h2>
           <p class="greet__p">欢迎来到馄炖Server。</p>
         </div>
       </section>
@@ -33,25 +33,40 @@
             可用服务<span v-if="isAuthenticated && services.length" class="eyebrow__n mono">{{ String(services.length).padStart(2, '0') }}</span>
           </p>
 
-          <ul v-if="isAuthenticated && services.length" class="svc">
-            <li v-for="item in svcPageList" :key="item.code" class="svc__row">
-              <button
-                type="button"
-                class="svc__btn"
-                :class="{ 'is-preparing': item.status === 'preparing' }"
-                :disabled="item.status === 'preparing'"
-                :title="item.status === 'preparing' ? '筹备中' : ''"
-                @click="openService(item)"
-              >
-                <span class="svc__cat mono" :class="`svc__cat--${item.category}`">{{ item.category }}</span>
-                <span class="svc__name">{{ item.name }}</span>
-                <span class="svc__desc">{{ item.description }}</span>
-              </button>
-            </li>
-          </ul>
+          <template v-if="isAuthenticated">
+            <p v-if="servicesLoading" class="rest__note" role="status">正在读取服务清单……</p>
 
-          <template v-else-if="isAuthenticated">
-            <p class="rest__note">{{ servicesError || '还没有开门的房间。' }}</p>
+            <div v-else-if="servicesError" class="svc-feedback" role="alert">
+              <p class="svc-feedback__text">{{ servicesError }}</p>
+              <button type="button" class="gate-btn" @click="loadServices">重试</button>
+            </div>
+
+            <ul v-else-if="services.length" class="svc">
+              <li v-for="item in svcPageList" :key="item.code" class="svc__row">
+                <button
+                  type="button"
+                  class="svc__btn"
+                  :class="{ 'is-preparing': item.status === 'preparing' }"
+                  :disabled="item.status === 'preparing' || Boolean(entryPendingCode)"
+                  :aria-busy="entryPendingCode === item.code ? true : undefined"
+                  :title="item.status === 'preparing' ? '筹备中' : ''"
+                  @click="openService(item.code)"
+                >
+                  <span class="svc__cat mono" :class="`svc__cat--${item.category}`">{{ item.category }}</span>
+                  <span class="svc__name">{{ item.name }}</span>
+                  <span class="svc__desc">{{ item.description }}</span>
+                </button>
+              </li>
+            </ul>
+
+            <p v-else class="rest__note">还没有开门的房间。</p>
+
+            <p v-if="entryPendingCode" class="svc-feedback__text" role="status">正在核验访问权限……</p>
+
+            <div v-if="entryError" class="svc-feedback" role="alert">
+              <p class="svc-feedback__text">{{ entryError }}</p>
+              <button type="button" class="gate-btn" :disabled="Boolean(entryPendingCode)" @click="openService(entryRetryCode)">重试入口</button>
+            </div>
           </template>
 
           <div v-else>
@@ -61,7 +76,7 @@
         </div>
 
         <!-- 服务多于 7 个才翻页：条数一多一屏放不下，硬塞会把版式撑破 -->
-        <nav v-if="isAuthenticated && hasPager" class="pager" aria-label="服务翻页">
+        <nav v-if="isAuthenticated && !servicesLoading && !servicesError && hasPager" class="pager" aria-label="服务翻页">
           <button
             type="button"
             class="pager__btn pager__btn--prev"
@@ -155,13 +170,12 @@
     <SnowFall :active="page > 0 || progress > 0.12" />
     <TargetCursor :active="page > 0" />
 
-    <!-- 第一屏展开时起，之后一直循环；音量淡入，避免突兀 -->
-    <audio ref="audioEl" :src="bgm" loop preload="auto" hidden></audio>
+    <audio ref="audioEl" :src="bgm" loop preload="none" hidden></audio>
   </main>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
 import servicesArt from '@/assets/images/snowfield-services-ink.webp'
@@ -172,9 +186,9 @@ import SnowFall from '@/components/SnowFall.vue'
 import TargetCursor from '@/components/TargetCursor.vue'
 import AboutScreen from '@/views/home/AboutScreen.vue'
 import JournalScreen from '@/views/home/JournalScreen.vue'
-import { getServices } from '@/api/services'
+import { getServiceEntry, getServices } from '@/api/services'
 import { useAuthStore } from '@/stores/auth'
-import { identityLabel } from '@/utils/labels'
+import { greeting, identityLabel } from '@/utils/labels'
 
 /*
  * 整屏翻页：不允许自由滚动，一次手势只走一屏。
@@ -201,6 +215,7 @@ const PAGES = [
 const LAST_PAGE = PAGES.length - 1 // 末屏 = 3，账户项不算屏
 
 const username = computed(() => auth.user?.username ?? '旅人')
+const greetingText = computed(() => greeting(new Date()))
 const email = computed(() => auth.user?.email || '')
 const identitiesText = computed(() => {
   const list = auth.user?.identities || []
@@ -211,7 +226,14 @@ const isAuthenticated = computed(() => auth.isAuthenticated)
 const authOpen = ref(false) // 导航末项的账户面板
 const indexEl = ref(null)
 const services = ref([])
+const servicesLoading = ref(false)
 const servicesError = ref('')
+const entryPendingCode = ref('')
+const entryError = ref('')
+const entryRetryCode = ref('')
+let servicesRequest = null
+let entryRequest = null
+let disposed = false
 const progress = ref(0) // 第一屏画框的展开进度
 
 /* 第二屏翻页：一屏最多 7 条，超出才出现左右翻页条 */
@@ -275,7 +297,7 @@ function animateTo(value) {
   animId = window.requestAnimationFrame(step)
 }
 
-/* ---------- 音乐：第一屏展开时起，之后不再停 ---------- */
+/* ---------- 音乐 ---------- */
 
 function fadeTo(target) {
   const el = audioEl.value
@@ -431,23 +453,126 @@ function onTouchEnd(event) {
 }
 
 async function loadServices() {
-  if (!isAuthenticated.value) return
+  if (!isAuthenticated.value || servicesLoading.value) return
+  const controller = new AbortController()
+  const token = auth.token
+  servicesRequest = controller
+  servicesLoading.value = true
+  servicesError.value = ''
   try {
-    services.value = (await getServices()) || []
-    // 服务变少时（授权被收回）别停在空页上
+    const data = await getServices({ signal: controller.signal })
+    if (controller.signal.aborted || auth.token !== token) return
+    if (!Array.isArray(data)) throw new Error('服务清单格式错误')
+    services.value = data
+    servicesError.value = ''
     if (svcPage.value > svcPages.value - 1) svcPage.value = 0
-  } catch {
+  } catch (error) {
+    if (!disposed && error?.status === 401 && (!auth.token || auth.token === token)) {
+      auth.clearSession()
+      goLogin()
+      return
+    }
+    if (controller.signal.aborted || auth.token !== token) return
     servicesError.value = '服务清单暂时取不到。'
+  } finally {
+    if (servicesRequest === controller) {
+      servicesLoading.value = false
+      servicesRequest = null
+    }
   }
 }
 
-// url 以 / 开头走站内路由，否则新标签打开（D013）
-function openService(item) {
-  // 筹备中的服务不给进；后端 /entry 也会再拦一次（409）
-  if (item?.status === 'preparing') return
-  if (!item?.url) return
-  if (item.url.startsWith('/')) router.push(item.url)
-  else window.open(item.url, '_blank', 'noopener')
+async function openService(code) {
+  if (!code || entryPendingCode.value) return
+  if (!isAuthenticated.value) {
+    goLogin()
+    return
+  }
+
+  const controller = new AbortController()
+  const operation = { controller, token: auth.token, popup: null }
+  entryRequest = operation
+  entryPendingCode.value = code
+  entryError.value = ''
+  entryRetryCode.value = ''
+  let timedOut = false
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    controller.abort()
+    operation.popup?.close()
+  }, 15000)
+
+  try {
+    try {
+      operation.popup = window.open('about:blank', '_blank')
+      if (operation.popup) {
+        operation.popup.opener = null
+        operation.popup.document.title = '正在核验服务入口'
+        operation.popup.document.body.textContent = '正在核验服务入口，请稍候……'
+      }
+    } catch {
+      operation.popup?.close()
+      operation.popup = null
+    }
+
+    const entry = await getServiceEntry(code, { signal: controller.signal })
+    if (controller.signal.aborted || entryRequest !== operation || auth.token !== operation.token) return
+    const url = entry?.url
+    if (typeof url !== 'string' || !url || /[\\\u0000-\u0020]/.test(url)) {
+      throw new Error('服务入口地址暂时不可用。')
+    }
+
+    if (url.startsWith('/') && !url.startsWith('//')) {
+      operation.popup?.close()
+      operation.popup = null
+      await router.push(url)
+    } else {
+      const destination = new URL(url)
+      if (!['http:', 'https:'].includes(destination.protocol)) {
+        throw new Error('服务入口地址暂时不可用。')
+      }
+      if (!operation.popup || operation.popup.closed) {
+        throw new Error('新标签页未能打开，请允许本站弹窗后重试。')
+      }
+      operation.popup.location.replace(destination.href)
+      operation.popup = null
+    }
+  } catch (error) {
+    operation.popup?.close()
+    if (!disposed && error?.status === 401 && (!auth.token || auth.token === operation.token)) {
+      auth.clearSession()
+      goLogin()
+      return
+    }
+    if (entryRequest !== operation) return
+    if (auth.token !== operation.token) return
+    const messages = {
+      403: '当前账号已无权访问这项服务。',
+      404: '这项服务已下线或不存在。',
+      409: '这项服务正在筹备中，请稍后重试。',
+    }
+    entryError.value = timedOut
+      ? '服务入口核验超时，请重试。'
+      : messages[error?.status] || error?.message || '服务入口暂时取不到，请重试。'
+    entryRetryCode.value = code
+  } finally {
+    window.clearTimeout(timer)
+    operation.popup?.close()
+    if (entryRequest === operation) {
+      entryPendingCode.value = ''
+      entryRequest = null
+    }
+  }
+}
+
+function cancelServiceRequests() {
+  servicesRequest?.abort()
+  servicesRequest = null
+  servicesLoading.value = false
+  entryRequest?.controller.abort()
+  entryRequest?.popup?.close()
+  entryRequest = null
+  entryPendingCode.value = ''
 }
 
 function goLogin() {
@@ -481,6 +606,8 @@ function onKey(event) {
     }
     return
   }
+  if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(event.key)
+    && event.target?.closest?.('button, a, input, textarea, select, [contenteditable="true"]')) return
   // 面板打开时不让方向键翻屏，避免焦点跑到面板里的按钮上还触发翻页
   if (authOpen.value && ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(event.key)) return
   if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
@@ -494,6 +621,16 @@ function onKey(event) {
   }
 }
 
+watch(() => auth.token, () => {
+  cancelServiceRequests()
+  services.value = []
+  servicesError.value = ''
+  entryError.value = ''
+  entryRetryCode.value = ''
+  svcPage.value = 0
+  if (isAuthenticated.value) loadServices()
+})
+
 onMounted(() => {
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   window.addEventListener('keydown', onKey)
@@ -504,6 +641,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
+  cancelServiceRequests()
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('pointerdown', onGlobalPointerDown)
   window.clearTimeout(wheelTimer)
@@ -854,6 +993,24 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.svc-feedback {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.svc-feedback__text {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  line-height: 1.8;
+  color: var(--ink-soft);
+}
+
+.svc__btn:disabled {
+  cursor: default;
 }
 
 .svc__btn.is-preparing {

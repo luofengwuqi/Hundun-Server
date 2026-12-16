@@ -15,25 +15,55 @@ set -a
 set +a
 
 MYSQL_BIN=${MYSQL_BIN:-mysql}
-CONN=(-h "${DB_HOST:-127.0.0.1}" -P "${DB_PORT:-3306}" -u "$DB_USER" -p"$DB_PASSWORD" --default-character-set=utf8mb4 "${DB_NAME:-hundun_server}")
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
 
-sql() { $MYSQL_BIN "${CONN[@]}" -N -B -e "$1"; }
-run_file() { $MYSQL_BIN "${CONN[@]}" < "$1"; }
+MYSQL_DEFAULTS=$(mktemp "${TMPDIR:-/tmp}/hundun-migrate.XXXXXXXX")
+trap 'rm -f -- "$MYSQL_DEFAULTS"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+chmod 600 "$MYSQL_DEFAULTS"
 
-$MYSQL_BIN "${CONN[@]}" -e "CREATE TABLE IF NOT EXISTS schema_migrations (
+mysql_option_value() {
+  local value=$1
+  value=${value//\\/\\\\}
+  value=${value//\"/\\\"}
+  value=${value//$'\b'/\\b}
+  value=${value//$'\t'/\\t}
+  value=${value//$'\n'/\\n}
+  value=${value//$'\r'/\\r}
+  printf '"%s"' "$value"
+}
+
+printf '[client]\npassword=%s\n' "$(mysql_option_value "$DB_PASSWORD")" > "$MYSQL_DEFAULTS"
+CONN=(--defaults-extra-file="$MYSQL_DEFAULTS" -h "${DB_HOST:-127.0.0.1}" -P "${DB_PORT:-3306}" -u "$DB_USER" --default-character-set=utf8mb4 "${DB_NAME:-hundun_server}")
+
+sql() { "$MYSQL_BIN" "${CONN[@]}" -N -B -e "$1"; }
+run_file() { "$MYSQL_BIN" "${CONN[@]}" < "$1"; }
+
+MIGRATIONS_PRESENT=1
+if [ "$DRY" = "1" ]; then
+  MIGRATIONS_PRESENT=$(sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'schema_migrations';")
+else
+  sql "CREATE TABLE IF NOT EXISTS schema_migrations (
   version    VARCHAR(64) PRIMARY KEY,
   applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+fi
 
-applied() { sql "SELECT COUNT(*) FROM schema_migrations WHERE version='$1'"; }
+applied() {
+  if [ "$MIGRATIONS_PRESENT" = "0" ]; then printf '0\n'; else
+    sql "SELECT COUNT(*) FROM schema_migrations WHERE version='$1'"
+  fi
+}
 mark()    { sql "INSERT INTO schema_migrations(version) VALUES('$1')"; }
-pending() { [ "$(applied "$1")" = "0" ]; }
 
 step() { # version sql-file
   local v=$1 f=$2
-  if pending "$v"; then
+  local count
+  count=$(applied "$v")
+  if [ "$count" = "0" ]; then
     if [ "$DRY" = "1" ]; then echo "WOULD APPLY  $v  ($f)"; else
       echo "APPLY        $v  ($f)"
       run_file "$f"
@@ -57,4 +87,8 @@ done
 
 echo
 echo "== 已应用版本 =="
-sql "SELECT version, applied_at FROM schema_migrations ORDER BY version;"
+if [ "$MIGRATIONS_PRESENT" = "1" ]; then
+  sql "SELECT version, applied_at FROM schema_migrations ORDER BY version;"
+else
+  echo "迁移记录表尚未创建"
+fi

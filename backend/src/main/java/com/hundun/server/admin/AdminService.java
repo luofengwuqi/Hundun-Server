@@ -15,6 +15,7 @@ import com.hundun.server.auth.InviteCodeMapper;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
+import com.hundun.server.common.UrlValidator;
 import com.hundun.server.service.ServiceGrant;
 import com.hundun.server.service.ServiceGrantMapper;
 import com.hundun.server.service.ServiceMapper;
@@ -171,7 +172,7 @@ public class AdminService {
     public ServiceAdminView createService(CurrentUser.Context actor, ServiceCreateRequest request, String ip) {
         String category = normalizeCategory(request.category());
         String name = requireText(request.name(), "服务名称", 64);
-        String url = requireText(request.url(), "跳转地址", 512);
+        String url = UrlValidator.requireWebUrl(requireText(request.url(), "跳转地址", 512));
         String description = trimToNull(request.description(), 255);
 
         int next = 1;
@@ -230,7 +231,7 @@ public class AdminService {
             }
         }
         if (request.url() != null) {
-            String url = requireText(request.url(), "跳转地址", 512);
+            String url = UrlValidator.requireWebUrl(requireText(request.url(), "跳转地址", 512));
             if ("A2".equalsIgnoreCase(service.getCode()) && !"/admin".equals(url)) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "「用户管理」的地址必须留在 /admin，否则后台没有入口");
             }
@@ -499,9 +500,9 @@ public class AdminService {
     private Window window(int page, int size) {
         int p = Math.max(1, page);
         int s = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
-        return new Window(p, s, (p - 1) * s);
+        return new Window(p, s, (p - 1L) * s);
     }
 
-    private record Window(int page, int size, int offset) {
+    private record Window(int page, int size, long offset) {
     }
 }

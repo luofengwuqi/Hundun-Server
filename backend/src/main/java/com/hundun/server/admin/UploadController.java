@@ -15,9 +15,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -28,8 +29,8 @@ import java.util.UUID;
 @RequestMapping("/api/admin/uploads")
 public class UploadController {
 
-    private static final Set<String> ALLOWED = Set.of("image/jpeg", "image/png", "image/webp");
-    private static final Set<String> EXT_BY_TYPE = Set.of("jpg", "png", "webp");
+    private static final Map<String, String> FORMATS = Map.of(
+            "image/jpeg", "jpeg", "image/png", "png", "image/webp", "webp");
 
     private final AppProperties properties;
 
@@ -52,19 +53,16 @@ public class UploadController {
         String contentType = file.getContentType() == null
                 ? ""
                 : file.getContentType().toLowerCase(Locale.ROOT);
-        if (!ALLOWED.contains(contentType)) {
+        String format = FORMATS.get(contentType);
+        if (format == null) {
             throw new BusinessException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "只支持 jpg / png / webp");
         }
 
-        String ext = contentType.substring("image/".length());
-        ext = "jpeg".equals(ext) ? "jpg" : ext;
-        if (!EXT_BY_TYPE.contains(ext)) {
-            throw new BusinessException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "只支持 jpg / png / webp");
-        }
+        ImageSanitizer.SanitizedImage image = ImageSanitizer.sanitize(file, format, maxBytes);
 
         LocalDate today = LocalDate.now();
         String relative = String.format("%04d/%02d/%s.%s",
-                today.getYear(), today.getMonthValue(), UUID.randomUUID(), ext);
+                today.getYear(), today.getMonthValue(), UUID.randomUUID(), image.extension());
         Path base = Paths.get(properties.getUpload().getDir()).toAbsolutePath().normalize();
         Path target = base.resolve(relative).normalize();
         if (!target.startsWith(base)) {
@@ -73,7 +71,13 @@ public class UploadController {
 
         try {
             Files.createDirectories(target.getParent());
-            file.transferTo(target);
+            Path temporary = Files.createTempFile(target.getParent(), ".upload-", ".tmp");
+            try {
+                Files.write(temporary, image.contents());
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
         } catch (IOException ex) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "写入文件失败");
         }

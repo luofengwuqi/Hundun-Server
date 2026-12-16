@@ -5,9 +5,11 @@ import com.hundun.server.common.ErrorCode;
 import com.hundun.server.common.RedisKeys;
 import com.hundun.server.user.User;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * 会话：登录签发 JWT 并写 Redis token:{id}，TTL 30 分钟滑动窗口（IMPLEMENTATION §5）。
@@ -17,6 +19,15 @@ import java.time.Duration;
 public class SessionService {
 
     static final Duration SESSION_TTL = Duration.ofMinutes(30);
+
+    private static final DefaultRedisScript<Long> VERIFY_AND_REFRESH_SCRIPT = new DefaultRedisScript<>(
+            "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; "
+                    + "redis.call('EXPIRE', KEYS[1], ARGV[2]); return 1;",
+            Long.class);
+    private static final DefaultRedisScript<Long> REVOKE_MATCHING_SCRIPT = new DefaultRedisScript<>(
+            "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; "
+                    + "return redis.call('DEL', KEYS[1]);",
+            Long.class);
 
     private final StringRedisTemplate redis;
     private final JwtUtil jwtUtil;
@@ -41,17 +52,23 @@ public class SessionService {
      */
     public long verify(String token) {
         long userId = jwtUtil.verifyId(token);
-        String key = RedisKeys.token(userId);
-        String stored = redis.opsForValue().get(key);
-        if (stored == null || !stored.equals(token)) {
+        Long result = redis.execute(VERIFY_AND_REFRESH_SCRIPT, List.of(RedisKeys.token(userId)),
+                token, String.valueOf(SESSION_TTL.toSeconds()));
+        if (!Long.valueOf(1).equals(result)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        redis.expire(key, SESSION_TTL);
         return userId;
     }
 
     /** 立即吊销某用户的会话。 */
     public void revoke(long userId) {
         redis.delete(RedisKeys.token(userId));
+    }
+
+    public void revoke(long userId, String token) {
+        if (token == null || token.isBlank()) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        redis.execute(REVOKE_MATCHING_SCRIPT, List.of(RedisKeys.token(userId)), token);
     }
 }

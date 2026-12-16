@@ -5,8 +5,8 @@ import com.hundun.server.about.dto.AboutPatchRequest;
 import com.hundun.server.about.dto.AboutRequest;
 import com.hundun.server.common.ApiResponse;
 import com.hundun.server.common.CurrentUser;
-import com.hundun.server.common.RequestUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -41,7 +41,7 @@ public class AdminAboutController {
 
     @PostMapping("/{kind}")
     public ApiResponse<AboutItemView> create(@PathVariable String kind,
-                                             @RequestBody AboutRequest request,
+                                             @Valid @RequestBody AboutRequest request,
                                              HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
         return ApiResponse.ok(aboutService.create(actor, AboutKind.parse(kind), request, http));
@@ -49,7 +49,7 @@ public class AdminAboutController {
 
     @PutMapping("/{kind}/{id}")
     public ApiResponse<AboutItemView> update(@PathVariable String kind, @PathVariable long id,
-                                             @RequestBody AboutRequest request,
+                                             @Valid @RequestBody AboutRequest request,
                                              HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
         return ApiResponse.ok(aboutService.update(actor, AboutKind.parse(kind), id, request, http));
@@ -65,7 +65,7 @@ public class AdminAboutController {
 
     @PatchMapping("/{kind}/{id}")
     public ApiResponse<AboutItemView> patch(@PathVariable String kind, @PathVariable long id,
-                                            @RequestBody AboutPatchRequest request,
+                                            @Valid @RequestBody AboutPatchRequest request,
                                             HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
         return ApiResponse.ok(aboutService.patch(actor, AboutKind.parse(kind), id, request, http));

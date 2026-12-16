@@ -5,39 +5,67 @@ import { formatDateTime } from '@/utils/labels'
 
 const TABS = [POST_TYPE.ANNOUNCEMENT, POST_TYPE.THOUGHT, POST_TYPE.LOG]
 
+// 碎碎念只有 admin 在写，先当作「芜柒」的朋友圈；没有头像素材，用首字圆形头像占位
+const AUTHOR_NAME = '芜柒'
+
 const active = ref(POST_TYPE.ANNOUNCEMENT)
 const items = ref({ [POST_TYPE.ANNOUNCEMENT]: [], [POST_TYPE.THOUGHT]: [], [POST_TYPE.LOG]: [] })
-const loading = ref(true)
-const failed = ref('')
+const loading = ref(Object.fromEntries(TABS.map((type) => [type, false])))
+const failed = ref(Object.fromEntries(TABS.map((type) => [type, ''])))
 
 const current = computed(() => items.value[active.value] || [])
 
-async function loadAll() {
-  loading.value = true
-  failed.value = ''
+async function loadType(type) {
+  if (loading.value[type]) return
+  loading.value[type] = true
+  failed.value[type] = ''
   try {
-    const [announcements, thoughts, logs] = await Promise.all(
-      TABS.map((type) => listPosts(type).catch(() => [])),
-    )
-    items.value = {
-      [POST_TYPE.ANNOUNCEMENT]: announcements || [],
-      [POST_TYPE.THOUGHT]: thoughts || [],
-      [POST_TYPE.LOG]: logs || [],
-    }
-    // 三类都空且至少一次请求失败时，给出"取不到"的说明，而不是假装没有内容
-    if (!announcements?.length && !thoughts?.length && !logs?.length) {
-      const probe = await listPosts(POST_TYPE.ANNOUNCEMENT).catch(() => null)
-      if (probe === null) failed.value = '内容暂时取不到。'
-    }
+    items.value[type] = await listPosts(type)
+    failed.value[type] = ''
+  } catch {
+    failed.value[type] = `${POST_TYPE_LABEL[type]}暂时取不到。`
   } finally {
-    loading.value = false
+    loading.value[type] = false
   }
 }
 
-onMounted(loadAll)
+onMounted(() => {
+  TABS.forEach(loadType)
+})
 
 function isEmpty(type) {
   return !(items.value[type] || []).length
+}
+
+function imagesOf(post) {
+  const images = post.imageUrls || post.image_urls
+  if (Array.isArray(images) && images.length) return images
+  const cover = post.coverUrl || post.cover_url
+  return cover ? [cover] : []
+}
+
+/** 朋友圈式的配图排法：1 张放大看，2/4 张两列，其余三列。 */
+function gridClass(count) {
+  if (count === 1) return 'thoughts__images--single'
+  if (count === 2 || count === 4) return 'thoughts__images--pair'
+  return 'thoughts__images--grid'
+}
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+/** 时间像朋友圈：刚发的说「几分钟前」，久了再落到日期。 */
+function relativeTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const diff = Date.now() - date.getTime()
+  if (diff < MINUTE) return '刚刚'
+  if (diff < HOUR) return `${Math.floor(diff / MINUTE)}分钟前`
+  if (diff < DAY) return `${Math.floor(diff / HOUR)}小时前`
+  if (diff < 7 * DAY) return `${Math.floor(diff / DAY)}天前`
+  return formatDateTime(value)
 }
 </script>
 
@@ -65,7 +93,12 @@ function isEmpty(type) {
         </button>
       </nav>
 
-      <p v-if="loading" class="note">正在翻页……</p>
+      <p v-if="loading[active]" class="note" role="status">正在翻页……</p>
+
+      <div v-else-if="failed[active]" class="failure" role="alert">
+        <p class="note">{{ failed[active] }}</p>
+        <button type="button" class="retry" @click="loadType(active)">重试</button>
+      </div>
 
       <template v-else>
         <!-- 公告：有标题、可置顶，读起来像通知 -->
@@ -80,13 +113,33 @@ function isEmpty(type) {
           </li>
         </ul>
 
-        <!-- 碎碎念：没有标题，就是一句话 -->
+        <!-- 碎碎念：像朋友圈，头像在左，昵称、正文、配图在右 -->
         <ul v-else-if="active === POST_TYPE.THOUGHT && !isEmpty(active)" class="thoughts">
           <li v-for="post in current" :key="post.id" class="thoughts__li">
-            <time class="thoughts__time mono">{{
-              formatDateTime(post.publishedAt ?? post.published_at)
-            }}</time>
-            <p class="thoughts__body">{{ post.content }}</p>
+            <span class="thoughts__avatar" aria-hidden="true">{{ AUTHOR_NAME.charAt(0) }}</span>
+            <div class="thoughts__main">
+              <p class="thoughts__meta">
+                <strong class="thoughts__name">{{ AUTHOR_NAME }}</strong>
+              </p>
+              <p class="thoughts__body">{{ post.content }}</p>
+              <div
+                v-if="imagesOf(post).length"
+                class="thoughts__images"
+                :class="gridClass(imagesOf(post).length)"
+                aria-label="碎碎念配图"
+              >
+                <img
+                  v-for="(imageUrl, index) in imagesOf(post)"
+                  :key="`${post.id}-${index}`"
+                  :src="imageUrl"
+                  :alt="`碎碎念配图 ${index + 1}`"
+                  loading="lazy"
+                />
+              </div>
+              <time class="thoughts__time mono" :datetime="post.publishedAt ?? post.published_at">
+                {{ relativeTime(post.publishedAt ?? post.published_at) }}
+              </time>
+            </div>
           </li>
         </ul>
 
@@ -103,7 +156,7 @@ function isEmpty(type) {
         </ul>
 
         <p v-else class="note">
-          {{ failed || '还没有写。' }}
+          还没有写。
           <span class="note__sub">这里的字都在后台内容管理里发。</span>
         </p>
       </template>
@@ -233,6 +286,28 @@ function isEmpty(type) {
   color: rgba(62, 46, 34, 0.28);
 }
 
+.failure {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.retry {
+  padding: 8px 22px;
+  border: 1px solid rgba(62, 46, 34, 0.2);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: rgba(62, 46, 34, 0.62);
+}
+
+.retry:hover,
+.retry:focus-visible {
+  color: rgba(62, 46, 34, 0.9);
+  border-color: rgba(62, 46, 34, 0.4);
+}
+
 .posts,
 .thoughts,
 .logs {
@@ -292,13 +367,13 @@ function isEmpty(type) {
   white-space: pre-wrap;
 }
 
-/* 碎碎念：左边时间，右边一句话 */
+/* 碎碎念：像朋友圈，头像在左，昵称、正文、配图在右 */
 .thoughts__li {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  gap: 16px;
-  align-items: baseline;
-  padding: 18px 0;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 22px 0;
   border-top: 1px solid rgba(62, 46, 34, 0.1);
 }
 
@@ -307,20 +382,88 @@ function isEmpty(type) {
   padding-top: 4px;
 }
 
-.thoughts__time {
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: rgba(62, 46, 34, 0.3);
+.thoughts__avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--c-primary), var(--c-primary-deep));
+  box-shadow: 0 0 0 3px rgba(62, 46, 34, 0.06);
+  color: #fff8e8;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1;
+}
+
+.thoughts__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 560px;
+}
+
+.thoughts__meta {
+  margin: 0;
+}
+
+.thoughts__name {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--c-primary);
 }
 
 .thoughts__body {
-  margin: 0;
-  font-size: 14.5px;
+  margin: 2px 0 0;
+  font-size: 15px;
   font-weight: 300;
-  line-height: 1.95;
-  letter-spacing: 0.06em;
-  color: rgba(62, 46, 34, 0.7);
+  line-height: 1.9;
+  letter-spacing: 0.05em;
+  color: rgba(62, 46, 34, 0.78);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.thoughts__images {
+  display: grid;
+  gap: 5px;
+  width: min(100%, 420px);
+  margin-top: 8px;
+}
+
+.thoughts__images--pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.thoughts__images--grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.thoughts__images--single {
+  width: min(100%, 320px);
+}
+
+.thoughts__images img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
+  background: rgba(62, 46, 34, 0.06);
+}
+
+.thoughts__images--single img {
+  aspect-ratio: auto;
+  height: auto;
+  max-height: 280px;
+  border-radius: 6px;
+}
+
+.thoughts__time {
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: rgba(62, 46, 34, 0.34);
 }
 
 /* 日志 */
@@ -365,8 +508,15 @@ function isEmpty(type) {
 
 @media (max-width: 720px) {
   .thoughts__li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 12px;
+    padding: 18px 0;
+  }
+
+  .thoughts__avatar {
+    width: 40px;
+    height: 40px;
+    font-size: 19px;
   }
 }
 </style>

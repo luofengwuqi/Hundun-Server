@@ -10,10 +10,15 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.UUID;
 
 /**
  * 全局异常处理：错误一律使用标准 HTTP 状态，不返回「HTTP 200 + 业务码」。
@@ -38,10 +43,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(ConstraintViolationException ex) {
-        return build(ErrorCode.BAD_REQUEST, ex.getMessage());
+        return build(ErrorCode.BAD_REQUEST, ErrorCode.BAD_REQUEST.getMessage());
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class,
+            ServletRequestBindingException.class, MethodArgumentTypeMismatchException.class, MultipartException.class})
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception ex) {
         return build(ErrorCode.BAD_REQUEST, ErrorCode.BAD_REQUEST.getMessage());
     }
@@ -63,8 +69,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception ex) {
-        log.error("Unhandled exception", ex);
-        return build(ErrorCode.INTERNAL_ERROR, ErrorCode.INTERNAL_ERROR.getMessage());
+        String reference = UUID.randomUUID().toString();
+        log.error("Unhandled exception reference={} type={}", reference, ex.getClass().getName());
+        return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.getHttpStatus())
+                .header("X-Error-Id", reference)
+                .body(ApiResponse.error(ErrorCode.INTERNAL_ERROR.getCode(), ErrorCode.INTERNAL_ERROR.getMessage()));
     }
 
     private ResponseEntity<ApiResponse<Void>> build(ErrorCode errorCode, String message) {

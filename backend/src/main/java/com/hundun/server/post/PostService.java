@@ -6,11 +6,15 @@ import com.hundun.server.admin.dto.PageResult;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
+import com.hundun.server.common.UrlValidator;
 import com.hundun.server.post.dto.PostRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,12 +28,15 @@ public class PostService {
 
     private static final int MAX_PUBLIC_LIMIT = 50;
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_THOUGHT_IMAGES = 9;
 
     private final PostMapper postMapper;
+    private final PostImageMapper postImageMapper;
     private final AdminLogWriter logWriter;
 
-    public PostService(PostMapper postMapper, AdminLogWriter logWriter) {
+    public PostService(PostMapper postMapper, PostImageMapper postImageMapper, AdminLogWriter logWriter) {
         this.postMapper = postMapper;
+        this.postImageMapper = postImageMapper;
         this.logWriter = logWriter;
     }
 
@@ -53,7 +60,7 @@ public class PostService {
         if (post == null || !"published".equals(post.getStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
-        return PostView.of(post);
+        return toView(post);
     }
 
     private List<PostView> publishedOf(PostType type, int take) {
@@ -65,7 +72,7 @@ public class PostService {
         }
         query.orderByDesc(Post::getPublishedAt).orderByDesc(Post::getId)
                 .last("LIMIT " + take);
-        return postMapper.selectList(query).stream().map(PostView::of).toList();
+        return toViews(postMapper.selectList(query));
     }
 
     /* ---------- 管理侧 ---------- */
@@ -83,15 +90,16 @@ public class PostService {
         }
         long total = postMapper.selectCount(query);
         query.orderByDesc(Post::getPinned).orderByDesc(Post::getPublishedAt).orderByDesc(Post::getId)
-                .last("LIMIT " + s + " OFFSET " + (p - 1) * s);
-        List<PostView> views = postMapper.selectList(query).stream().map(PostView::of).toList();
+                .last("LIMIT " + s + " OFFSET " + (p - 1L) * s);
+        List<PostView> views = toViews(postMapper.selectList(query));
         return new PageResult<>(views, total, p, s);
     }
 
     @Transactional
     public PostView create(CurrentUser.Context actor, PostRequest request, String ip) {
         PostType type = PostType.parse(request.type());
-        String content = requireContent(request.content());
+        List<String> imageUrls = normalizeImageUrls(type, request.imageUrls());
+        String content = requireContent(request.content(), type == PostType.THOUGHT && !imageUrls.isEmpty());
         String title = normalizeTitle(type, request.title());
         int pinned = normalizePinned(type, request.pinned());
         String status = request.status() == null || request.status().isBlank()
@@ -102,21 +110,22 @@ public class PostService {
         post.setType(type.name());
         post.setTitle(title);
         post.setContent(content);
-        post.setCoverUrl(blankToNull(request.coverUrl()));
+        post.setCoverUrl(normalizeCoverUrl(request.coverUrl()));
         post.setPinned(pinned);
         post.setStatus(status);
         post.setPublishedAt(resolvePublishedAt(status, request.publishedAt()));
         post.setAuthorId(actor.id());
         postMapper.insert(post);
+        replaceImages(post.getId(), imageUrls);
 
         logWriter.write(actor, "POST_CREATE", type.name() + "#" + post.getId(),
                 summarize(type, title, status), ip);
-        return PostView.of(postMapper.selectById(post.getId()));
+        return toView(postMapper.selectById(post.getId()));
     }
 
     @Transactional
     public PostView update(CurrentUser.Context actor, long id, PostRequest request, String ip) {
-        Post post = postMapper.selectById(id);
+        Post post = postForUpdate(id);
         if (post == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "内容不存在");
         }
@@ -126,15 +135,26 @@ public class PostService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "内容类型不可修改");
         }
 
-        if (request.content() != null) {
-            post.setContent(requireContent(request.content()));
+        List<String> nextImageUrls = request.imageUrls() == null
+                ? imageUrls(id, true)
+                : normalizeImageUrls(type, request.imageUrls());
+        if (request.content() != null || request.imageUrls() != null) {
+            String content = request.content() == null ? post.getContent() : request.content();
+            String validatedContent = requireContent(content,
+                    type == PostType.THOUGHT && !nextImageUrls.isEmpty());
+            if (request.content() != null) {
+                post.setContent(validatedContent);
+            }
         }
         if (request.title() != null || request.content() != null) {
             String title = request.title() != null ? request.title() : post.getTitle();
             post.setTitle(normalizeTitle(type, title));
         }
         if (request.coverUrl() != null) {
-            post.setCoverUrl(blankToNull(request.coverUrl()));
+            post.setCoverUrl(normalizeCoverUrl(request.coverUrl()));
+        }
+        if (request.imageUrls() != null) {
+            replaceImages(id, nextImageUrls);
         }
         if (request.pinned() != null) {
             post.setPinned(normalizePinned(type, request.pinned()));
@@ -150,15 +170,16 @@ public class PostService {
         postMapper.updateById(post);
         logWriter.write(actor, "POST_UPDATE", type.name() + "#" + id,
                 summarize(type, post.getTitle(), post.getStatus()), ip);
-        return PostView.of(postMapper.selectById(id));
+        return toView(postMapper.selectById(id));
     }
 
     @Transactional
     public void delete(CurrentUser.Context actor, long id, String ip) {
-        Post post = postMapper.selectById(id);
+        Post post = postForUpdate(id);
         if (post == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "内容不存在");
         }
+        postImageMapper.delete(new LambdaQueryWrapper<PostImage>().eq(PostImage::getPostId, id));
         postMapper.deleteById(id);
         logWriter.write(actor, "POST_DELETE", post.getType() + "#" + id,
                 post.getTitle() == null ? "（无标题）" : post.getTitle(), ip);
@@ -166,11 +187,15 @@ public class PostService {
 
     /* ---------- 校验 ---------- */
 
-    private String requireContent(String content) {
-        if (content == null || content.isBlank()) {
+    private String requireContent(String content, boolean allowEmpty) {
+        String value = content == null ? "" : content.trim();
+        if (value.isEmpty() && !allowEmpty) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "正文不能为空");
         }
-        return content.trim();
+        if (value.getBytes(StandardCharsets.UTF_8).length > 65535) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "正文不能超过 65535 UTF-8 字节");
+        }
+        return value;
     }
 
     private String normalizeTitle(PostType type, String title) {
@@ -210,8 +235,84 @@ public class PostService {
         return given == null ? LocalDateTime.now() : given;
     }
 
-    private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+    private String normalizeCoverUrl(String value) {
+        return value == null || value.isBlank() ? null : UrlValidator.requireWebUrl(value);
+    }
+
+    private List<String> normalizeImageUrls(PostType type, List<String> imageUrls) {
+        if (imageUrls == null || imageUrls.isEmpty()) {
+            return List.of();
+        }
+        if (type != PostType.THOUGHT) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "只有碎碎念支持多图");
+        }
+        if (imageUrls.size() > MAX_THOUGHT_IMAGES) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "碎碎念最多上传 9 张图片");
+        }
+        List<String> normalized = new ArrayList<>(imageUrls.size());
+        for (String imageUrl : imageUrls) {
+            if (imageUrl == null || imageUrl.isBlank() || imageUrl.length() > 512) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "图片地址无效");
+            }
+            normalized.add(UrlValidator.requireWebUrl(imageUrl));
+        }
+        return List.copyOf(normalized);
+    }
+
+    private Post postForUpdate(long id) {
+        return postMapper.selectOne(new LambdaQueryWrapper<Post>()
+                .eq(Post::getId, id)
+                .last("FOR UPDATE"));
+    }
+
+    private List<String> imageUrls(long postId) {
+        return imageUrls(postId, false);
+    }
+
+    private List<String> imageUrls(long postId, boolean forUpdate) {
+        LambdaQueryWrapper<PostImage> query = new LambdaQueryWrapper<PostImage>()
+                .eq(PostImage::getPostId, postId)
+                .orderByAsc(PostImage::getSortOrder)
+                .orderByAsc(PostImage::getId);
+        if (forUpdate) {
+            query.last("FOR UPDATE");
+        }
+        return postImageMapper.selectList(query)
+                .stream()
+                .map(PostImage::getImageUrl)
+                .toList();
+    }
+
+    private void replaceImages(long postId, List<String> imageUrls) {
+        postImageMapper.delete(new LambdaQueryWrapper<PostImage>().eq(PostImage::getPostId, postId));
+        for (int index = 0; index < imageUrls.size(); index++) {
+            PostImage image = new PostImage();
+            image.setPostId(postId);
+            image.setImageUrl(imageUrls.get(index));
+            image.setSortOrder(index);
+            postImageMapper.insert(image);
+        }
+    }
+
+    private PostView toView(Post post) {
+        return PostView.of(post, imageUrls(post.getId()));
+    }
+
+    private List<PostView> toViews(List<Post> posts) {
+        if (posts.isEmpty()) {
+            return List.of();
+        }
+        List<Long> postIds = posts.stream().map(Post::getId).toList();
+        Map<Long, List<String>> imagesByPost = new HashMap<>();
+        postImageMapper.selectList(new LambdaQueryWrapper<PostImage>()
+                        .in(PostImage::getPostId, postIds)
+                        .orderByAsc(PostImage::getSortOrder)
+                        .orderByAsc(PostImage::getId))
+                .forEach(image -> imagesByPost.computeIfAbsent(image.getPostId(), ignored -> new ArrayList<>())
+                        .add(image.getImageUrl()));
+        return posts.stream()
+                .map(post -> PostView.of(post, imagesByPost.getOrDefault(post.getId(), List.of())))
+                .toList();
     }
 
     private String summarize(PostType type, String title, String status) {

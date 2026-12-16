@@ -77,7 +77,7 @@ public class AuthFilter extends OncePerRequestFilter {
             return;
         } catch (Exception ex) {
             // 含 Redis 不可用：宁可拒绝，也不放行（IMPLEMENTATION §5）
-            log.warn("Auth failed on {} {}", request.getMethod(), path, ex);
+            log.warn("Session verification failed type={}", ex.getClass().getName());
             deny(response, ErrorCode.UNAUTHORIZED, ErrorCode.UNAUTHORIZED.getMessage());
             return;
         }
@@ -135,7 +135,7 @@ public class AuthFilter extends OncePerRequestFilter {
         return new CurrentUser.Context(user.getId(), user.getUsername(), user.getEmail(), user.getPhone(), identities);
     }
 
-    private String extractBearer(HttpServletRequest request) {
+    static String extractBearer(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
             return null;

@@ -10,10 +10,11 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
- * JWT 签发与验签（HS256）。载荷只有 id + username，不含身份/角色（IMPLEMENTATION §5）。
+ * JWT 签发与验签（HS256）。载荷含 id、用户名和独立 jti（IMPLEMENTATION §5）。
  * 会话是否有效由 Redis 决定，JWT 只证明「这张票是谁的、有没有被篡改」。
  */
 @Component
@@ -31,6 +32,7 @@ public class JwtUtil {
     public String issue(long userId, String username) {
         Date now = new Date();
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(username)
                 .claim("id", userId)
                 .issuedAt(now)

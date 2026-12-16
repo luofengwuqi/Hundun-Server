@@ -8,6 +8,7 @@ import com.hundun.server.post.PostService;
 import com.hundun.server.post.PostView;
 import com.hundun.server.post.dto.PostRequest;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -24,9 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminPostController {
 
     private final PostService postService;
+    private final RequestUtil requestUtil;
 
-    public AdminPostController(PostService postService) {
+    public AdminPostController(PostService postService, RequestUtil requestUtil) {
         this.postService = postService;
+        this.requestUtil = requestUtil;
     }
 
     @GetMapping
@@ -39,23 +42,23 @@ public class AdminPostController {
     }
 
     @PostMapping
-    public ApiResponse<PostView> create(@RequestBody PostRequest request, HttpServletRequest http) {
+    public ApiResponse<PostView> create(@Valid @RequestBody PostRequest request, HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
-        return ApiResponse.ok(postService.create(actor, request, RequestUtil.clientIp(http)));
+        return ApiResponse.ok(postService.create(actor, request, requestUtil.clientIp(http)));
     }
 
     @PatchMapping("/{id}")
     public ApiResponse<PostView> update(@PathVariable long id,
-                                        @RequestBody PostRequest request,
+                                        @Valid @RequestBody PostRequest request,
                                         HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
-        return ApiResponse.ok(postService.update(actor, id, request, RequestUtil.clientIp(http)));
+        return ApiResponse.ok(postService.update(actor, id, request, requestUtil.clientIp(http)));
     }
 
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable long id, HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
-        postService.delete(actor, id, RequestUtil.clientIp(http));
+        postService.delete(actor, id, requestUtil.clientIp(http));
         return ApiResponse.ok();
     }
 }

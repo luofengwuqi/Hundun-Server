@@ -2,34 +2,95 @@
 # M4 HTTP 实测：服务目录可见性（身份默认并集 / 个人开通 / 个人关闭 / A 类仅 ADMIN）
 # 对照 docs/IMPLEMENTATION.md §6 与 docs/ACCEPTANCE.md A01、A10、A11。
 # 用法：BASE=http://127.0.0.1:5757 ./scripts/verify-m4.sh   （BASE 缺省为 5757）
-set -u
+set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a && . ./.env.local && set +a
+: "${DB_USER:?需要设置 DB_USER}" "${DB_PASSWORD?需要设置 DB_PASSWORD}"
 
 BASE=${BASE:-http://127.0.0.1:5757}
-RUN=m4test
-CODE_PREFIX=M4TEST
-OUT=/tmp/m4-results.txt
-: > "$OUT"
+umask 077
+RUN_ID=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hundun-m4.XXXXXXXX")
+RUN="m4test${RUN_ID}"
+CODE_PREFIX="M4TEST${RUN_ID}"
+OUT="$WORK_DIR/results.txt"
+BODY="$WORK_DIR/body.json"
+MYSQL_DEFAULTS="$WORK_DIR/mysql.cnf"
+USERS="'${RUN}_guest','${RUN}_friend','${RUN}_engineer','${RUN}_admin','${RUN}_mix'"
+OWNED_INVITES="''"
+MYSQL_READY=0
 PASS=0
 FAIL=0
 
 sql() {
-  mysql -h "${DB_HOST:-127.0.0.1}" -P "${DB_PORT:-3306}" -u "$DB_USER" -p"$DB_PASSWORD" hundun_server -N -B -e "$1" 2>/dev/null
+  mysql --defaults-extra-file="$MYSQL_DEFAULTS" -h "${DB_HOST:-127.0.0.1}" -P "${DB_PORT:-3306}" -u "$DB_USER" "${DB_NAME:-hundun_server}" -N -B -e "$1"
 }
 redis_cli() {
-  if [ -n "${REDIS_PASSWORD:-}" ]; then redis-cli -h 127.0.0.1 -p "${REDIS_PORT:-6379}" -a "$REDIS_PASSWORD" --no-auth-warning "$@";
-  else redis-cli -h 127.0.0.1 -p "${REDIS_PORT:-6379}" "$@"; fi
+  REDISCLI_AUTH=${REDIS_PASSWORD:-} redis-cli -h "${REDIS_HOST:-127.0.0.1}" -p "${REDIS_PORT:-6379}" -n "${SPRING_DATA_REDIS_DATABASE:-0}" "$@"
 }
+mysql_option_value() {
+  local value=$1
+  value=${value//\\/\\\\}
+  value=${value//\"/\\\"}
+  value=${value//$'\b'/\\b}
+  value=${value//$'\t'/\\t}
+  value=${value//$'\n'/\\n}
+  value=${value//$'\r'/\\r}
+  printf '"%s"' "$value"
+}
+cleanup() {
+  local status=$? user_id user_ids owned_user_ids=0 cleanup_failed=0
+  set +e
+  if [ "$MYSQL_READY" -eq 1 ]; then
+    if user_ids=$(sql "SELECT u.id FROM users u WHERE u.username IN ($USERS)"); then
+      while IFS= read -r user_id; do
+        if [[ "$user_id" =~ ^[0-9]+$ ]]; then
+          owned_user_ids+=",$user_id"
+          redis_cli del "token:$user_id" >/dev/null || cleanup_failed=1
+        fi
+      done <<< "$user_ids"
+      sql "START TRANSACTION;
+        DELETE FROM service_grants WHERE user_id IN ($owned_user_ids);
+        DELETE FROM identities WHERE user_id IN ($owned_user_ids);
+        DELETE FROM invite_uses WHERE user_id IN ($owned_user_ids);
+        DELETE FROM users WHERE id IN ($owned_user_ids);
+        COMMIT;" >/dev/null || cleanup_failed=1
+      if [ "$OWNED_INVITES" != "''" ]; then
+        sql "START TRANSACTION;
+          DELETE FROM invite_uses WHERE invite_id IN (SELECT id FROM invite_codes WHERE code IN ($OWNED_INVITES));
+          DELETE FROM invite_codes WHERE code IN ($OWNED_INVITES);
+          COMMIT;" >/dev/null || cleanup_failed=1
+      fi
+    else
+      cleanup_failed=1
+    fi
+  fi
+  rm -rf -- "$WORK_DIR" || cleanup_failed=1
+  if [ "$cleanup_failed" -ne 0 ]; then
+    printf '清理未完全成功，请检查本轮前缀 %s\n' "$RUN" >&2
+    if [ "$status" -eq 0 ]; then status=1; fi
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+printf '[client]\npassword=%s\n' "$(mysql_option_value "$DB_PASSWORD")" > "$MYSQL_DEFAULTS"
+chmod 600 "$MYSQL_DEFAULTS"
+MYSQL_READY=1
+: > "$OUT"
+
 req() {
   local method=$1 path=$2 json=${3:-} token=${4:-}
-  local args=(-s -o /tmp/m4-body -w '%{http_code}' -X "$method" "$BASE$path" -H 'Accept: application/json')
+  if [ "$method" = "POST" ] && [ "$path" = "/api/auth/register" ]; then sleep 13; fi
+  local args=(-sS -o "$BODY" -w '%{http_code}' -X "$method" "$BASE$path" -H 'Accept: application/json')
   [ -n "$token" ] && args+=(-H "Authorization: Bearer $token")
   if [ -n "$json" ]; then args+=(-H 'Content-Type: application/json' -d "$json"); fi
   curl "${args[@]}"
 }
-body() { cat /tmp/m4-body; }
-codes() { grep -o '"code":"[A-Za-z0-9]*"' /tmp/m4-body | sed 's/.*:"//; s/"$//' | sort | paste -sd, -; }
+body() { cat "$BODY"; }
+codes() { { grep -o '"code":"[A-Za-z0-9]*"' "$BODY" || true; } | sed 's/.*:"//; s/"$//' | sort | paste -sd, -; }
 
 check() {
   local desc=$1 want=$2 got=$3
@@ -41,23 +102,21 @@ check() {
 }
 json_field() { printf '%s' "$1" | sed -n 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'; }
 
-# ---------- 清理 ----------
-sql "DELETE g FROM service_grants g JOIN users u ON u.id = g.user_id WHERE u.username LIKE '${RUN}%'"
-sql "DELETE i FROM identities i JOIN users u ON u.id = i.user_id WHERE u.username LIKE '${RUN}%'"
-sql "DELETE FROM invite_uses WHERE user_id IN (SELECT id FROM users WHERE username LIKE '${RUN}%')"
-sql "DELETE FROM users WHERE username LIKE '${RUN}%'"
-sql "DELETE FROM invite_codes WHERE code LIKE '${CODE_PREFIX}%'"
-redis_cli --scan --pattern 'rl:login:*' | tr '\n' ' ' | { read -r keys; [ -n "$keys" ] && redis_cli del $keys; } >/dev/null 2>&1 || true
 echo "=== M4 HTTP 实测 @ $BASE ===" >>"$OUT"
+printf '本轮测试前缀 %s；注册请求间隔 13 秒，结束后清理本轮数据\n' "$RUN" >>"$OUT"
 
 # ---------- 造数：邀请码 + 注册 ----------
 OWNER=$(sql "SELECT COALESCE(MIN(id), 0) FROM users")
-plant() { sql "INSERT INTO invite_codes (code, preset_identities, max_uses, used_count, expires_at, created_by) VALUES ('${CODE_PREFIX}_$1', '$2', 9, 0, NULL, ${OWNER:-0})"; }
+plant() {
+  sql "INSERT INTO invite_codes (code, preset_identities, max_uses, used_count, expires_at, created_by) VALUES ('${CODE_PREFIX}_$1', '$2', 9, 0, NULL, ${OWNER:-0})"
+  OWNED_INVITES+=",'${CODE_PREFIX}_$1'"
+}
 plant GUEST 'GUEST'; plant FRIEND 'FRIEND'; plant ENGINEER 'ENGINEER'; plant ADMIN 'ADMIN'; plant MIX 'FRIEND,ENGINEER'
 
 register() { # register <name> <invite-suffix> -> 打印 token
-  local name=$1 suffix=$2
-  req POST /api/auth/register "{\"username\":\"${RUN}_${name}\",\"email\":\"${RUN}_${name}@example.com\",\"password\":\"secret6\",\"inviteCode\":\"${CODE_PREFIX}_${suffix}\"}" >/dev/null
+  local name=$1 suffix=$2 status
+  status=$(req POST /api/auth/register "{\"username\":\"${RUN}_${name}\",\"email\":\"${RUN}_${name}@example.com\",\"password\":\"secret6\",\"inviteCode\":\"${CODE_PREFIX}_${suffix}\"}") || return 1
+  if [ "$status" != 200 ]; then printf '注册失败，账号=%s HTTP=%s\n' "${RUN}_${name}" "$status" >&2; return 1; fi
   json_field "$(body)" token
 }
 TOKEN_GUEST=$(register guest GUEST)
@@ -69,7 +128,7 @@ for t in "$TOKEN_GUEST" "$TOKEN_FRIEND" "$TOKEN_ENGINEER" "$TOKEN_ADMIN" "$TOKEN
   [ -n "$t" ] || { echo "注册失败，终止"; cat "$OUT"; exit 1; }
 done
 
-svc() { req GET /api/services '' "$1" >/dev/null; codes; }
+svc() { req GET /api/services '' "$1" >/dev/null || return 1; codes; }
 SID() { sql "SELECT id FROM services WHERE code = '$1'"; }
 GRANT() { sql "INSERT INTO service_grants (user_id, service_id, allow) VALUES ((SELECT id FROM users WHERE username='${RUN}_$1'), $(SID "$2"), $3)"; }
 
@@ -78,13 +137,13 @@ check "A07 Guest 只看到 O 类"            "O1,O2"          "$(svc "$TOKEN_GUE
 check "A08 Friend 看到 F 类"             "F1,F2"          "$(svc "$TOKEN_FRIEND")"
 check "Engineer 看到 S 类"               "S1"             "$(svc "$TOKEN_ENGINEER")"
 check "A01 Friend+Engineer 取并集"       "F1,F2,S1"       "$(svc "$TOKEN_MIX")"
-check "Admin 看到 A/S/O/F 全部"          "A1,A2,F1,F2,O1,O2,S1" "$(svc "$TOKEN_ADMIN")"
+check "Admin 看到 A/S/O/F 全部"          "A1,A2,A3,F1,F2,O1,O2,S1" "$(svc "$TOKEN_ADMIN")"
 
 # ---------- 跳转字段与排序（在改动授权前验） ----------
 svc "$TOKEN_ADMIN" >/dev/null
-ORDER=$(grep -o '"sortOrder":[0-9]*' /tmp/m4-body | sed 's/.*://' | paste -sd, -)
-check "服务列表按 sortOrder 升序"        "10,20,30,40,50,60,70" "$ORDER"
-A2URL=$(printf '%s' "$(body)" | grep -o '"code":"A2"[^}]*' | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')
+ORDER=$({ grep -o '"sortOrder":[0-9]*' "$BODY" || true; } | sed 's/.*://' | paste -sd, -)
+check "服务列表按 sortOrder 升序"        "10,20,25,30,40,50,60,70" "$ORDER"
+A2URL=$({ grep -o '"code":"A2"[^}]*' "$BODY" || true; } | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')
 check "A2 管理入口是站内路由 /admin"     "/admin"         "$A2URL"
 s=$(req GET /api/services); check "未登录请求服务列表 → 401" "401" "$s"
 
@@ -96,19 +155,19 @@ check "A11 Friend 单独关闭 F2 后不可见"  "F1"             "$(svc "$TOKEN
 GRANT guest A1 1
 check "非 Admin 个人开通 A 类也不可见"   "F1,O1,O2"       "$(svc "$TOKEN_GUEST")"
 GRANT admin S1 0
-check "Admin 单独关闭 S1 后不可见"       "A1,A2,F1,F2,O1,O2" "$(svc "$TOKEN_ADMIN")"
+check "Admin 单独关闭 S1 后不可见"       "A1,A2,A3,F1,F2,O1,O2" "$(svc "$TOKEN_ADMIN")"
 
 # ---------- entry 接口（D018 / A02 / A18） ----------
 en() { req GET "/api/services/$1/entry" '' "$2"; }
 code=$(en A2 "$TOKEN_ADMIN"); check "D018 Admin 取 A2 入口 → 200" "200" "$code"
 URL=$(json_field "$(body)" url); check "D018 入口响应只含 code + url" "/admin" "$URL"
-if grep -q '"name"\|"description"\|"status"\|"category"\|"sortOrder"' /tmp/m4-body; then
+if grep -q '"name"\|"description"\|"status"\|"category"\|"sortOrder"' "$BODY"; then
   FAIL=$((FAIL + 1)); printf 'FAIL  D018 入口响应泄露服务详情\n        body=%s\n' "$(body)" >>"$OUT"
 else
   PASS=$((PASS + 1)); printf 'PASS  D018 入口响应不含服务详情\n' >>"$OUT"
 fi
 code=$(en A2 "$TOKEN_GUEST"); check "A02 Guest 取 A 类 A2 入口 → 403" "403" "$code"
-if grep -q '"name"\|"description"\|/admin' /tmp/m4-body; then
+if grep -q '"name"\|"description"\|/admin' "$BODY"; then
   FAIL=$((FAIL + 1)); printf 'FAIL  A02 403 响应泄露服务详情\n        body=%s\n' "$(body)" >>"$OUT"
 else
   PASS=$((PASS + 1)); printf 'PASS  A02 403 响应不泄露服务详情\n' >>"$OUT"
@@ -128,3 +187,4 @@ check "撤销 Engineer 身份后原会话可见集立即缩小" "F1,F2" "$(svc "
 # ---------- 汇总 ----------
 { echo; echo "结果：PASS=$PASS FAIL=$FAIL"; } >>"$OUT"
 cat "$OUT"
+[ "$FAIL" -eq 0 ]

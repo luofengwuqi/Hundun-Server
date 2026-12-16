@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
+import com.hundun.server.common.UrlValidator;
 import org.springframework.stereotype.Component;
 
 import java.util.Locale;
@@ -38,7 +39,7 @@ public class ServiceEntryService {
         if ("preparing".equalsIgnoreCase(service.getStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "该服务还在筹备中");
         }
-        return new ServiceEntry(service.getCode(), service.getUrl());
+        return new ServiceEntry(service.getCode(), UrlValidator.requireWebUrl(service.getUrl()));
     }
 
     /** 入口响应只含 code 与 url，不携带任何服务详情。 */

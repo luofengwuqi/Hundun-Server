@@ -25,57 +25,111 @@
         id="thought-content"
         v-model="content"
         class="write-mobile__textarea"
-        placeholder="此刻在想什么？\n\n写下几句就好。"
+        placeholder="此刻在想什么？&#10;&#10;写下几句就好。"
         autocomplete="off"
         spellcheck="true"
         :disabled="publishing"
       ></textarea>
+      <div class="write-mobile__photos" aria-label="添加图片">
+        <figure v-for="image in images" :key="image.id" class="write-mobile__photo">
+          <img :src="image.previewUrl" alt="待发布图片预览" />
+          <span v-if="image.status === 'queued' || image.status === 'uploading'" class="write-mobile__photo-status">
+            {{ image.status === 'queued' ? '等待上传' : '上传中' }}
+          </span>
+          <button
+            v-if="image.status === 'failed'"
+            class="write-mobile__photo-retry"
+            type="button"
+            :disabled="publishing"
+            @click="retryImage(image.id)"
+          >
+            重试
+          </button>
+          <button
+            class="write-mobile__photo-remove"
+            type="button"
+            :disabled="publishing"
+            :aria-label="`移除第 ${images.indexOf(image) + 1} 张图片`"
+            @click="removeImage(image.id)"
+          >
+            ×
+          </button>
+        </figure>
+        <button
+          v-if="canAddImages"
+          class="write-mobile__photo-add"
+          type="button"
+          :disabled="publishing"
+          @click="choosePhotos"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7.5h3l1.5-2h7l1.5 2h3v11H4z" />
+            <circle cx="12" cy="13" r="3.5" />
+            <path d="M18 10h.01" />
+          </svg>
+          <span>添加照片</span>
+        </button>
+      </div>
+      <input
+        ref="photoInput"
+        class="sr-only"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        :disabled="publishing"
+        @change="selectImages"
+      />
       <div class="write-mobile__count" aria-live="polite">
-        <span>只写正文</span>
-        <span>{{ characterCount }} 字</span>
+        <span>{{ uploadingImages ? '图片正在上传…' : '公开发布 · 访客可见' }}</span>
+        <span>{{ characterCount }} 字 · {{ images.length }}/{{ maxImages }} 图</span>
       </div>
     </section>
 
-    <aside class="write-mobile__visibility">
-      <span class="write-mobile__globe" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M3.8 12h16.4M12 3.5c2.1 2.3 3.2 5.1 3.2 8.5s-1.1 6.2-3.2 8.5C9.9 18.2 8.8 15.4 8.8 12s1.1-6.2 3.2-8.5Z" />
-        </svg>
-      </span>
-      <span><strong>公开可见</strong> · 发布后访客也能阅读</span>
-    </aside>
-
-    <footer class="write-mobile__footer">
-      <span>一段话，不需要标题。</span>
-      <span class="write-mobile__mark">HUNDUN / NOTES</span>
-    </footer>
   </main>
 </template>
 
 <script setup>
+import { ref } from 'vue'
 import { useThoughtComposer } from '@/composables/useThoughtComposer'
 
-const { content, publishing, canPublish, characterCount, today, publish, goBack } = useThoughtComposer()
+const photoInput = ref(null)
+const {
+  content,
+  images,
+  publishing,
+  canAddImages,
+  uploadingImages,
+  canPublish,
+  characterCount,
+  today,
+  maxImages,
+  selectImages,
+  retryImage,
+  removeImage,
+  publish,
+  goBack,
+} = useThoughtComposer()
+
+function choosePhotos() {
+  photoInput.value?.click()
+}
 </script>
 
 <style scoped>
 .write-mobile {
-  --write-paper: #f0ede4;
-  --write-sheet: #fffdf7;
-  --write-ink: #1e3330;
-  --write-muted: #7f8880;
-  --write-line: #dedbd1;
-  --write-accent: #b64b36;
+  --write-paper: var(--c-bg);
+  --write-sheet: var(--c-card);
+  --write-ink: var(--c-text);
+  --write-muted: var(--c-text-2);
+  --write-line: var(--c-border);
+  --write-accent: var(--c-primary);
 
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   min-height: 100svh;
   padding: env(safe-area-inset-top) 18px max(22px, env(safe-area-inset-bottom));
-  background:
-    radial-gradient(ellipse at 86% 0%, rgba(186, 75, 54, 0.08), transparent 38%),
-    var(--write-paper);
+  background: var(--write-paper);
   color: var(--write-ink);
   font-family: var(--font-body, sans-serif);
 }
@@ -160,13 +214,13 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 420px;
-  margin-top: 16px;
+  min-height: 480px;
+  margin-top: 14px;
   padding: 22px 20px 16px;
-  border: 1px solid rgba(30, 51, 48, 0.08);
-  border-radius: 3px;
+  border: 1px solid var(--write-line);
+  border-radius: var(--r-card);
   background: var(--write-sheet);
-  box-shadow: 0 15px 36px rgba(54, 57, 47, 0.08), 0 2px 5px rgba(54, 57, 47, 0.04);
+  box-shadow: var(--shadow-card);
 }
 
 .write-mobile__sheet::before {
@@ -174,8 +228,9 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
   inset: 0 auto 0 0;
   width: 3px;
   background: var(--write-accent);
+  border-radius: var(--r-card) 0 0 var(--r-card);
   content: '';
-  opacity: 0.76;
+  opacity: 0.7;
 }
 
 .write-mobile__meta {
@@ -194,18 +249,18 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
 .write-mobile__no-title {
   padding: 4px 8px;
   border: 1px solid var(--write-line);
-  border-radius: 2px;
+  border-radius: var(--r-badge);
   color: var(--write-muted);
   font-size: 11px;
 }
 
 .write-mobile__textarea {
-  flex: 1;
+  flex: 1 1 auto;
   width: 100%;
-  min-height: 300px;
+  min-height: 220px;
   margin: 16px 0;
   padding: 0;
-  resize: vertical;
+  resize: none;
   border: 0;
   outline: 0;
   background: transparent;
@@ -216,7 +271,7 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
 }
 
 .write-mobile__textarea::placeholder {
-  color: #a1a69e;
+  color: var(--c-text-3);
 }
 
 .write-mobile__textarea:focus-visible {
@@ -226,68 +281,110 @@ const { content, publishing, canPublish, characterCount, today, publish, goBack 
 .write-mobile__count {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   padding-top: 12px;
   border-top: 1px dashed var(--write-line);
   color: var(--write-muted);
   font-size: 11px;
 }
 
-.write-mobile__visibility {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin: 16px 2px 0;
-  color: var(--write-muted);
+.write-mobile__photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: auto 0 18px;
+}
+
+.write-mobile__photo,
+.write-mobile__photo-add {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  aspect-ratio: 1;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--write-paper);
+}
+
+.write-mobile__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.write-mobile__photo-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(43, 38, 34, 0.5);
+  color: white;
   font-size: 12px;
 }
 
-.write-mobile__visibility strong {
-  color: var(--write-ink);
-  font-weight: 600;
-}
-
-.write-mobile__globe {
+.write-mobile__photo-remove,
+.write-mobile__photo-retry {
+  position: absolute;
   display: grid;
-  width: 34px;
-  height: 34px;
-  flex: none;
+  min-width: 30px;
+  min-height: 30px;
   place-items: center;
-  border: 1px solid rgba(30, 51, 48, 0.14);
-  border-radius: 50%;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: rgba(43, 38, 34, 0.68);
+  color: white;
 }
 
-.write-mobile__globe svg {
-  width: 18px;
-  height: 18px;
+.write-mobile__photo-remove {
+  top: 5px;
+  right: 5px;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.write-mobile__photo-retry {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.write-mobile__photo-add {
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  border: 1px dashed var(--write-line);
+  color: var(--write-muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.write-mobile__photo-add:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.write-mobile__photo-add svg {
+  width: 27px;
+  height: 27px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.3;
-}
-
-.write-mobile__footer {
-  display: flex;
-  justify-content: space-between;
-  margin: auto 2px 0;
-  padding-top: 27px;
-  color: var(--write-muted);
-  font-size: 11px;
-}
-
-.write-mobile__mark {
-  font-family: var(--font-mono, monospace);
-  font-size: 9px;
-  letter-spacing: 0.08em;
+  stroke-width: 1.4;
 }
 
 @media (max-height: 700px) {
   .write-mobile__sheet {
-    min-height: 340px;
+    min-height: 400px;
   }
 
   .write-mobile__textarea {
-    min-height: 230px;
+    min-height: 180px;
   }
 }
 

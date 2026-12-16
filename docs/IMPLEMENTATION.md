@@ -1,30 +1,30 @@
 # 实施规格（给编码助手）
 
 版本：v0.2
-更新日期：2026-12-10
-适用基准：开发书 v0.2、决策台账 v0.1（设计规范 v0.1 已于 2026-12-09 作废，见 D019）
-状态：施工规格；F01–F04 已实现，F06 前端已实现、后端未实现
-本文维护：技术栈版本、目录结构、数据库表、API 契约、鉴权与邀请码流程、分步任务。
-本文不维护：产品范围与验收定义（`PROJECT_PLAN.md`）、视觉与页面设计（原 `DESIGN.md`/`PAGES.md` 已归档作废，新规格待 Q008）、决策推理（`DECISIONS.md`）、真实命令（`RUNBOOK.md`）。
-规划态声明：本文是实现**目标**，不代表任何代码已存在；表、接口、目录均待创建，以实际实现为准。
+更新日期：2026-12-16
+适用基准：开发书 v0.2、决策台账 v0.2、AGENTS.md v0.1（原设计规范已于 2026-12-09 作废，见 D019）
+状态：实现期；本文件区分产品约定、代码现状与未决差异。实际代码及迁移脚本为实现事实，产品行为冲突须回到 `DECISIONS.md` 裁决。
+本文维护：技术栈、现行数据结构入口、API 契约、鉴权与会话行为、前端路由现状、实现进度。
+本文不维护：产品范围与验收定义（`PROJECT_PLAN.md`）、决策推理（`DECISIONS.md`）、逐项验收证据（`ACCEPTANCE.md`）、真实命令（`RUNBOOK.md`）。
+规划态声明：列出代码现状不等于产品已验收或部署；数据库结构以 `schema.sql` 和增量迁移为准。
 
 > 交接对象：Claude / 其他编码助手。先读根 `AGENTS.md` 与 `docs/DECISIONS.md` 头部状态行，再按本文施工。
-> 范围边界：只做「壳子」（F01 注册登录、F02 服务可见性、F03 访问控制、F04 跳转接入）；F1 具体业务、F2、O1/O2 不在本轮。
+> 范围边界：壳子核心范围为 F01 注册登录、F02 服务可见性、F03 访问控制、F04 跳转接入与 A2 用户管理；当前仓库还包含 F06 相关实现。F1 具体业务、F2 实现、O1/O2 不在当前壳子范围；后续执行仍须符合根 `AGENTS.md` 的授权边界。
 
 ## 1. 技术栈与版本
 
 | 层 | 选型 | 版本 | 说明 |
 | --- | --- | --- | --- |
-| 后端 | Java + Spring Boot | 17 / 3.5.x | 不用 Spring Security，手写鉴权 Filter |
-| 持久层 | MyBatis-Plus 或 MyBatis | 最新稳定 | 手写 SQL 亦可；不要引入 JPA |
-| 数据库 | MySQL | 8.0 | 库名 `hundun_server` |
-| 缓存 | Redis | 7.x | 会话、验证码、限流计数 |
-| 前端 | Vue + Vite | 3.5 / 7.x | Composition API，不用 TypeScript |
-| 状态/路由 | Pinia / Vue Router | 最新稳定 | |
-| 包管理 | Maven / pnpm | — | 只跟踪 `pom.xml` 与 `pnpm-lock.yaml` |
+| 后端 | Java + Spring Boot | 17 / 3.5.16 | 使用 `spring-security-crypto` 的 BCrypt；API 会话鉴权为项目 Filter；安全补丁覆盖版本见 `pom.xml` |
+| 持久层 | MyBatis-Plus | 3.5.12 | MySQL Connector/J 由 Spring Boot BOM 管理 |
+| 数据库 | MySQL | 开发记录为 8.4 | 库名 `hundun_server`；生产兼容版本尚未验收 |
+| 缓存 | Redis | 运行版本未记录 | 会话、验证码、限流计数 |
+| 前端 | Vue + Vite | 3.5 / 7 | Composition API，JavaScript |
+| 状态/路由 | Pinia / Vue Router | 3 / 4 | |
+| 包管理 | Maven / npm | — | 前端使用 `package-lock.json`，不是 pnpm |
 | 端口 | 后端 5757 / 前端 5577 | — | 与设计一致 |
 
-## 2. 目录结构（待创建）
+## 2. 目录结构（当前实现）
 
 ```text
 HundunServer/
@@ -36,102 +36,39 @@ HundunServer/
 │       │   ├── auth/           # 注册、登录、验证码、会话 Filter
 │       │   ├── user/           # 用户与身份
 │       │   ├── service/        # 服务目录与可见性
-│       │   ├── content/        # F06 公告 / 碎碎念 / 日志、上传（D022、D023）
-│       │   └── admin/          # 用户管理、邀请码、内容管理
+│       │   ├── post/           # F06 公告 / 碎碎念 / 日志
+│       │   ├── about/          # 关于页读取与管理接口、数据模型
+│       │   └── admin/          # 用户管理、邀请码、服务、内容、上传
 │       └── resources/
 │           ├── application.yml
-│           └── mapper/*.xml
+│           └── db/             # schema.sql、seed.sql、旧迁移脚本
 ├── frontend/
 │   ├── package.json
-│   └── src/                    # 2026-12-09 清空后仅恢复登录页，其余待重建
-├── deploy/
-│   ├── docker-compose.yml      # mysql + redis
-│   └── nginx.conf              # 生产反代（部署期再填）
+│   └── src/                    # Vue 应用（门厅、登录注册、A2 管理端）
+├── scripts/
+│   ├── migrate.sh
+│   └── migrations/             # 增量迁移
 ├── docs/
 └── README.md
 ```
 
 ## 3. 数据库
 
-> 目标 DDL，未执行。字段可微调，但唯一约束与语义不得变。
+**DDL 与迁移事实源**：新库基线为 `backend/src/main/resources/db/schema.sql`，初始服务数据在 `backend/src/main/resources/db/seed.sql`，已有库增量变更由 `scripts/migrate.sh` 按序应用 `scripts/migrations/*.sql`。`backend/src/main/resources/db/migrate-phone.sql` 是早期手工迁移说明，不是当前迁移入口。不要把本节的概括当成可执行 DDL。
 
-```sql
-CREATE DATABASE IF NOT EXISTS hundun_server DEFAULT CHARSET utf8mb4;
+| 数据域 | 当前表 | 说明 |
+| --- | --- | --- |
+| 用户与身份 | `users`、`identities` | `users` 有可选 `phone` 字段；多身份存于关联表 |
+| 邀请 | `invite_codes`、`invite_uses` | 记录邀请码预设身份与使用 |
+| 服务授权 | `services`、`service_grants` | 服务目录及用户级 allow/deny 覆盖 |
+| 内容 | `posts`、`post_images` | 公告 / 碎碎念 / 日志共表；碎碎念配图按顺序关联到 `post_images` |
+| 管理审计 | `admin_logs` | 管理操作记录 |
+| 关于页 | `about_honors`、`about_works`、`about_socials` | 由 `003_about_content.sql` 增量迁移创建；与“关于页静态内容”的既有决策存在差异，待产品裁决 |
+| 迁移记录 | `schema_migrations` | 由迁移脚本维护已执行版本 |
 
-CREATE TABLE users (
-  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
-  username      VARCHAR(32)  NOT NULL UNIQUE,
-  email         VARCHAR(128) NOT NULL UNIQUE,
-  password_hash VARCHAR(100) NOT NULL,
-  status        TINYINT      NOT NULL DEFAULT 1,   -- 1 正常, 0 禁用
-  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+目前 Schema 未声明表间外键；关系完整性主要由业务代码维护。新库基线与历史增量迁移的兼容关系应在实际目标数据库上验证。
 
-CREATE TABLE identities (
-  id        BIGINT PRIMARY KEY AUTO_INCREMENT,
-  user_id   BIGINT      NOT NULL,
-  type      VARCHAR(16) NOT NULL,   -- ADMIN / FRIEND / ENGINEER / GUEST
-  created_at DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_user_type (user_id, type)
-);
-
-CREATE TABLE invite_codes (
-  id                 BIGINT PRIMARY KEY AUTO_INCREMENT,
-  code               VARCHAR(32) NOT NULL UNIQUE,
-  preset_identities  VARCHAR(64) NOT NULL,   -- 逗号分隔，如 FRIEND,ENGINEER
-  max_uses           INT NOT NULL DEFAULT 1,
-  used_count         INT NOT NULL DEFAULT 0,
-  expires_at         DATETIME NULL,
-  created_by         BIGINT NOT NULL,
-  created_at         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE invite_uses (
-  id        BIGINT PRIMARY KEY AUTO_INCREMENT,
-  invite_id BIGINT NOT NULL,
-  user_id   BIGINT NOT NULL,
-  used_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE services (
-  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
-  code        VARCHAR(16) NOT NULL UNIQUE,   -- A1/S1/O1/O2/F1/F2
-  category    CHAR(1) NOT NULL,              -- A/S/O/F
-  name        VARCHAR(64) NOT NULL,
-  description VARCHAR(255),
-  url         VARCHAR(512) NOT NULL,         -- 跳转地址；仓库内用占位，真实值走配置
-  status      VARCHAR(16) NOT NULL DEFAULT 'online', -- online/offline/preparing
-  sort_order  INT NOT NULL DEFAULT 0
-);
-
-CREATE TABLE service_grants (
-  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
-  user_id    BIGINT NOT NULL,
-  service_id BIGINT NOT NULL,
-  allow      TINYINT NOT NULL,   -- 1 单独开通, 0 单独关闭
-  UNIQUE KEY uk_user_service (user_id, service_id)
-);
-
--- F06：公告 / 碎碎念 / 日志共用一表（D022）
-CREATE TABLE IF NOT EXISTS posts (
-  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
-  type         VARCHAR(16)  NOT NULL,                  -- ANNOUNCEMENT / THOUGHT / LOG
-  title        VARCHAR(120) NULL,                      -- 公告与日志必填；碎碎念为 NULL
-  content      TEXT         NOT NULL,
-  cover_url    VARCHAR(512) NULL,                      -- 如 /uploads/2026/12/a1b2c3.webp
-  pinned       TINYINT      NOT NULL DEFAULT 0,        -- 仅 ANNOUNCEMENT 生效
-  status       VARCHAR(16)  NOT NULL DEFAULT 'published', -- published / draft
-  published_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  KEY idx_posts_list (type, status, pinned, published_at)
-);
-
--- 上传文件不建表（D023）：库内只存 URL，文件落盘。
-```
-
-验证码不建表，存 Redis：`email:code:{email}` → 6 位码，TTL 5 分钟。
+验证码不建表，存 Redis：`email:code:{email}` → 6 位码，TTL 5 分钟。Java 侧以 `MessageDigest.isEqual` 比较，随后 Lua 原子比较当前存储值并删除，避免并发重复消费或删除新发验证码；兼容现有六位码值。
 
 ## 3.5 服务初始数据（seed）
 
@@ -139,6 +76,7 @@ CREATE TABLE IF NOT EXISTS posts (
 | --- | --- | --- | --- | --- | --- |
 | A1 | A | Hermes | 服务器管理入口 | 占位 | online |
 | A2 | A | 用户管理 | 管理本站用户、身份与服务授权 | `/admin` | online |
+| A3 | A | 写碎碎念 | 发布一条无标题的碎碎念 | `/write` | online |
 | S1 | S | Uptime Kuma | 服务器性能检测 | 占位 | online |
 | O1 | O | HundunLab | 馄饨系列软件官网 | 占位 | preparing |
 | O2 | O | 博客 | 个人博客 | 占位 | preparing |
@@ -148,6 +86,7 @@ CREATE TABLE IF NOT EXISTS posts (
 - `url` 以 `/` 开头 → 站内路由（前端 `router.push`）；否则 → 外链（`window.open` 新标签）。
 - 真实外链地址不入库、不进公开仓库；仓库内用占位，部署时由配置或数据库覆盖。
 - A2 与其他 A 类一样仅 Admin 可见；点击进入站内 `/admin` 页。
+- A3 与其他 A 类一样仅 Admin 可见；点击进入站内 `/write` 发布 `THOUGHT`，正文写入 `posts`，最多 9 张配图关联到 `post_images`。
 
 ## 4. API 契约
 
@@ -155,8 +94,11 @@ CREATE TABLE IF NOT EXISTS posts (
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
+| GET | `/api/health` | 公开 | 健康检查 |
+| GET | `/api/capabilities` | 公开 | 返回 `smtp` 能力状态 |
 | POST | `/api/auth/register` | 公开 | `{username,email,password,inviteCode?}` → `{token,user}` |
 | POST | `/api/auth/login/username` | 公开 | `{username,password}` → `{token,user}` |
+| POST | `/api/auth/login/phone` | 公开 | `{phone,password}` → `{token,user}`；手机号登录已实现，但不是已确认的一期登录产品规则 |
 | POST | `/api/auth/login/email` | 公开 | `{email,password}` → `{token,user}` |
 | POST | `/api/auth/email-code/send` | 公开 | `{email}`；SMTP 未开返回 503「暂未开启」 |
 | POST | `/api/auth/login/email-code` | 公开 | `{email,code}` → `{token,user}` |
@@ -164,35 +106,48 @@ CREATE TABLE IF NOT EXISTS posts (
 | GET | `/api/me` | 登录 | `{id,username,email,identities:[]}` |
 | GET | `/api/services` | 登录 | 按可见性返回服务列表 |
 | GET | `/api/services/{code}/entry` | 登录 | 服务入口：可见 → 200 `{code,url}`；存在但不可见 → 403（不含服务详情）；不存在 → 404（D018） |
+| GET | `/api/about` | 公开（当前实现） | 返回关于页可见内容；动态读取数据库，与 D022 “静态”描述不一致，待裁决 |
+| GET | `/api/posts` | 公开（D024 历史依据） | `type` 可选 ANNOUNCEMENT、THOUGHT、LOG，`limit=20`；只返回 `published`；结果含 `imageUrls`；公告优先置顶，其余按发布时间倒序；未传 `type` 时三类分别返回 |
+| GET | `/api/posts/{id}` | 公开（D024 历史依据） | 单条已发布内容，含 `imageUrls`；非 `published` 返回 404。公告、碎碎念、日志均开放匿名读取 |
 | GET | `/api/admin/users` | ADMIN | `?page&size&keyword` |
+| GET | `/api/admin/users/{id}` | ADMIN | 用户详情及个人服务覆盖 |
 | PATCH | `/api/admin/users/{id}/identities` | ADMIN | `{identities:["FRIEND"]}` 覆盖式设置 |
 | PATCH | `/api/admin/users/{id}/services` | ADMIN | `{serviceId, allow}` 个人覆盖 |
+| GET | `/api/admin/services` | ADMIN | 服务目录管理列表 |
+| POST | `/api/admin/services` | ADMIN | 新增服务 |
+| PATCH | `/api/admin/services/{id}` | ADMIN | 更新服务信息、地址、状态或排序 |
 | POST | `/api/admin/invite-codes` | ADMIN | `{presetIdentities,maxUses,expiresAt}` |
-| GET | `/api/admin/invite-codes` | ADMIN | 列表 + 使用情况 |
-| GET | `/api/posts` | 登录 | `?type=ANNOUNCEMENT|THOUGHT|LOG&limit=20`；只回 `published`，排序 `pinned desc, published_at desc`；`type` 为空时返回三类各取 `limit` 条 |
-| GET | `/api/posts/{id}` | 登录 | 单条；非 `published` 一律 404 |
+| GET | `/api/admin/invite-codes` | ADMIN | 分页邀请码列表及使用情况 |
+| GET | `/api/admin/logs` | ADMIN | 分页管理审计记录 |
 | GET | `/api/admin/posts` | ADMIN | `?type&status&page&size`；含草稿 |
-| POST | `/api/admin/posts` | ADMIN | `{type,title?,content,coverUrl?,pinned?,status?,publishedAt?}` |
+| POST | `/api/admin/posts` | ADMIN | `{type,title?,content,coverUrl?,imageUrls?,pinned?,status?,publishedAt?}`；碎碎念可纯图片发布，最多 9 张 |
 | PATCH | `/api/admin/posts/{id}` | ADMIN | 局部更新，字段同上；`type` 不可改 |
-| DELETE | `/api/admin/posts/{id}` | ADMIN | 硬删；不级联删配图（D023） |
+| DELETE | `/api/admin/posts/{id}` | ADMIN | 硬删帖子及其 `post_images` 关联；不删除磁盘上的上传文件（D023） |
 | POST | `/api/admin/uploads` | ADMIN | multipart `file` → `{url}`；≤5MB；jpg/png/webp |
+| GET | `/api/admin/about/{kind}` | ADMIN | 列出指定关于内容类型 |
+| POST | `/api/admin/about/{kind}` | ADMIN | 新建指定关于内容类型 |
+| PUT | `/api/admin/about/{kind}/{id}` | ADMIN | 更新指定记录；当前实现仅更新非空字段 |
+| PATCH | `/api/admin/about/{kind}/{id}` | ADMIN | 当前 DTO 用于调整排序与显示状态 |
+| DELETE | `/api/admin/about/{kind}/{id}` | ADMIN | 删除指定记录 |
 
-F06 字段校验：`type` 必须在枚举内；公告与日志缺 `title` → 400；碎碎念带 `title` → 400（不接受空标题的"隐形公告"）；
+F06 字段校验：`type` 必须在枚举内；公告与日志缺 `title` → 400；碎碎念带 `title` → 400（不接受空标题的"隐形公告"），正文可为空但必须附图；碎碎念最多 9 张图；
 `pinned=1` 只对公告生效，其余类型写入即 400，避免出现散落在别处的置顶。
 
 上传约定（D023）：单文件 ≤ `UPLOAD_MAX_MB`（默认 5）；仅 `image/jpeg`、`image/png`、`image/webp`；
 落盘路径 `{UPLOAD_DIR}/{yyyy}/{MM}/{uuid}.{ext}`；对外地址 `{UPLOAD_PUBLIC_PREFIX}/{yyyy}/{MM}/{uuid}.{ext}`，
-默认前缀 `/uploads`；不使用原文件名，避免路径穿越与重名覆盖。
+默认前缀 `/uploads`；不使用原文件名。校验实际解码格式与声明 MIME 一致后重编码，去除元数据及尾随载荷；JPEG 输出 JPEG，PNG / WebP 输出 PNG，动画 WebP 保存首帧静态图。宽、高各不超过 8192，总像素不超过 1600 万；原始流与重编码结果均受大小上限约束。临时文件写完后原子发布，失败时清理。格式伪装 / 损坏返回 400，大小 / 像素超限返回 413，不支持类型返回 415。
 
-限流：登录类 10 次/60 秒（IP + 账号双维度）；发码 3 次/60 秒（IP + 邮箱）。
+限流：密码 / 验证码登录 10 次/60 秒（IP + 账号），验证码发送 3 次/60 秒（IP + 邮箱），注册 5 次/IP/60 秒及 3 次/邮箱/小时。注册阈值为本轮安全修复选定的默认值。Redis Lua 原子递增并设置窗口 TTL，同时修复历史无 TTL 计数键。发码限流在账号查询之前执行，未注册邮箱返回相同成功响应且不发信；注册重复账号使用统一冲突提示。同步 SMTP 投递仍可能造成响应时长差异。
+
+URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址，拒绝协议相对地址、其他协议、凭据、反斜杠及控制字符。posts 标题上限 128、封面和图片 URL 上限 512，由 DTO 限长；服务层校验类型、标题语义、URL 与图片集合。正文在服务层按 UTF-8 编码限制为 65535 字节，与 MySQL `TEXT` 一致。
 
 ## 5. 鉴权与会话
 
-1. 登录成功签发 JWT（HS256，载荷仅 `id` + `username`，不含角色，24h）。
-2. 同时写 Redis `token:{id}` = 完整 token，TTL 30 分钟，每次请求续期。
+1. 登录成功签发 JWT（HS256，载荷含 `id`、用户名 `sub` 与每次签发独立的随机 `jti`，JWT 有效期按当前配置为 24h）。`jti` 避免同一秒重复登录生成相同票据，验签兼容历史无 `jti` 票据。
+2. 同时写 Redis `token:{id}` = 完整 token，TTL 30 分钟。受保护请求以 Lua 原子比对当前票据并续期，实际会话受 Redis TTL 限制。
 3. 请求进入 Filter：取 `Authorization: Bearer <token>` → 验签 → 比对 Redis → 查库确认用户存在且未禁用 → 身份实时查库写入 ThreadLocal。
 4. 登出 / 禁用 / 删号：删除 `token:{id}`，会话立即失效。
-5. Redis 不可用时**不得**直接放行到管理接口；至少拒绝 ADMIN 类请求。
+5. 当前 Filter 在 Redis / 会话校验异常时拒绝所有受保护 API 请求；健康检查、能力查询、认证接口、公开关于页以及公开帖子读取不要求会话。Redis 不可用行为仍须纳入上线验收。
 
 ## 6. 身份与可见性
 
@@ -214,63 +169,82 @@ A 类服务只对 ADMIN 生效，个人开通也不得把 A 类开给非 ADMIN�
 2. 未填邀请码 → 写入 `GUEST`。
 3. 填邀请码 → 校验存在、未过期、`used_count < max_uses` → 按 `preset_identities` 写入身份 → `used_count+1`、写 `invite_uses`。
 4. 邀请码无效/过期/用尽 → 409 并提示；用户可改为无码注册（GUEST）。
-5. ADMIN 身份不可通过公开注册获得（只能由已有 ADMIN 直接设置或指定邀请码 preset 含 ADMIN，且默认不提供此类码）。
+5. 当前邀请码创建 API 拒绝 `ADMIN` 预设身份；注册逻辑仍支持受控初始化时直接入库的 `ADMIN` 邀请码，历史验证脚本使用该路径。初始化凭据须在受控环境配置，禁止把可用邀请码写入公开仓库。
 
-## 8. 前端页面（本节作废）
+## 8. 前端页面与路由现状
 
-> **已作废（2026-12-09，D019）**：前端完全重构，下表的路由划分与页面职责不再作为施工依据。
-> 后端接口契约（§4）不受影响；新页面规格待 Q008 裁决后另立文档。
-> 现状补充（2026-12-09）：实际路由只有 `/`（门厅，D020）与 `/login`（旧版登录页原样保留）；下表其余页面均未恢复，后续分区一律长在 `/` 里，不再开子路由。
+本节记录源码现状，不补写未裁决的产品规则；视觉方向以 `DECISIONS.md` 当前有效决策为准，不得引用归档的 `DESIGN.md` / `PAGES.md` 作为现行规范。
 
-| 路由 | 页面 | 要点 |
+| 路由 / 区域 | 当前实现 | 未决或验收边界 |
 | --- | --- | --- |
-| `/login` | 登录 | 三 Tab：用户名/邮箱/验证码；SMTP 未开时隐藏验证码 Tab |
-| `/register` | 注册 | 用户名/邮箱/密码 + 邀请码选填 |
-| `/` | 首页 | 顶栏（Logo/用户名/退出，ADMIN 显示「管理」）；按分类分组服务卡片；跳转新标签 |
-| `/admin` | 管理 | 用户列表、身份调整、服务开关、邀请码签发 |
+| `/` | 门厅单页，首页、服务、关于作者、碎碎念四屏，账户信息通过导航面板显示 | 每次服务点击调用 D018 entry 复核，pending 防重复，15 秒超时，权限 / 会话变化 / 失败反馈与标签清理，浏览器弹窗策略待实测 |
+| `/login` | 登录页；用户名、邮箱、手机号密码登录以及邮件验证码能力按前端代码提供 | 手机号登录尚未列入用户确认的一期登录方式；验证码入口按服务端 capability 判断 |
+| `/register` | 注册页 | 当前注册请求允许选填手机号；邮箱注册没有验证邮箱所有权。产品规则与验收项需补充或裁决 |
+| `/admin` | 独立管理路由（A2）；用户、邀请码、服务、操作日志、关于内容和 posts 管理视图 | `/admin` 前端路由守卫只提供体验层拦截；后端接口权限仍是强制边界 |
+| `/write` | 独立 ADMIN 路由（A3）；发布无标题 `THOUGHT` 到 `posts` 表，可上传最多 9 张图片并关联到 `post_images`；桌面与手机分别挂载，手机优先 | 图片上传沿用 ADMIN 上传接口（JPEG/PNG/WebP、单张 ≤5MB）；匿名公开范围遵循 D024 |
+| 未匹配路由 | 重定向到 `/` | 当前路由以 `frontend/src/router/index.js` 为准 |
 
-视觉取值待定：不得再参照已归档的 `DESIGN.md`。Logo 源文件仍保留在 `docs/assets/`，是否沿用由新设计决定。
+当前屏幕与后端内容能力有以下差异，需产品负责人决定后同步开发书与验收清单：
 
-### 8.1 F06 页面（2026-12-10 新增，D022）
+- 关于页组件请求 `/api/about`，加载时隐藏远程组，成功的空数组隐藏对应组，失败时保留既有静态回退。数据库有关于页管理表和管理接口，该实现与 D022 “静态版式、不走接口”存在 X-02 冲突。
+- `/api/posts` 的三类已发布列表及详情均公开只读，依据见 D024 与 A23；管理接口继续要求 ADMIN，草稿只在管理端可读。
+- 门厅公开展示，服务屏须登录；动态关于内容与静态约定的冲突见 X-02。
 
-| 位置 | 内容 | 要点 |
-| --- | --- | --- |
-| `/` 第四屏 | 关于作者 | 静态版式，两列：右列「做过的事」四条（作品 + 一句说明，整条可点、新标签打开对应 GitHub 仓库），左列「荣誉」两条、「在别处找到我」三个圆形图标链接、「手上的工具」滚动条；不走接口，一屏内放下 |
-| `/` 第五屏 | 芜柒的碎碎念 | 三块分区：公告（置顶优先）、碎碎念（无标题短句）、日志（日期倒序）；数据来自 `/api/posts` |
-| `/admin` | 内容管理 | ADMIN 专属；三类内容的列表 / 新建 / 编辑 / 删除 / 置顶 / 草稿，条目录入可上传配图 |
-
-- 第五屏与第四屏内容高于一屏，允许**屏内独立滚动**：指针进入可滚区域且该方向仍可滚时，不触发整屏翻页；滚到边界后继续滚才翻屏。
-- 第四屏的社交与技术栈 logo 走本地图片资源（`frontend/public/logos/`），不引第三方 CDN。
-- `/admin` 为 A2 服务的站内落点（D014），是「一条路由」规则的唯一例外：门厅分区不加路由，管理端独立成页。
+服务清单与三类内容分别区分加载、失败 / 重试和成功空态，单类请求失败不遮蔽其他类别。背景音频使用 `preload="none"`，交互后按需加载。
 
 ## 9. 配置项
 
-全部经环境变量注入，缺必填项启动失败。字段见根 `.env.example`（`DB_*`、`JWT_SECRET`、`REDIS_*`、`MAIL_*`、`APP_ORIGIN`）。
-真实服务跳转地址（S1/A1）不入库、不写进公开仓库；由 `services.url` 初始化为占位，部署时用配置覆盖。
+配置实际读取项与默认值见第 11 节。产品上的生产目标是通过环境变量提供配置、缺少必填项时启动失败；该目标不表示生产配置和部署已经建立或验证。
 
-F06 上传（D023）新增三项，均有默认值，不配置也能启动：
+服务入口在种子数据中使用 `.invalid` 占位地址；当前管理端可通过服务管理接口修改服务 URL，未实现从独立环境变量覆盖 `services.url`。真实生产服务地址不得写入公开仓库。
 
-| 变量 | 默认 | 含义 |
-| --- | --- | --- |
-| `UPLOAD_DIR` | `/srv/data/hundun-server/uploads` | 落盘根目录；容器内需挂载持久卷（O02） |
-| `UPLOAD_PUBLIC_PREFIX` | `/uploads` | 对外访问前缀，由 Nginx 静态映射到同一目录 |
-| `UPLOAD_MAX_MB` | `5` | 单文件上限 |
+## 10. 实现进度（2026-12-16 源码盘点）
 
-## 10. 分步任务（按序，每步可独立验收）
+此表表示源码存在情况，不替代 `ACCEPTANCE.md` 的验收状态。
 
 | 步骤 | 内容 | 完成标准 |
 | --- | --- | --- |
-| M1 | 建 backend/frontend 骨架、依赖、`docker-compose`（mysql+redis） | 两端能空跑起来 |
-| M2 | 建表、实体、Mapper | 表建成，能插入/查询一条记录 |
-| M3 | 注册（含邀请码）+ 三种登录 + 会话 Filter | A07/A08/A09/A12–A16 可验证 |
-| M4 | 服务目录 + 可见性 + 跳转 | A01/A02/A03/A10/A11 可验证 |
-| M5 | 登录/注册页 | 能走通注册→登录 |
-| M6 | 首页服务网格 | 按身份显示、跳转可用 |
-| M7 | 管理页 | 改身份/开关服务/发邀请码生效 |
-| M8 | F06 后端：`posts` 表、内容读写接口、上传接口（**由芜柒实现**） | A19–A24 可验证 |
-| M9 | F06 前端：第四屏关于作者、第五屏三块、`/admin` 内容管理（**已实现，待 M8 联调**） | 三块能读能写，配图能显示 |
+| M1 | 后端 / 前端工程骨架与依赖 | 已有；Docker Compose 生产/开发部署资产未见 |
+| M2 | Schema、实体、Mapper 与迁移 | 已有基线、增量迁移及对应模型；迁移与新库兼容性仍须按部署目标验收 |
+| M3 | 注册、邀请码、登录、会话 | 核心代码及原子限流、验证码消费修复已实现；隔离验证与剩余安全边界见 `ACCEPTANCE.md` |
+| M4 | 服务目录、可见性、entry 接口 | 前后端入口复核已接通源码链路，真实浏览器跳转待回归 |
+| M5 | 登录 / 注册页 | 页面代码已存在；完整浏览器注册验收需查验收清单 |
+| M6 | 门厅 / 服务展示 | 页面代码已存在；服务点击、加载错误等需完成端到端复核 |
+| M7 | 管理页 | 用户、身份、服务、邀请码、审计日志管理接口与界面代码已存在；完整管理操作验收尚待补充 |
+| M8 | F06 后端 posts / about / 上传 | 接口与迁移代码已存在；HTTP 历史证据见 `ACCEPTANCE.md`，浏览器联调仍需验收 |
+| M9 | F06 前端关于页、内容屏、管理端与 A3 `/write` | 页面代码已存在；真实数据浏览器显示及契约冲突仍需验收 / 裁决 |
+| M10 | 生产部署 | 未完成；未见 Docker / Nginx 配置与生产验收证据 |
 
-## 11. 禁止事项
+## 11. 当前配置入口
+
+配置事实以 `backend/src/main/resources/application.yml`、`AppProperties.java` 与 `.env.example` 为准。根 `.env.example` 已列出数据库 TLS、可信代理、邮件开关及上传变量，Spring 通用覆盖项仍以框架配置规则为准。
+
+| 变量 | 当前代码行为 | 备注 |
+| --- | --- | --- |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | JDBC 连接 MySQL | 缺少配置时启动失败 |
+| `DB_SSL_MODE` | 默认 `VERIFY_IDENTITY` | 校验证书与主机名，无 TLS 本机库显式设 `DISABLED`，生产证书链待部署验证 |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Redis 会话、验证码、限流 | 密码在配置中可空；生产网络隔离 / 认证需部署确认 |
+| `TRUSTED_PROXY_IPS` | 逗号分隔的可信代理 IP 字面量 | 默认忽略 XFF，可信链从右向左解析，代理必须覆盖客户端提供的头，接受 IPv4 / IPv6 字面量 |
+| `APP_ORIGIN` | 必填并由属性校验 | 外部站点源；目前主要用于必填检查 |
+| `JWT_SECRET` | 必填，至少 32 字节 | JWT HS256 签名密钥 |
+| `MAIL_ENABLED`、`MAIL_SMTP_*`、`MAIL_USERNAME`、`MAIL_AUTH_CODE` | SMTP 可选能力 | SSL / STARTTLS 选项见 `application.yml` |
+| `UPLOAD_DIR` | 默认 `./data/uploads` | 生产必须配置为持久化目录 |
+| `UPLOAD_PUBLIC_PREFIX` | 默认 `/uploads` | 当前通过 Spring 静态资源处理器公开 |
+| `UPLOAD_MAX_MB` | 默认 5 | Servlet multipart 配置另有请求体限制 |
+
+前端另用 `frontend/.env.example` 中的 `VITE_API_BASE` 与 SMTP 能力回退开关。后端响应已添加 nosniff、禁止嵌入、Referrer-Policy、限制性 CSP，API 禁止缓存。500 响应使用通用提示及 `X-Error-Id`，日志只记对应标识与异常类型，该选择减少排障细节，需在受控环境复现诊断。SMTP 校验服务器身份，启用 STARTTLS 时要求升级成功。生产前端静态主机 CSP、HTTPS、代理信任、备份与恢复仍须按 `RUNBOOK.md` 部署验收。
+
+## 12. 已知实现与规格差异（待处理）
+
+- 外部入口需要目标服务自行认证，D018 复核负责本站的入口授权。真实浏览器中撤权后的点击、弹窗策略与手机操作仍待回归。
+- 同步 SMTP 会造成已注册 / 未注册邮箱发码耗时差异，完整的时序枚举缓解需要异步发信及上线流量验证。邮箱注册仍未验证邮箱所有权，手机号登录仍缺产品验收定义。
+- 关于页静态约定与动态实现保留 X-02 开放冲突，未据此次安全修复扩大产品范围。
+- Bearer token 保存在 `localStorage`，前端静态主机的 CSP、HTTPS、Redis 网络隔离、MySQL 证书验证、上传持久化与备份恢复仍待生产验收。
+- 依赖扫描与本轮隔离回归结果见 `ACCEPTANCE.md`。仓库未发现后端正式测试集，临时 harness 覆盖安全回归，`mvn test` 的成功状态仅代表测试生命周期执行成功。
+- 当前运行时依赖扫描仍命中 Spring Framework 公告，具体编号、触发条件与处置记录见 `ASSESSMENT.md` 后端安全部分；上线前须复核扫描结果与实际部署条件。
+- 管理分页的大页码偏移、内容更新/删除并发不变量和仅清空碎碎念图片时的最终内容校验已完成修复；隔离回归结果统一记录于 `ACCEPTANCE.md`。
+
+## 13. 禁止事项
 
 - 不引入 Spring Security 之外的额外鉴权框架；如用 Spring Security，必须满足第 5 节的会话与实时查库要求。
 - 不复制底座 `15-hundun` 的代码、配置、SQL 历史数据（见 `RESEARCH.md` E002–E004）。

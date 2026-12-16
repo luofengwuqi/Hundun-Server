@@ -1,17 +1,14 @@
 # 运行说明
 
 版本：v0.2
-更新日期：2026-12-04
+更新日期：2026-12-16
 适用基准：AGENTS.md v0.1、提交手册 v0.1
-状态：开发环境命令已跑通（2026-12-04，单机验证）；CI / 部署仍为待确认
+状态：本地开发与历史验收命令已有运行记录；仓库当前未见 CI 和生产部署配置，生产环境未验
 本文维护：**真实存在、跑得通**的命令与环境边界。
 本文不维护：规划中的命令、目标描述、产品范围（见 `PROJECT_PLAN.md`）。
 规划态声明：本文只记录已实际跑通的命令；未填写的入口不代表工具链已建立。
 
-> [!WARNING]
-> 工程初始化前不要在这里写命令。一条不存在的 `pnpm test` 会被编码助手反复尝试，
-> 比没有命令更浪费时间。命令跑通后再补，并注明实际结果与环境。
-> `AGENTS.md` 不维护第二份命令表，只写「以实际脚本为准」并指向本文件。
+> 本文件只记录仓库中存在的命令。历史命令在配置、依赖或代码变化后需要重新验证；没有部署配置不代表可以按本地命令上线。
 
 ## 工具链与配置
 
@@ -19,24 +16,24 @@
 | --- | --- | --- |
 | 运行时（后端） | OpenJDK 17.0.20 | 已跑通 |
 | 构建工具（后端） | Maven 3.9.12 | 已跑通 |
-| 运行时（前端） | Node.js 22 + npm | 已跑通；锁文件为 `package-lock.json`，pnpm 未确认，见下 |
+| 运行时（前端） | Node.js 22 + npm | 已跑通；使用 `frontend/package-lock.json` 和 `npm ci` |
 | 前端框架 | Vue 3.5 + Vite 7 + Vue Router 4 + Pinia 3 | 已跑通 |
 | 数据库 | MySQL 8.4（本机 127.0.0.1:3306） | 已跑通 |
-| 系统依赖 | Redis（本机 127.0.0.1:6379） | 已连通；pom 已引入 spring-data-redis |
+| 系统依赖 | Redis（开发机服务） | 历史环境已连通；部署版本及网络配置未验 |
 
 配置样例见 `.env.example`。开发与测试环境使用隔离数据库；测试账号不得拥有开发或生产库的写权限。
 真实配置、凭据、数据库与用户素材不进入 Git、日志或截图。
 
-**本地配置**：把 `.env.example` 复制为根目录 `.env.local` 并填入真实值（已被 `.gitignore` 忽略，
-权限建议 600）。后端启动前须先加载：`set -a && . ./.env.local && set +a`。
-必填项：`DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `APP_ORIGIN` / `JWT_SECRET`（≥32 字节）。
+**本地配置**：将 `.env.example` 复制为根目录 `.env.local`，只在本机填入真实配置；确认 `.gitignore` 已忽略并限制文件权限（建议 600）。后端启动前加载：`set -a && . ./.env.local && set +a`。必填项为 `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `APP_ORIGIN` / `JWT_SECRET`（≥32 字节）及 Redis 主机与端口。
+
+生产数据库连接默认要求 MySQL TLS 证书与主机名校验。无 TLS 的本地开发库需显式设置 `DB_SSL_MODE=DISABLED`；生产不得使用此值。根 `.env.example` 列出项目自定义环境变量，框架通用覆盖项及实际默认值以 `application.yml` 为准。
 
 ## 启动
 
 ```sh
 # 前端（端口 5577；/api 代理到后端 5757）
-# 注：前端只有两条路由——`/`（门厅，需登录）与 `/login`；其余路径重定向到 `/`
-cd frontend && npm install && npm run dev
+# 路由：`/`、`/login`、`/register`、`/admin`、`/write`；其余路径重定向到 `/`
+cd frontend && npm ci && npm run dev
 
 # 后端（端口 5757；先加载 .env.local）
 set -a && . ./.env.local && set +a
@@ -61,29 +58,54 @@ mvn -q -f backend/pom.xml spring-boot:run -DskipTests \
 | `curl -s http://localhost:5757/api/services` | 服务列表接口（未带会话） | 已通过（HTTP 401） |
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m3.sh` | M3 注册/登录/会话/验证码/限流实测 | 已通过（2026-12-04，PASS=36 FAIL=0，见下） |
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m4.sh` | M4 服务可见性与 D018 entry 接口实测 | 已通过（2026-12-04，PASS=25 FAIL=0） |
+| `BASE=http://127.0.0.1:5757 ./scripts/verify-m7.sh` | 管理端 HTTP 实测 | 历史通过（2026-12-11，PASS=42 FAIL=0）；修订后待真实环境回归 |
+| `BASE=http://127.0.0.1:5757 ./scripts/verify-m8.sh` | 内容与上传 HTTP 实测 | 历史通过（2026-12-11，PASS=29 FAIL=0）；修订后待真实环境回归 |
 
-两个 `verify-*.sh` 都需要能读 `.env.local`（用它连 MySQL / Redis 建测试数据与验证码），
-会在 `hundun_server` 库里写入并清理自己的 `m3test%` / `m4test%` 用户与邀请码，也会清 `rl:login:*` 限流计数；
-跑之前确认连的是开发库。断言逐条对应 `docs/ACCEPTANCE.md`：M3 → A07–A09、A12–A16；M4 → A01、A10、A11 与 A03 的相邻能力。
+这些历史 HTTP 结果发生日期不同，新版本仍需在隔离的 MySQL、Redis、后端和测试邮箱环境重跑。脚本会读取 `.env.local`，写入测试账号与数据，不应指向共享开发或生产资源。M4/M7/M8 使用随机工作目录和本轮随机前缀，退出前只清理本轮账号及关联数据；测试不得通过删除其他客户端的限流键来获得通过。断言对应 `docs/ACCEPTANCE.md`。
 
-以 CI 配置（`.github/workflows/`）为权威检查清单；项目根目录的 `check.sh` 与它保持一致，
-不产生两套真相。命令存在但没跑过时写「未执行」，不写「通过」。
+2026-12-16 已用临时假客户端对 M4/M7/M8 做隔离模拟，覆盖正常流程、断言失败、清理失败、Redis 删除失败、注册传输失败和并行运行。该模拟只验证脚本控制流与清理范围，不证明真实后端或数据库通过。M8 在本地默认上传目录不存在时会把“被拒文件未落盘”标为环境阻塞，不计为通过。
+
+本轮在不加载真实配置的条件下执行的构建与检查：
+
+```sh
+mvn -B -f backend/pom.xml test package
+cd frontend && npm run build && npm audit
+```
+
+2026-12-16 两端构建通过，前端 `npm audit` 为零命中；Maven 显示没有后端正式测试，构建通过不代表正式测试覆盖。安全检查、临时隔离工具及适用范围记在 `ACCEPTANCE.md`。Vite 提示管理页 JS 包超过 500 kB。
+
+当前仓库未发现 `.github/workflows/`、根目录 `check.sh` 或自动化 CI 配置；不要将其描述为现有检查入口。命令存在但没跑过时写「未执行」，不写「通过」。
 
 ## 迁移 / 数据
 
 - 迁移连续编号，已应用迁移不随意重写；清库不作为正常迁移方式。
 - 破坏性变化先准备可验证的备份与恢复方式，并取得覆盖该操作的授权。
-- 表结构与初始数据（已跑通）：
+- 增量迁移通过仓库脚本执行：
 
 ```sh
-mysql -h127.0.0.1 -P3306 -u"$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" \
-  < backend/src/main/resources/db/schema.sql
-mysql -h127.0.0.1 -P3306 -u"$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" \
+./scripts/migrate.sh
+```
+
+只读查看迁移状态与待执行文件时可使用 `./scripts/migrate.sh --dry-run`。无需实际数据库即可执行 `bash scripts/verify-migrate.sh`，它在临时项目中使用模拟 MySQL 校验只读预览、凭据文件和失败清理；该模拟不能证明真实数据库迁移成功。
+
+`scripts/migrate.sh` 会读根 `.env.local`，并为 MySQL 客户端创建权限受限的临时凭据文件；不得将数据库密码作为 `-pPASSWORD` 命令行参数传入。为加载初始服务种子，使用本机权限为 600 的 MySQL client option file（不放进仓库），再执行：
+
+```sh
+mysql --defaults-extra-file="$HOME/.my.cnf" "$DB_NAME" \
   < backend/src/main/resources/db/seed.sql
 ```
 
-实际结果：6 张表（users / identities / invite_codes / invite_uses / services / service_grants）
-与 7 条服务种子数据（A1、A2、S1、O1、O2、F1、F2）导入成功。
+该 option file 由管理员在仓库外创建，内容示例：
+
+```ini
+[client]
+host=127.0.0.1
+port=3306
+user=你的数据库用户
+password=你的数据库密码
+```
+
+新库和增量迁移、初始种子的实际表结构分别见 `backend/src/main/resources/db/schema.sql`、`scripts/migrations/`、`backend/src/main/resources/db/seed.sql`。备份恢复及生产持久化步骤仍未完成。
 
 
 ## 邮箱验证码登录（本地怎么验）
@@ -103,25 +125,25 @@ mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.arguments="--server.por
 tail -f /tmp/mail.log                   # 里面就是验证码
 ```
 
-真实投递时把 `MAIL_SMTP_HOST/PORT/USERNAME/AUTH_CODE` 指向邮寄服务，`MAIL_SMTP_AUTH`、`MAIL_SMTP_STARTTLS` 保持默认 `true`。
-
-**官方发件邮箱（2026-12-11 起）**：`HundunLab@qq.com`，站点所有外发邮件都从它出，代码里只有 `MailService` 一个出口。
-QQ 邮箱的配置是 465 + **SSL**，不是 587 STARTTLS：
+真实投递时由受保护的环境配置提供 `MAIL_SMTP_HOST/PORT/USERNAME/AUTH_CODE`；邮箱地址和授权码不得写入本文件或仓库。部分服务商的 465 端口使用 **SSL**，与 587 STARTTLS 不同；应按服务商当前设置配置：
 
 ```
 MAIL_SMTP_HOST=smtp.qq.com
 MAIL_SMTP_PORT=465
 MAIL_SMTP_SSL=true
 MAIL_SMTP_STARTTLS=false
-MAIL_USERNAME=HundunLab@qq.com
+MAIL_USERNAME=从本机受保护配置读取
 MAIL_AUTH_CODE=QQ邮箱设置→账户→POP3/SMTP服务 生成的「授权码」（不是登录密码）
 MAIL_ENABLED=true
 ```
-验证码存在 Redis `email:code:{email}`，TTL 5 分钟，校验通过即删除。
+验证码存在 Redis `email:code:{email}`，TTL 5 分钟；成功验证后原子消费。
 
 ## 部署
 
 - 生产构建、原生依赖、持久化目录、重启后数据可读 — [未执行]
 - 部署验证以实际运行为准；构建通过不等于已上线。
-- [待确认：部署入口与限制]
-- 生产约定：域名 + Nginx 反代（D004）；配置经环境变量注入，缺失必填项启动失败。
+- Dockerfile / Compose / Nginx 配置：未见于当前仓库，未执行
+- 域名 / HTTPS / 代理可信 IP / 安全响应头：未部署、未验收
+- 上传目录持久化、数据和素材备份恢复、恢复演练：未完成
+- 依赖漏洞复查与全流程生产验收：未完成
+- 生产约定：域名 + Nginx 反代（D004）；当前清单只是目标，不是可运行部署步骤。

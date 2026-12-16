@@ -34,9 +34,11 @@ import java.util.List;
 public class AdminController {
 
     private final AdminService adminService;
+    private final RequestUtil requestUtil;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(AdminService adminService, RequestUtil requestUtil) {
         this.adminService = adminService;
+        this.requestUtil = requestUtil;
     }
 
     @GetMapping("/users")
@@ -59,7 +61,7 @@ public class AdminController {
                                                    HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
         List<String> identities = adminService.setIdentities(actor, id, request.identities(),
-                RequestUtil.clientIp(http));
+                requestUtil.clientIp(http));
         return ApiResponse.ok(identities);
     }
 
@@ -68,7 +70,7 @@ public class AdminController {
                                              @RequestBody ServiceGrantRequest request,
                                              HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
-        adminService.setServiceGrant(actor, id, request, RequestUtil.clientIp(http));
+        adminService.setServiceGrant(actor, id, request, requestUtil.clientIp(http));
         return ApiResponse.ok();
     }
 
@@ -83,7 +85,7 @@ public class AdminController {
     public ApiResponse<ServiceAdminView> createService(@RequestBody ServiceCreateRequest request,
                                                        HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
-        return ApiResponse.ok(adminService.createService(actor, request, RequestUtil.clientIp(http)));
+        return ApiResponse.ok(adminService.createService(actor, request, requestUtil.clientIp(http)));
     }
 
     @PatchMapping("/services/{id}")
@@ -91,7 +93,7 @@ public class AdminController {
                                                        @RequestBody ServiceUpdateRequest request,
                                                        HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
-        return ApiResponse.ok(adminService.updateService(actor, id, request, RequestUtil.clientIp(http)));
+        return ApiResponse.ok(adminService.updateService(actor, id, request, requestUtil.clientIp(http)));
     }
 
     @GetMapping("/invite-codes")
@@ -105,7 +107,7 @@ public class AdminController {
     public ApiResponse<InviteCodeView> createInviteCode(@RequestBody InviteCodeCreateRequest request,
                                                         HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
-        return ApiResponse.ok(adminService.createInviteCode(actor, request, RequestUtil.clientIp(http)));
+        return ApiResponse.ok(adminService.createInviteCode(actor, request, requestUtil.clientIp(http)));
     }
 
     @GetMapping("/logs")

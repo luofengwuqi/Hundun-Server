@@ -70,7 +70,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception ex) {
         String reference = UUID.randomUUID().toString();
-        log.error("Unhandled exception reference={} type={}", reference, ex.getClass().getName());
+        log.error("Unhandled exception reference={} type={}", reference, ex.getClass().getName(), ex);
         return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.getHttpStatus())
                 .header("X-Error-Id", reference)
                 .body(ApiResponse.error(ErrorCode.INTERNAL_ERROR.getCode(), ErrorCode.INTERNAL_ERROR.getMessage()));

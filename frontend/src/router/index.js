@@ -24,6 +24,12 @@ const routes = [
     meta: { title: '管理', requiresAuth: true, adminOnly: true, page: 'admin' },
   },
   {
+    path: '/write',
+    name: 'write',
+    component: () => import('@/views/WriteView.vue'),
+    meta: { title: '写碎碎念', requiresAuth: true, adminOnly: true, page: 'write' },
+  },
+  {
     path: '/register',
     name: 'register',
     component: () => import('@/views/RegisterView.vue'),

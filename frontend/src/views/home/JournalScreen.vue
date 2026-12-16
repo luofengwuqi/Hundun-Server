@@ -7,11 +7,13 @@ const TABS = [POST_TYPE.ANNOUNCEMENT, POST_TYPE.THOUGHT, POST_TYPE.LOG]
 
 // 碎碎念只有 admin 在写，先当作「芜柒」的朋友圈；没有头像素材，用首字圆形头像占位
 const AUTHOR_NAME = '芜柒'
+const THOUGHT_COLLAPSE_CHARS = 150
 
 const active = ref(POST_TYPE.ANNOUNCEMENT)
 const items = ref({ [POST_TYPE.ANNOUNCEMENT]: [], [POST_TYPE.THOUGHT]: [], [POST_TYPE.LOG]: [] })
 const loading = ref(Object.fromEntries(TABS.map((type) => [type, false])))
 const failed = ref(Object.fromEntries(TABS.map((type) => [type, ''])))
+const expandedThoughts = ref(new Set())
 
 const current = computed(() => items.value[active.value] || [])
 
@@ -42,6 +44,21 @@ function imagesOf(post) {
   if (Array.isArray(images) && images.length) return images
   const cover = post.coverUrl || post.cover_url
   return cover ? [cover] : []
+}
+
+function isLongThought(post) {
+  return String(post.content ?? '').length > THOUGHT_COLLAPSE_CHARS
+}
+
+function isThoughtExpanded(post) {
+  return expandedThoughts.value.has(post.id)
+}
+
+function toggleThought(post) {
+  const next = new Set(expandedThoughts.value)
+  if (next.has(post.id)) next.delete(post.id)
+  else next.add(post.id)
+  expandedThoughts.value = next
 }
 
 /** 朋友圈式的配图排法：1 张放大看，2/4 张两列，其余三列。 */
@@ -121,7 +138,21 @@ function relativeTime(value) {
               <p class="thoughts__meta">
                 <strong class="thoughts__name">{{ AUTHOR_NAME }}</strong>
               </p>
-              <p class="thoughts__body">{{ post.content }}</p>
+              <p
+                class="thoughts__body"
+                :class="{ 'is-clamped': isLongThought(post) && !isThoughtExpanded(post) }"
+              >
+                {{ post.content }}
+              </p>
+              <button
+                v-if="isLongThought(post)"
+                type="button"
+                class="thoughts__more"
+                :aria-expanded="isThoughtExpanded(post) ? 'true' : 'false'"
+                @click="toggleThought(post)"
+              >
+                {{ isThoughtExpanded(post) ? '收起' : '展开全文' }}
+              </button>
               <div
                 v-if="imagesOf(post).length"
                 class="thoughts__images"
@@ -418,11 +449,38 @@ function relativeTime(value) {
   margin: 2px 0 0;
   font-size: 15px;
   font-weight: 300;
-  line-height: 1.9;
+  line-height: 1.8;
   letter-spacing: 0.05em;
   color: rgba(62, 46, 34, 0.78);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.thoughts__body.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  line-clamp: 8;
+  overflow: hidden;
+}
+
+.thoughts__more {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(62, 46, 34, 0.52);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.thoughts__more:hover,
+.thoughts__more:focus-visible {
+  color: var(--c-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .thoughts__images {

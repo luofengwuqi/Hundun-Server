@@ -75,8 +75,8 @@ HundunServer/
 | code | category | name | description | url | status |
 | --- | --- | --- | --- | --- | --- |
 | A1 | A | Hermes | 服务器管理入口 | 占位 | online |
-| A2 | A | 用户管理 | 管理本站用户、身份与服务授权 | `/admin` | online |
-| A3 | A | 写碎碎念 | 发布一条无标题的碎碎念 | `/write` | online |
+| A2 | A | 后台管理 | 管理本站用户、身份与服务授权 | `/admin` | online |
+| A3 | A | 写点什么 | 发布一条无标题的碎碎念 | `/write` | online |
 | S1 | S | Uptime Kuma | 服务器性能检测 | 占位 | online |
 | O1 | O | HundunLab | 馄饨系列软件官网 | 占位 | preparing |
 | O2 | O | 博客 | 个人博客 | 占位 | preparing |

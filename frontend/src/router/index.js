@@ -27,7 +27,7 @@ const routes = [
     path: '/write',
     name: 'write',
     component: () => import('@/views/WriteView.vue'),
-    meta: { title: '写碎碎念', requiresAuth: true, adminOnly: true, page: 'write' },
+    meta: { title: '写点什么', requiresAuth: true, adminOnly: true, page: 'write' },
   },
   {
     path: '/register',

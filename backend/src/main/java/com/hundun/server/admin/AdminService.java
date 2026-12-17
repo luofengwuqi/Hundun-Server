@@ -233,7 +233,7 @@ public class AdminService {
         if (request.url() != null) {
             String url = UrlValidator.requireWebUrl(requireText(request.url(), "跳转地址", 512));
             if ("A2".equalsIgnoreCase(service.getCode()) && !"/admin".equals(url)) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "「用户管理」的地址必须留在 /admin，否则后台没有入口");
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "「后台管理」的地址必须留在 /admin，否则后台没有入口");
             }
             if (!url.equals(service.getUrl())) {
                 changes.add("地址 " + service.getUrl() + " → " + url);

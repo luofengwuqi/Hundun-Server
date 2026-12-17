@@ -7,7 +7,7 @@ export function getServices({ signal } = {}) {
 
 /**
  * 按服务取入口（GET /api/services/{code}/entry，D018）。
- * 可见 → { code, url }；存在但不可见 → 403；不存在 → 404。
+ * 可用 → { code, url, entryType }；存在但不可见 → 403；不存在或已下线 → 404。
  */
 export function getServiceEntry(code, { signal } = {}) {
   return request(`/services/${encodeURIComponent(code)}/entry`, { signal })

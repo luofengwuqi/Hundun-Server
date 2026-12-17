@@ -1,6 +1,10 @@
 package com.hundun.server.admin.dto;
 
-/** 管理端服务行：比前台多 description / url / sortOrder，少身份推导。 */
+import com.hundun.server.service.Service;
+import com.hundun.server.service.ServiceEntryType;
+
+import java.util.List;
+
 public record ServiceAdminView(
         long id,
         String code,
@@ -8,7 +12,15 @@ public record ServiceAdminView(
         String name,
         String description,
         String url,
+        ServiceEntryType entryType,
+        String icon,
+        List<String> visibleIdentities,
         String status,
         int sortOrder
 ) {
+    public static ServiceAdminView of(Service service) {
+        return new ServiceAdminView(service.getId(), service.getCode(), service.getCategory(),
+                service.getName(), service.getDescription(), service.getUrl(), service.effectiveEntryType(),
+                service.getIcon(), service.visibleIdentityList(), service.getStatus(), service.getSortOrder());
+    }
 }

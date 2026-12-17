@@ -47,6 +47,9 @@ CREATE TABLE IF NOT EXISTS services (
   name        VARCHAR(64) NOT NULL,
   description VARCHAR(255),
   url         VARCHAR(512) NOT NULL,         -- 跳转地址；仓库内用占位，真实值走配置
+  entry_type  VARCHAR(16) NULL,
+  icon        VARCHAR(16) NOT NULL DEFAULT '',
+  visible_identities VARCHAR(64) NOT NULL DEFAULT '',
   status      VARCHAR(16) NOT NULL DEFAULT 'online', -- online/offline/preparing
   sort_order  INT NOT NULL DEFAULT 0
 );

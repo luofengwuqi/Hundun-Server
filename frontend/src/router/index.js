@@ -15,19 +15,19 @@ const routes = [
     path: '/',
     name: 'home',
     component: HomeView,
-    meta: { title: '门厅', page: 'home' },
+    meta: { title: '门厅', page: 'home', serviceEntry: true },
   },
   {
     path: '/admin',
     name: 'admin',
     component: () => import('@/views/AdminView.vue'),
-    meta: { title: '管理', requiresAuth: true, adminOnly: true, page: 'admin' },
+    meta: { title: '管理', requiresAuth: true, adminOnly: true, page: 'admin', serviceEntry: true },
   },
   {
     path: '/write',
     name: 'write',
     component: () => import('@/views/WriteView.vue'),
-    meta: { title: '写点什么', requiresAuth: true, adminOnly: true, page: 'write' },
+    meta: { title: '写点什么', requiresAuth: true, adminOnly: true, page: 'write', serviceEntry: true },
   },
   {
     path: '/register',

@@ -1,7 +1,7 @@
 # 运行说明
 
 版本：v0.2
-更新日期：2026-12-16
+更新日期：2026-12-17
 适用基准：AGENTS.md v0.1、提交手册 v0.1
 状态：本地开发与历史验收命令已有运行记录；仓库当前未见 CI 和生产部署配置，生产环境未验
 本文维护：**真实存在、跑得通**的命令与环境边界。
@@ -147,3 +147,23 @@ MAIL_ENABLED=true
 - 上传目录持久化、数据和素材备份恢复、恢复演练：未完成
 - 依赖漏洞复查与全流程生产验收：未完成
 - 生产约定：域名 + Nginx 反代（D004）；当前清单只是目标，不是可运行部署步骤。
+
+### 服务入口部署
+
+2026-12-17 的检查在本机和服务器进行。本机 Hundun 前端 `127.0.0.1:5577` 和后端 `127.0.0.1:5757` 的 `/api/health` 均返回 `200`，MySQL 与 Redis 均绑定回环。服务器 Hundun 前端监听 `0.0.0.0:5577`，测试站经 `cloudflared` 走 HTTPS，健康接口返回 `200`。后端 `5757`、MySQL `3306` 和 Redis `6379` 均绑定回环。`www.hundun.fashion` 当前转到 `127.0.0.1:8080` 的施工页，TLS 校验通过，`/api` 与 `/api/health` 均返回 `404`。可读取的 Tunnel 入口配置没有指向 Hermes 或 Kuma，Tailscale Serve/Funnel 当前无配置。
+
+| 服务 | 已确认源站和协议 | 浏览器地址与认证 |
+| --- | --- | --- |
+| Uptime Kuma `S1` | 容器监听 `*:3001`，宿主仅将 `3001` 发布到 Tailscale IPv4。HTTP `/` 重定向到 `/dashboard`。`/socket.io/` 实测 WebSocket 升级 `101` | Tailnet 客户端可用 `http://<服务器的 Tailscale IPv4>:3001/dashboard`，浏览器代理需绕过该地址。按连接指南建立隧道后也可用 `http://127.0.0.1:13001/dashboard`。匿名 Socket.IO 返回 `loginRequired`，用户在 Kuma 页面登录 |
+| Hermes `A1` | Hermes Agent `v0.23.6` 容器使用 host 网络。`http://127.0.0.1:8642/health` 返回 `200`，`/` 返回 `404`，未带 Bearer 请求 `/v1/models` 返回 `401` | Gateway API 需要 `Authorization: Bearer …`。检查时 `9119`、`9120` 均无监听，A1 保留筹备中 |
+
+Kuma 可在客户端运行 `ssh -N -o ExitOnForwardFailure=yes hp`，使用附件中的 `LocalForward 13001`。这个回环地址适用于每台已建立相同隧道的设备。共享给其他用户时，将 `S1` 配为其浏览器能访问的 Tailnet 地址，或为 Kuma 配置独立 HTTPS 域名。独立域名的根路径转发到 `http://<服务器的 Tailscale IPv4>:3001`，服务卡片保存该域名的 `/dashboard`。Kuma 的前端资源和 Socket.IO 使用根路径。使用 Nginx 时，上游启用 HTTP/1.1，保留 `Host` 和 HTTPS 协议信息，转发 `/socket.io/` 的 `Upgrade`、`Connection`，验收时同时检查静态资源、WebSocket、登录页面和登录后的会话。
+
+Hermes 运维 Webapp 需要单独启动。运维先核对安装版本的 `hermes webapp --status` 和认证选项，再使用仅管理员可达的 HTTPS 入口。按上游 Webapp 方案，同机的 Tailscale Serve 或受控代理转发到 Webapp 的回环端口，`webapp.public_url` 填实际 HTTPS 源并配置独立登录服务。当前 Hermes 具有宿主运维能力，访问范围按系统管理权限控制。Gateway 的 `8642` 及 Bearer 密钥用于 API 客户端。
+
+部署顺序和回归步骤
+
+1. 在目标库执行已验证的 `./scripts/migrate.sh`，确认应用 `008_service_entries`。空库按本文件的种子导入方式建目录。发布顺序为数据库、后端、前端。前端静态主机须将 `/admin`、`/write` 的直接访问回退到 SPA 的 `index.html` 并继续单独转发 `/api`。
+2. 用管理员登录 `后台管理 → 服务`。编辑 `S1`，选择独立应用，保存已从目标用户网络验证的完整地址，状态选上线。`A1` 在 Webapp HTTPS 和认证通过后按同一方式配置。真实地址写入部署库，口令、授权头和值由目标应用保管。
+3. 回第二屏，分别点击「后台管理」与「写点什么」，检查原标签到达 `/admin`、`/write` 且会话有效。点击上线的独立应用，检查新标签到达目标应用及其登录页。浏览器进行顶层页面跳转，认证 API 由目标应用自己的前端访问。
+4. 在工作台分别新增站内和外部条目，设置图标、排序、状态及身份范围。用管理员、范围内和范围外的账号复测清单与点击。对条目停用后再次进入第二屏，确认卡片隐藏且 `/api/services/{code}/entry` 返回 `404`。

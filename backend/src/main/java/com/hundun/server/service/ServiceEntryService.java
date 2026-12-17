@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
-import com.hundun.server.common.UrlValidator;
 import org.springframework.stereotype.Component;
 
 import java.util.Locale;
@@ -30,19 +29,26 @@ public class ServiceEntryService {
         if (service == null || "offline".equalsIgnoreCase(service.getStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
-        boolean visible = catalogService.visibleFor(user).stream()
-                .anyMatch(view -> view.code().equals(service.getCode()));
-        if (!visible) {
+        if (!catalogService.isVisible(service, user)) {
             // 403 只说「无权访问」，不泄露名称/描述/地址
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         if ("preparing".equalsIgnoreCase(service.getStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "该服务还在筹备中");
         }
-        return new ServiceEntry(service.getCode(), UrlValidator.requireWebUrl(service.getUrl()));
+        ServiceEntryType entryType = service.effectiveEntryType();
+        String url;
+        try {
+            url = entryType.requireUrl(service.getUrl(), service.getCategory());
+        } catch (BusinessException ex) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该服务尚未配置有效入口");
+        }
+        if (entryType.isPlaceholder(url)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该服务尚未配置有效入口");
+        }
+        return new ServiceEntry(service.getCode(), url, entryType);
     }
 
-    /** 入口响应只含 code 与 url，不携带任何服务详情。 */
-    public record ServiceEntry(String code, String url) {
+    public record ServiceEntry(String code, String url, ServiceEntryType entryType) {
     }
 }

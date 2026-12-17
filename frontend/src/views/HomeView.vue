@@ -41,7 +41,7 @@
               <button type="button" class="gate-btn" @click="loadServices">重试</button>
             </div>
 
-            <ul v-else-if="services.length" class="svc">
+            <ul v-else-if="services.length" class="svc" data-scroll>
               <li v-for="item in svcPageList" :key="item.code" class="svc__row">
                 <button
                   type="button"
@@ -49,12 +49,19 @@
                   :class="{ 'is-preparing': item.status === 'preparing' }"
                   :disabled="item.status === 'preparing' || Boolean(entryPendingCode)"
                   :aria-busy="entryPendingCode === item.code ? true : undefined"
-                  :title="item.status === 'preparing' ? '筹备中' : ''"
                   @click="openService(item.code)"
                 >
-                  <span class="svc__cat mono" :class="`svc__cat--${item.category}`">{{ item.category }}</span>
+                  <span class="svc__cat mono" aria-hidden="true">
+                    <component :is="serviceIcon(item.icon)" v-if="serviceIcon(item.icon)" />
+                    <template v-else>{{ item.category }}</template>
+                  </span>
                   <span class="svc__name">{{ item.name }}</span>
                   <span class="svc__desc">{{ item.description }}</span>
+                  <span v-if="item.status === 'preparing'" class="svc__action">筹备中</span>
+                  <template v-else>
+                    <span class="svc__action" aria-hidden="true">{{ item.entryType === 'EXTERNAL' ? '↗' : '→' }}</span>
+                    <span class="sr-only">{{ item.entryType === 'EXTERNAL' ? '在新标签页打开' : '站内打开' }}</span>
+                  </template>
                 </button>
               </li>
             </ul>
@@ -65,7 +72,7 @@
 
             <div v-if="entryError" class="svc-feedback" role="alert">
               <p class="svc-feedback__text">{{ entryError }}</p>
-              <button type="button" class="gate-btn" :disabled="Boolean(entryPendingCode)" @click="openService(entryRetryCode)">重试入口</button>
+              <button v-if="entryRetryCode" type="button" class="gate-btn" :disabled="servicesLoading || Boolean(entryPendingCode)" @click="openService(entryRetryCode)">重试入口</button>
             </div>
           </template>
 
@@ -187,8 +194,10 @@ import TargetCursor from '@/components/TargetCursor.vue'
 import AboutScreen from '@/views/home/AboutScreen.vue'
 import JournalScreen from '@/views/home/JournalScreen.vue'
 import { getServiceEntry, getServices } from '@/api/services'
+import { useViewport } from '@/composables/useViewport'
 import { useAuthStore } from '@/stores/auth'
 import { greeting, identityLabel } from '@/utils/labels'
+import { serviceIcon } from '@/utils/serviceEntries'
 
 /*
  * 整屏翻页：不允许自由滚动，一次手势只走一屏。
@@ -205,6 +214,7 @@ const FADE_MS = 1200 // 淡入时长
 
 const auth = useAuthStore()
 const router = useRouter()
+const { isMobile } = useViewport('(max-width: 720px)')
 
 const PAGES = [
   { key: 'home', label: '首页' },
@@ -240,8 +250,9 @@ const progress = ref(0) // 第一屏画框的展开进度
 const SVC_PAGE_SIZE = 7
 const svcPage = ref(0)
 const svcPages = computed(() => Math.max(1, Math.ceil(services.value.length / SVC_PAGE_SIZE)))
-const hasPager = computed(() => services.value.length > SVC_PAGE_SIZE)
+const hasPager = computed(() => !isMobile.value && services.value.length > SVC_PAGE_SIZE)
 const svcPageList = computed(() => {
+  if (isMobile.value) return services.value
   const start = svcPage.value * SVC_PAGE_SIZE
   return services.value.slice(start, start + SVC_PAGE_SIZE)
 })
@@ -488,6 +499,8 @@ async function openService(code) {
     goLogin()
     return
   }
+  const item = services.value.find((service) => service.code === code)
+  if (!item || item.status !== 'online') return
 
   const controller = new AbortController()
   const operation = { controller, token: auth.token, popup: null }
@@ -503,38 +516,56 @@ async function openService(code) {
   }, 15000)
 
   try {
-    try {
-      operation.popup = window.open('about:blank', '_blank')
-      if (operation.popup) {
-        operation.popup.opener = null
-        operation.popup.document.title = '正在核验服务入口'
-        operation.popup.document.body.textContent = '正在核验服务入口，请稍候……'
+    if (item.entryType === 'EXTERNAL') {
+      try {
+        operation.popup = window.open('about:blank', '_blank')
+        if (operation.popup) {
+          operation.popup.opener = null
+          const popupDocument = operation.popup.document
+          popupDocument.title = '正在核验服务入口'
+          popupDocument.body.textContent = '正在核验服务入口，请稍候……'
+        }
+      } catch {
+        operation.popup?.close()
+        operation.popup = null
       }
-    } catch {
-      operation.popup?.close()
-      operation.popup = null
     }
 
     const entry = await getServiceEntry(code, { signal: controller.signal })
     if (controller.signal.aborted || entryRequest !== operation || auth.token !== operation.token) return
+    if (entry?.code !== code || !['INTERNAL', 'EXTERNAL'].includes(entry.entryType)) {
+      throw new Error('服务入口类型暂时不可用。')
+    }
+    if (entry.entryType !== item.entryType) {
+      entryError.value = '入口类型已更新，请按刷新后的清单重新选择。'
+      loadServices()
+      return
+    }
     const url = entry?.url
     if (typeof url !== 'string' || !url || /[\\\u0000-\u0020]/.test(url)) {
       throw new Error('服务入口地址暂时不可用。')
     }
 
-    if (url.startsWith('/') && !url.startsWith('//')) {
-      operation.popup?.close()
-      operation.popup = null
+    if (entry.entryType === 'INTERNAL') {
+      if (!url.startsWith('/') || url.startsWith('//') || !router.resolve(url).meta.serviceEntry) {
+        throw new Error('服务指向的站内路由暂时不可用。')
+      }
       await router.push(url)
+      if (url === '/') jumpTo(0)
     } else {
       const destination = new URL(url)
-      if (!['http:', 'https:'].includes(destination.protocol)) {
+      if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password) {
         throw new Error('服务入口地址暂时不可用。')
       }
       if (!operation.popup || operation.popup.closed) {
         throw new Error('新标签页未能打开，请允许本站弹窗后重试。')
       }
-      operation.popup.location.replace(destination.href)
+      const popupDocument = operation.popup.document
+      const link = popupDocument.createElement('a')
+      link.href = destination.href
+      link.referrerPolicy = 'no-referrer'
+      popupDocument.body.append(link)
+      link.click()
       operation.popup = null
     }
   } catch (error) {
@@ -549,12 +580,15 @@ async function openService(code) {
     const messages = {
       403: '当前账号已无权访问这项服务。',
       404: '这项服务已下线或不存在。',
-      409: '这项服务正在筹备中，请稍后重试。',
     }
     entryError.value = timedOut
       ? '服务入口核验超时，请重试。'
       : messages[error?.status] || error?.message || '服务入口暂时取不到，请重试。'
-    entryRetryCode.value = code
+    if ([403, 404, 409].includes(error?.status)) {
+      loadServices()
+    } else {
+      entryRetryCode.value = code
+    }
   } finally {
     window.clearTimeout(timer)
     operation.popup?.close()
@@ -629,6 +663,10 @@ watch(() => auth.token, () => {
   entryRetryCode.value = ''
   svcPage.value = 0
   if (isAuthenticated.value) loadServices()
+})
+
+watch(page, (current) => {
+  if (current === 1) loadServices()
 })
 
 onMounted(() => {
@@ -990,8 +1028,13 @@ onBeforeUnmount(() => {
 
 .svc {
   width: 100%;
+  max-height: 56dvh;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
   list-style: none;
 }
 
@@ -1028,11 +1071,11 @@ onBeforeUnmount(() => {
 
 .svc__btn {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 18px;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: clamp(8px, 1.2vw, 18px);
   width: 100%;
-  padding: 20px 2px;
+  padding: clamp(9px, 2.1dvh, 20px) 2px;
   border: 0;
   background: none;
   font: inherit;
@@ -1049,9 +1092,21 @@ onBeforeUnmount(() => {
 }
 
 .svc__cat {
+  display: grid;
+  place-items: center;
   font-size: 11px;
   letter-spacing: 0.06em;
   color: rgba(62, 46, 34, 0.4);
+}
+
+.svc__cat svg {
+  width: 15px;
+  height: 15px;
+}
+
+.svc__action {
+  font-size: 13px;
+  color: var(--ink-soft);
 }
 
 .svc__name {
@@ -1063,7 +1118,7 @@ onBeforeUnmount(() => {
 }
 
 .svc__desc {
-  max-width: 26ch;
+  max-width: min(26ch, 18vw);
   font-size: 13px;
   letter-spacing: 0.06em;
   color: rgba(62, 46, 34, 0.42);
@@ -1402,7 +1457,7 @@ onBeforeUnmount(() => {
   }
 
   .svc__btn {
-    grid-template-columns: 18px minmax(0, 1fr);
+    grid-template-columns: 18px minmax(0, 1fr) auto;
     gap: 14px;
     padding: 13px 2px;
   }

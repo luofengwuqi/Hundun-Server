@@ -15,7 +15,7 @@ import com.hundun.server.auth.InviteCodeMapper;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
-import com.hundun.server.common.UrlValidator;
+import com.hundun.server.service.ServiceEntryType;
 import com.hundun.server.service.ServiceGrant;
 import com.hundun.server.service.ServiceGrantMapper;
 import com.hundun.server.service.ServiceMapper;
@@ -24,6 +24,7 @@ import com.hundun.server.user.IdentityMapper;
 import com.hundun.server.user.IdentityType;
 import com.hundun.server.user.User;
 import com.hundun.server.user.UserMapper;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +37,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -49,6 +52,7 @@ public class AdminService {
     private static final int MAX_INVITE_USES = 100;
     private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 去掉 I/O/0/1
     private static final int CODE_LENGTH = 8;
+    private static final Set<String> SERVICE_ICONS = Set.of("", "settings", "edit", "monitor", "cpu", "link", "folder");
 
     private final UserMapper userMapper;
     private final IdentityMapper identityMapper;
@@ -159,11 +163,10 @@ public class AdminService {
     public List<ServiceAdminView> services() {
         return serviceMapper.selectList(
                         new LambdaQueryWrapper<com.hundun.server.service.Service>()
-                                .orderByAsc(com.hundun.server.service.Service::getSortOrder))
+                                .orderByAsc(com.hundun.server.service.Service::getSortOrder,
+                                        com.hundun.server.service.Service::getId))
                 .stream()
-                .map(s -> new ServiceAdminView(s.getId(), s.getCode(), s.getCategory(), s.getName(),
-                        s.getDescription(), s.getUrl(), s.getStatus(),
-                        s.getSortOrder() == null ? 0 : s.getSortOrder()))
+                .map(ServiceAdminView::of)
                 .toList();
     }
 
@@ -172,8 +175,11 @@ public class AdminService {
     public ServiceAdminView createService(CurrentUser.Context actor, ServiceCreateRequest request, String ip) {
         String category = normalizeCategory(request.category());
         String name = requireText(request.name(), "服务名称", 64);
-        String url = UrlValidator.requireWebUrl(requireText(request.url(), "跳转地址", 512));
+        String url = requireText(request.url(), "跳转地址", 512);
+        ServiceEntryType entryType = request.entryType() == null ? ServiceEntryType.infer(url) : request.entryType();
         String description = trimToNull(request.description(), 255);
+        String icon = normalizeServiceIcon(request.icon());
+        String visibility = normalizeServiceVisibility(category, request.visibleIdentities());
 
         int next = 1;
         List<com.hundun.server.service.Service> sameCategory = serviceMapper.selectList(
@@ -186,6 +192,8 @@ public class AdminService {
             }
         }
         String code = category + next;
+        String status = request.status() == null ? "preparing" : normalizeServiceStatus(code, request.status());
+        url = requireServiceUrl(code, category, status, entryType, url);
 
         int sortOrder = request.sortOrder() != null
                 ? request.sortOrder()
@@ -199,18 +207,27 @@ public class AdminService {
         service.setName(name);
         service.setDescription(description);
         service.setUrl(url);
-        service.setStatus("preparing");
+        service.setEntryType(entryType);
+        service.setIcon(icon);
+        service.setVisibleIdentities(visibility);
+        service.setStatus(status);
         service.setSortOrder(sortOrder);
-        serviceMapper.insert(service);
+        try {
+            serviceMapper.insert(service);
+        } catch (DuplicateKeyException ex) {
+            throw new BusinessException(ErrorCode.CONFLICT, "服务编码已被占用，请重试");
+        }
 
         writeLog(actor, "SERVICE_CREATE", code, category + " 类 · " + name, ip);
-        return new ServiceAdminView(service.getId(), code, category, name, description, url, "preparing", sortOrder);
+        return ServiceAdminView.of(service);
     }
 
-    /** 修改服务：code / category 不可改；A2 的 url 锁死；A 类不允许下线。 */
     @Transactional
     public ServiceAdminView updateService(CurrentUser.Context actor, long id, ServiceUpdateRequest request, String ip) {
-        com.hundun.server.service.Service service = serviceMapper.selectById(id);
+        com.hundun.server.service.Service service = serviceMapper.selectOne(
+                new LambdaQueryWrapper<com.hundun.server.service.Service>()
+                        .eq(com.hundun.server.service.Service::getId, id)
+                        .last("FOR UPDATE"));
         if (service == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "服务不存在");
         }
@@ -225,29 +242,40 @@ public class AdminService {
         }
         if (request.description() != null) {
             String description = trimToNull(request.description(), 255);
-            if (!java.util.Objects.equals(description, service.getDescription())) {
+            if (!Objects.equals(description, service.getDescription())) {
                 changes.add("描述有改动");
                 service.setDescription(description);
             }
         }
-        if (request.url() != null) {
-            String url = UrlValidator.requireWebUrl(requireText(request.url(), "跳转地址", 512));
-            if ("A2".equalsIgnoreCase(service.getCode()) && !"/admin".equals(url)) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "「后台管理」的地址必须留在 /admin，否则后台没有入口");
-            }
-            if (!url.equals(service.getUrl())) {
-                changes.add("地址 " + service.getUrl() + " → " + url);
+        String status = request.status() == null ? service.getStatus()
+                : normalizeServiceStatus(service.getCode(), request.status());
+        if (request.url() != null || request.entryType() != null
+                || (request.status() != null && "online".equals(status))) {
+            ServiceEntryType entryType = request.entryType() == null ? service.effectiveEntryType() : request.entryType();
+            String value = request.url() == null ? service.getUrl() : request.url();
+            String url = requireServiceUrl(service.getCode(), service.getCategory(), status, entryType, value);
+            if (entryType != service.getEntryType() || !url.equals(service.getUrl())) {
+                changes.add("入口配置有改动");
+                service.setEntryType(entryType);
                 service.setUrl(url);
             }
         }
-        if (request.status() != null) {
-            String status = normalizeStatus(request.status());
-            if ("A".equalsIgnoreCase(service.getCategory()) && "offline".equals(status)) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "A 类服务不允许下线");
+        if (!status.equals(service.getStatus())) {
+            changes.add("状态 " + service.getStatus() + " → " + status);
+            service.setStatus(status);
+        }
+        if (request.icon() != null) {
+            String icon = normalizeServiceIcon(request.icon());
+            if (!icon.equals(service.getIcon())) {
+                changes.add("图标有改动");
+                service.setIcon(icon);
             }
-            if (!status.equals(service.getStatus())) {
-                changes.add("状态 " + service.getStatus() + " → " + status);
-                service.setStatus(status);
+        }
+        if (request.visibleIdentities() != null) {
+            String visibility = normalizeServiceVisibility(service.getCategory(), request.visibleIdentities());
+            if (!visibility.equals(service.getVisibleIdentities())) {
+                changes.add("可见范围有改动");
+                service.setVisibleIdentities(visibility);
             }
         }
         if (request.sortOrder() != null && !request.sortOrder().equals(service.getSortOrder())) {
@@ -255,17 +283,39 @@ public class AdminService {
             service.setSortOrder(request.sortOrder());
         }
 
-        if (changes.isEmpty()) {
-            return new ServiceAdminView(service.getId(), service.getCode(), service.getCategory(), service.getName(),
-                    service.getDescription(), service.getUrl(), service.getStatus(),
-                    service.getSortOrder() == null ? 0 : service.getSortOrder());
+        if (!changes.isEmpty()) {
+            serviceMapper.updateById(service);
+            writeLog(actor, "SERVICE_UPDATE", service.getCode(), String.join("；", changes), ip);
         }
 
-        serviceMapper.updateById(service);
-        writeLog(actor, "SERVICE_UPDATE", service.getCode(), String.join("；", changes), ip);
-        return new ServiceAdminView(service.getId(), service.getCode(), service.getCategory(), service.getName(),
-                service.getDescription(), service.getUrl(), service.getStatus(),
-                service.getSortOrder() == null ? 0 : service.getSortOrder());
+        return ServiceAdminView.of(service);
+    }
+
+    private String requireServiceUrl(String code, String category, String status, ServiceEntryType type, String raw) {
+        String url = type.requireUrl(requireText(raw, "跳转地址", 512), category);
+        if (("A2".equalsIgnoreCase(code) && !"/admin".equals(url)) || ("A3".equalsIgnoreCase(code) && !"/write".equals(url))) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "此站内服务的路由固定");
+        }
+        if ("online".equals(status) && type.isPlaceholder(url)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请填写真实访问地址后再上线");
+        }
+        return url;
+    }
+
+    private String normalizeServiceIcon(String raw) {
+        String icon = raw == null ? "" : raw.trim();
+        if (!SERVICE_ICONS.contains(icon)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请选择内置服务图标");
+        }
+        return icon;
+    }
+
+    private String normalizeServiceVisibility(String category, List<String> raw) {
+        List<IdentityType> identities = parseIdentities(raw);
+        if ("A".equals(category) && identities.stream().anyMatch(identity -> identity != IdentityType.ADMIN)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "A 类服务仅管理员可见");
+        }
+        return String.join(",", identities.stream().map(IdentityType::name).toList());
     }
 
     private String normalizeCategory(String raw) {
@@ -276,10 +326,13 @@ public class AdminService {
         return value;
     }
 
-    private String normalizeStatus(String raw) {
-        String value = raw == null ? "" : raw.trim().toLowerCase();
+    private String normalizeServiceStatus(String code, String raw) {
+        String value = raw.trim().toLowerCase();
         if (!List.of("online", "preparing", "offline").contains(value)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "状态只能是 online / preparing / offline");
+        }
+        if ("A2".equalsIgnoreCase(code) && "offline".equals(value)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "后台管理入口必须保留");
         }
         return value;
     }

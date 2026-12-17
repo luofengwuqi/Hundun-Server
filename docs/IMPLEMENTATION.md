@@ -1,7 +1,7 @@
 # 实施规格（给编码助手）
 
 版本：v0.2
-更新日期：2026-12-16
+更新日期：2026-12-17
 适用基准：开发书 v0.2、决策台账 v0.2、AGENTS.md v0.1（原设计规范已于 2026-12-09 作废，见 D019）
 状态：实现期；本文件区分产品约定、代码现状与未决差异。实际代码及迁移脚本为实现事实，产品行为冲突须回到 `DECISIONS.md` 裁决。
 本文维护：技术栈、现行数据结构入口、API 契约、鉴权与会话行为、前端路由现状、实现进度。
@@ -60,7 +60,7 @@ HundunServer/
 | --- | --- | --- |
 | 用户与身份 | `users`、`identities` | `users` 有可选 `phone` 字段；多身份存于关联表 |
 | 邀请 | `invite_codes`、`invite_uses` | 记录邀请码预设身份与使用 |
-| 服务授权 | `services`、`service_grants` | 服务目录及用户级 allow/deny 覆盖 |
+| 服务授权 | `services`、`service_grants` | 目录包含入口类型 `entry_type`、内置图标 `icon`、身份范围 `visible_identities`，保留用户级 allow/deny 覆盖 |
 | 内容 | `posts`、`post_images` | 公告 / 碎碎念 / 日志共表；碎碎念配图按顺序关联到 `post_images` |
 | 管理审计 | `admin_logs` | 管理操作记录 |
 | 关于页 | `about_honors`、`about_works`、`about_socials` | 由 `003_about_content.sql` 增量迁移创建；与“关于页静态内容”的既有决策存在差异，待产品裁决 |
@@ -72,19 +72,21 @@ HundunServer/
 
 ## 3.5 服务初始数据（seed）
 
-| code | category | name | description | url | status |
+| code | 分类 | 名称 | 入口类型 | `url` | 初始状态 |
 | --- | --- | --- | --- | --- | --- |
-| A1 | A | Hermes | 服务器管理入口 | 占位 | online |
-| A2 | A | 后台管理 | 管理本站用户、身份与服务授权 | `/admin` | online |
-| A3 | A | 写点什么 | 发布一条无标题的碎碎念 | `/write` | online |
-| S1 | S | Uptime Kuma | 服务器性能检测 | 占位 | online |
-| O1 | O | HundunLab | 馄饨系列软件官网 | 占位 | preparing |
-| O2 | O | 博客 | 个人博客 | 占位 | preparing |
-| F1 | F | 大肥鱼 | 拉进 QQ 群 / 私聊、能记住很多人的 agent | 占位 | preparing |
-| F2 | F | 文件存档 | 一人一个独立文件夹 | 占位 | preparing |
+| A1 | A | Hermes | EXTERNAL | 占位 | preparing |
+| A2 | A | 后台管理 | INTERNAL | `/admin` | online |
+| A3 | A | 写点什么 | INTERNAL | `/write` | online |
+| S1 | S | Uptime Kuma | EXTERNAL | 占位 | preparing |
+| O1 | O | HundunLab | EXTERNAL | 占位 | preparing |
+| O2 | O | 博客 | EXTERNAL | 占位 | preparing |
+| F1 | F | 大肥鱼 | EXTERNAL | 占位 | preparing |
+| F2 | F | 文件存档 | EXTERNAL | 占位 | preparing |
 
-- `url` 以 `/` 开头 → 站内路由（前端 `router.push`）；否则 → 外链（`window.open` 新标签）。
-- 真实外链地址不入库、不进公开仓库；仓库内用占位，部署时由配置或数据库覆盖。
+- `INTERNAL` 由 Vue Router 在本站打开；当前允许 `/`、`/admin`、`/write`，后两条仅供 A 类服务使用。新增站内落点时同步更新前端路由标记和后端校验。
+- `EXTERNAL` 使用浏览器可达的绝对 `http(s)` URL，在新标签打开。真实地址通过管理工作台保存到对应环境的数据库，仓库仅存占位。`.invalid` 入口须在填写真实地址后再上线。
+- 新增时默认筹备中，管理员也可直接选上线。分类和服务编码在创建后固定。服务可在编辑中下线，A2 保留管理入口。
+- `008_service_entries` 回填旧记录的入口类型和内置图标。原有有效外部地址和按用户授权保留，仍使用占位地址的在线条目转为筹备中。
 - A2 与其他 A 类一样仅 Admin 可见；点击进入站内 `/admin` 页。
 - A3 与其他 A 类一样仅 Admin 可见；点击进入站内 `/write` 发布 `THOUGHT`，正文写入 `posts`，最多 9 张配图关联到 `post_images`。
 
@@ -105,7 +107,7 @@ HundunServer/
 | POST | `/api/auth/logout` | 登录 | 删除 Redis 会话 |
 | GET | `/api/me` | 登录 | `{id,username,email,identities:[]}` |
 | GET | `/api/services` | 登录 | 按可见性返回服务列表 |
-| GET | `/api/services/{code}/entry` | 登录 | 服务入口：可见 → 200 `{code,url}`；存在但不可见 → 403（不含服务详情）；不存在 → 404（D018） |
+| GET | `/api/services/{code}/entry` | 登录 | 可用 → 200 `{code,url,entryType}`；无权 → 403；下线或不存在 → 404；筹备中或配置无效 → 409（D018、D027） |
 | GET | `/api/about` | 公开（当前实现） | 返回关于页可见内容；动态读取数据库，与 D022 “静态”描述不一致，待裁决 |
 | GET | `/api/posts` | 公开（D024 历史依据） | `type` 可选 ANNOUNCEMENT、THOUGHT、LOG，`limit=20`；只返回 `published`；结果含 `imageUrls`；公告优先置顶，其余按发布时间倒序；未传 `type` 时三类分别返回 |
 | GET | `/api/posts/{id}` | 公开（D024 历史依据） | 单条已发布内容，含 `imageUrls`；非 `published` 返回 404。公告、碎碎念、日志均开放匿名读取 |
@@ -114,8 +116,8 @@ HundunServer/
 | PATCH | `/api/admin/users/{id}/identities` | ADMIN | `{identities:["FRIEND"]}` 覆盖式设置 |
 | PATCH | `/api/admin/users/{id}/services` | ADMIN | `{serviceId, allow}` 个人覆盖 |
 | GET | `/api/admin/services` | ADMIN | 服务目录管理列表 |
-| POST | `/api/admin/services` | ADMIN | 新增服务 |
-| PATCH | `/api/admin/services/{id}` | ADMIN | 更新服务信息、地址、状态或排序 |
+| POST | `/api/admin/services` | ADMIN | `{category,name,description?,entryType,url,icon?,visibleIdentities?,status?,sortOrder?}`。旧客户端省略 `entryType` 时按地址补全 |
+| PATCH | `/api/admin/services/{id}` | ADMIN | 更新名称、描述、类型、地址、图标、可见范围、状态和排序。省略字段保持当前值，改类型且目标不兼容时同时提交新地址 |
 | POST | `/api/admin/invite-codes` | ADMIN | `{presetIdentities,maxUses,expiresAt}` |
 | GET | `/api/admin/invite-codes` | ADMIN | 分页邀请码列表及使用情况 |
 | GET | `/api/admin/logs` | ADMIN | 分页管理审计记录 |
@@ -160,8 +162,7 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 | ENGINEER | S |
 | GUEST | O |
 
-可见服务 = （各身份默认分类对应服务）∪（`service_grants.allow=1` 的服务）−（`service_grants.allow=0` 的服务）。
-A 类服务只对 ADMIN 生效，个人开通也不得把 A 类开给非 ADMIN。
+服务可以指定可见身份。`visibleIdentities` 为空数组时使用分类默认，对非管理员取多身份并集。管理员默认可见，个人开通或关闭优先于身份范围。A 类和受保护站内路由仅对管理员生效。下线条目从清单隐藏，重新上线后继续使用原授权。清单和入口复核使用同一规则。
 
 ## 7. 注册与邀请码
 
@@ -177,7 +178,7 @@ A 类服务只对 ADMIN 生效，个人开通也不得把 A 类开给非 ADMIN�
 
 | 路由 / 区域 | 当前实现 | 未决或验收边界 |
 | --- | --- | --- |
-| `/` | 门厅单页，首页、服务、关于作者、碎碎念四屏，账户信息通过导航面板显示 | 每次服务点击调用 D018 entry 复核，pending 防重复，15 秒超时，权限 / 会话变化 / 失败反馈与标签清理，浏览器弹窗策略待实测 |
+| `/` | 门厅单页，首页、服务、关于作者、碎碎念四屏，账户信息通过导航面板显示 | 进入第二屏重新读清单。每次点击复核入口，防重复、15 秒超时，外部标签在核验失败时清理 |
 | `/login` | 登录页；用户名、邮箱、手机号密码登录以及邮件验证码能力按前端代码提供 | 手机号登录尚未列入用户确认的一期登录方式；验证码入口按服务端 capability 判断 |
 | `/register` | 注册页 | 当前注册请求允许选填手机号；邮箱注册没有验证邮箱所有权。产品规则与验收项需补充或裁决 |
 | `/admin` | 独立管理路由（A2）；用户、邀请码、服务、操作日志、关于内容和 posts 管理视图 | `/admin` 前端路由守卫只提供体验层拦截；后端接口权限仍是强制边界 |
@@ -196,7 +197,7 @@ A 类服务只对 ADMIN 生效，个人开通也不得把 A 类开给非 ADMIN�
 
 配置实际读取项与默认值见第 11 节。产品上的生产目标是通过环境变量提供配置、缺少必填项时启动失败；该目标不表示生产配置和部署已经建立或验证。
 
-服务入口在种子数据中使用 `.invalid` 占位地址；当前管理端可通过服务管理接口修改服务 URL，未实现从独立环境变量覆盖 `services.url`。真实生产服务地址不得写入公开仓库。
+独立服务入口通过工作台写入 `services.url`。种子数据使用 `.invalid` 占位，部署取值和端口实测见 [运行说明](RUNBOOK.md#服务入口部署)。
 
 ## 10. 实现进度（2026-12-16 源码盘点）
 

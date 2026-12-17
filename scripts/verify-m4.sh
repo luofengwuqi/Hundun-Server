@@ -25,9 +25,11 @@ FAIL=0
 sql() {
   mysql --defaults-extra-file="$MYSQL_DEFAULTS" -h "${DB_HOST:-127.0.0.1}" -P "${DB_PORT:-3306}" -u "$DB_USER" "${DB_NAME:-hundun_server}" -N -B -e "$1"
 }
-redis_cli() {
-  REDISCLI_AUTH=${REDIS_PASSWORD:-} redis-cli -h "${REDIS_HOST:-127.0.0.1}" -p "${REDIS_PORT:-6379}" -n "${SPRING_DATA_REDIS_DATABASE:-0}" "$@"
-}
+redis_cli() (
+  unset REDISCLI_AUTH
+  if [ -n "${REDIS_PASSWORD:-}" ]; then export REDISCLI_AUTH="$REDIS_PASSWORD"; fi
+  redis-cli -h "${REDIS_HOST:-127.0.0.1}" -p "${REDIS_PORT:-6379}" -n "${SPRING_DATA_REDIS_DATABASE:-0}" "$@"
+)
 mysql_option_value() {
   local value=$1
   value=${value//\\/\\\\}
@@ -142,7 +144,7 @@ check "Admin 看到 A/S/O/F 全部"          "A1,A2,A3,F1,F2,O1,O2,S1" "$(svc "$
 # ---------- 跳转字段与排序（在改动授权前验） ----------
 svc "$TOKEN_ADMIN" >/dev/null
 ORDER=$({ grep -o '"sortOrder":[0-9]*' "$BODY" || true; } | sed 's/.*://' | paste -sd, -)
-check "服务列表按 sortOrder 升序"        "10,20,25,30,40,50,60,70" "$ORDER"
+check "初始清单先列可用服务，各状态组内按 sortOrder 升序" "20,25,10,30,40,50,60,70" "$ORDER"
 A2URL=$({ grep -o '"code":"A2"[^}]*' "$BODY" || true; } | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')
 check "A2 管理入口是站内路由 /admin"     "/admin"         "$A2URL"
 s=$(req GET /api/services); check "未登录请求服务列表 → 401" "401" "$s"
@@ -160,7 +162,8 @@ check "Admin 单独关闭 S1 后不可见"       "A1,A2,A3,F1,F2,O1,O2" "$(svc "
 # ---------- entry 接口（D018 / A02 / A18） ----------
 en() { req GET "/api/services/$1/entry" '' "$2"; }
 code=$(en A2 "$TOKEN_ADMIN"); check "D018 Admin 取 A2 入口 → 200" "200" "$code"
-URL=$(json_field "$(body)" url); check "D018 入口响应只含 code + url" "/admin" "$URL"
+URL=$(json_field "$(body)" url); check "D018 A2 入口地址" "/admin" "$URL"
+TYPE=$(json_field "$(body)" entryType); check "A2 入口类型" "INTERNAL" "$TYPE"
 if grep -q '"name"\|"description"\|"status"\|"category"\|"sortOrder"' "$BODY"; then
   FAIL=$((FAIL + 1)); printf 'FAIL  D018 入口响应泄露服务详情\n        body=%s\n' "$(body)" >>"$OUT"
 else
@@ -173,9 +176,9 @@ else
   PASS=$((PASS + 1)); printf 'PASS  A02 403 响应不泄露服务详情\n' >>"$OUT"
 fi
 code=$(en A1 "$TOKEN_GUEST"); check "非 Admin 取 A1（A 类）入口 → 403" "403" "$code"
-check "Guest 取 F1（A10 已单独开通）入口 → 200" "200" "$(en F1 "$TOKEN_GUEST")"
+check "已开通的 F1 筹备中，Guest 取入口 → 409" "409" "$(en F1 "$TOKEN_GUEST")"
 code=$(en O1 "$TOKEN_FRIEND"); check "A02 Friend 取 O1（不可见）入口 → 403" "403" "$code"
-code=$(en F1 "$TOKEN_FRIEND"); check "Friend 取 F1 入口 → 200" "200" "$code"
+code=$(en F1 "$TOKEN_FRIEND"); check "Friend 取筹备中的 F1 入口 → 409" "409" "$code"
 code=$(en F2 "$TOKEN_FRIEND"); check "A18 Friend 关闭 F2 后取入口 → 403" "403" "$code"
 code=$(en Z9 "$TOKEN_ADMIN"); check "D018 不存在的服务 → 404" "404" "$code"
 code=$(en A2 ''); check "未登录取 A2 入口 → 401" "401" "$code"

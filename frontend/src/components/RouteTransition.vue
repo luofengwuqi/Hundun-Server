@@ -4,27 +4,24 @@
     v-if="visible"
     class="nav-veil"
     :class="{ 'is-leaving': leaving }"
-    role="status"
-    aria-live="polite"
-    :aria-busy="isBusy ? 'true' : undefined"
   >
     <!-- 失败态只由 nav.error 决定；淡出期间 isBusy 已 false 但 error 仍为空，
          若用 v-else 判断会把正常收尾误显示成「加载失败」 -->
-    <div v-if="!isFailed" class="nav-veil__center">
+    <div v-if="!isFailed" class="nav-veil__center" role="status">
       <span class="nav-veil__spinner" aria-hidden="true"></span>
-      <p class="nav-veil__text">Loading...</p>
+      <p class="nav-veil__text">正在加载页面……</p>
     </div>
 
     <div v-else class="nav-veil__center">
       <p class="nav-veil__text">加载失败</p>
-      <p v-if="nav.error" class="nav-veil__error">{{ nav.error }}</p>
-      <button type="button" class="nav-veil__retry" @click="retry">重试</button>
+      <p v-if="nav.error" class="nav-veil__error" role="alert">{{ nav.error }}</p>
+      <button ref="retryButton" type="button" class="nav-veil__retry" @click="retry">重试</button>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useNavigationStore } from '@/stores/navigation'
 
@@ -36,8 +33,8 @@ const router = useRouter()
  * 失败态不走淡出：它停在那里等人点重试，避免「似乎好了又弹回来」。
  */
 const shown = ref(nav.pending || Boolean(nav.error))
-const isBusy = ref(nav.pending)
 const leaving = ref(false)
+const retryButton = ref(null)
 let hideTimer = 0
 
 const visible = computed(() => nav.pending || Boolean(nav.error) || shown.value)
@@ -50,16 +47,13 @@ watch(
     leaving.value = false
     if (pending) {
       shown.value = true
-      isBusy.value = true
       return
     }
     if (nav.error) {
       shown.value = false
-      isBusy.value = false
       return
     }
     if (wasPending) {
-      isBusy.value = false
       leaving.value = true
       hideTimer = window.setTimeout(() => {
         shown.value = false
@@ -76,17 +70,26 @@ watch(
       window.clearTimeout(hideTimer)
       shown.value = false
       leaving.value = false
-      isBusy.value = false
+      retryButton.value?.focus()
     }
   },
+  { flush: 'post' },
 )
+
+onBeforeUnmount(() => window.clearTimeout(hideTimer))
 
 function retry() {
   const to = nav.consumeRetry()
   if (!to) return
-  // chunk 拉取失败后 Vue Router 会记住失败模块；重试必须换一个 URL 才会重新发起请求
-  const separator = to.includes('?') ? '&' : '?'
-  router.push(`${to}${separator}navRetry=${Date.now()}`)
+  const target = new URL(router.resolve(to).href, window.location.origin)
+  const sameDocument =
+    target.pathname === window.location.pathname && target.search === window.location.search
+  if (sameDocument) {
+    window.history.replaceState(window.history.state, '', target.href)
+    window.location.reload()
+    return
+  }
+  window.location.replace(target.href)
 }
 </script>
 
@@ -137,6 +140,7 @@ function retry() {
 }
 
 .nav-veil__retry {
+  min-height: var(--touch-target);
   margin-top: 2px;
   padding: 8px 20px;
   border: 1px solid var(--c-border);

@@ -1,9 +1,8 @@
 <template>
-  <div class="about-panel">
+  <div class="admin-surface">
     <div class="panel-header">
-      <h1 class="panel-title">关于页</h1>
       <p class="panel-subtitle">
-        荣誉 / 作品 / 外链三段内容，改动保存后公开屏即刻跟着变；隐藏项仅对游客不可见
+        管理公开关于页的荣誉、作品和外链。隐藏项在公开页不可见。
       </p>
     </div>
 
@@ -16,7 +15,8 @@
         <el-button type="primary" size="small" @click="openCreate(section)">新增</el-button>
       </div>
 
-      <el-table :data="rows[section.kind]" v-loading="loading[section.kind]" border style="width: 100%" size="small">
+      <AdminLoadError :message="loadErrors[section.kind]" @retry="load(section.kind)" />
+      <el-table :data="rows[section.kind]" v-loading="loading[section.kind]" scrollbar-always-on :scrollbar-tabindex="0" border size="small">
         <el-table-column prop="sortOrder" label="排序" width="70" align="center">
           <template #default="{ row }"><span class="mono">{{ row.sortOrder }}</span></template>
         </el-table-column>
@@ -57,6 +57,8 @@
           <template #default="{ row }">
             <el-switch
               :model-value="row.visible === 1"
+              :aria-label="`显示${row.name || row.title || row.text}`"
+              :disabled="changing[section.kind]"
               size="small"
               @change="(value) => toggleVisible(section.kind, row, value)"
             />
@@ -65,10 +67,12 @@
 
         <el-table-column label="操作" width="180" fixed="right" align="center">
           <template #default="{ row, $index }">
-            <el-button link type="primary" :disabled="$index === 0" @click="move(section.kind, row, -1)">上移</el-button>
-            <el-button link type="primary" :disabled="$index === rows[section.kind].length - 1" @click="move(section.kind, row, 1)">下移</el-button>
-            <el-button link type="primary" @click="openEdit(section.kind, row)">编辑</el-button>
-            <el-button link type="danger" @click="remove(section.kind, row)">删除</el-button>
+            <div class="row-actions">
+              <el-button link type="primary" :disabled="changing[section.kind] || $index === 0" @click="move(section.kind, row, -1)">上移</el-button>
+              <el-button link type="primary" :disabled="changing[section.kind] || $index === rows[section.kind].length - 1" @click="move(section.kind, row, 1)">下移</el-button>
+              <el-button link type="primary" :disabled="changing[section.kind]" @click="openEdit(section.kind, row)">编辑</el-button>
+              <el-button link type="danger" :disabled="changing[section.kind]" @click="remove(section.kind, row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
 
@@ -77,8 +81,17 @@
     </section>
 
     <!-- 新增 / 编辑共用弹窗，字段按 kind 显示 -->
-    <el-dialog v-model="dialogOpen" :title="`${dialogTitle} · ${currentSection?.label}`" width="560px">
-      <el-form label-width="84px">
+    <el-dialog
+      v-model="dialogOpen"
+      class="admin-dialog"
+      :title="`${dialogTitle} · ${currentSection?.label}`"
+      width="560px"
+      :close-on-click-modal="!saving"
+      :close-on-press-escape="!saving"
+      :show-close="!saving"
+    >
+      <p v-if="saveError" class="field-error" role="alert">{{ saveError }}</p>
+      <el-form label-width="84px" :disabled="saving" @submit.prevent="submitDialog">
         <template v-if="dialogKind === 'honors'">
           <el-form-item label="年份">
             <el-input v-model="form.year" maxlength="16" placeholder="如 2026" />
@@ -124,7 +137,7 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogOpen = false">取消</el-button>
+        <el-button :disabled="saving" @click="dialogOpen = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submitDialog">保存</el-button>
       </template>
     </el-dialog>
@@ -135,6 +148,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createAbout, deleteAbout, listAbout, patchAbout, updateAbout } from '@/api/aboutAdmin'
+import AdminLoadError from './AdminLoadError.vue'
 
 const SECTIONS = [
   { kind: 'honors', label: '荣誉', hint: '按年份与内容展示在关于屏左栏' },
@@ -143,8 +157,12 @@ const SECTIONS = [
 ]
 
 const rows = reactive({ honors: [], works: [], socials: [] })
-const loading = reactive({ honors: false, works: false, socials: false })
+const loading = reactive({})
+const loadErrors = reactive({})
+const changing = reactive({})
+const loadSequence = {}
 const saving = ref(false)
+const saveError = ref('')
 const dialogOpen = ref(false)
 const dialogKind = ref('honors')
 const currentSection = ref(null)
@@ -159,13 +177,17 @@ const form = reactive(emptyForm())
 const dialogTitle = ref('新增')
 
 async function load(kind) {
+  const current = (loadSequence[kind] || 0) + 1
+  loadSequence[kind] = current
   loading[kind] = true
+  loadErrors[kind] = ''
   try {
-    rows[kind] = (await listAbout(kind)) || []
+    const items = await listAbout(kind)
+    if (loadSequence[kind] === current) rows[kind] = items || []
   } catch (error) {
-    ElMessage.error(error.message)
+    if (loadSequence[kind] === current) loadErrors[kind] = error.message || '暂时取不到这组关于页内容。'
   } finally {
-    loading[kind] = false
+    if (loadSequence[kind] === current) loading[kind] = false
   }
 }
 
@@ -175,6 +197,7 @@ function nextOrder(kind) {
 }
 
 function openCreate(section) {
+  saveError.value = ''
   dialogKind.value = section.kind
   currentSection.value = section
   editingId.value = null
@@ -184,6 +207,7 @@ function openCreate(section) {
 }
 
 function openEdit(kind, row) {
+  saveError.value = ''
   dialogKind.value = kind
   currentSection.value = SECTIONS.find((s) => s.kind === kind)
   editingId.value = row.id
@@ -223,10 +247,21 @@ function payloadFor(kind) {
 }
 
 async function submitDialog() {
+  if (saving.value) return
+  saveError.value = ''
+  const kind = dialogKind.value
+  const payload = payloadFor(kind)
+  const required = {
+    honors: ['year', 'text'],
+    works: ['name', 'href'],
+    socials: ['title', 'alt', 'iconUrl', 'href'],
+  }
+  if (required[kind].some((field) => !payload[field])) {
+    saveError.value = '请填写该类型的必填信息。'
+    return
+  }
   saving.value = true
   try {
-    const kind = dialogKind.value
-    const payload = payloadFor(kind)
     if (editingId.value == null) {
       await createAbout(kind, payload)
       ElMessage.success('已新增')
@@ -237,18 +272,22 @@ async function submitDialog() {
     dialogOpen.value = false
     await load(kind)
   } catch (error) {
-    ElMessage.error(error.message)
+    saveError.value = error.message || '没能保存关于页内容，请重试。'
   } finally {
     saving.value = false
   }
 }
 
 async function toggleVisible(kind, row, value) {
+  if (changing[kind]) return
+  changing[kind] = true
   try {
     await patchAbout(kind, row.id, { visible: value ? 1 : 0 })
     row.visible = value ? 1 : 0
   } catch (error) {
     ElMessage.error(error.message)
+  } finally {
+    changing[kind] = false
   }
 }
 
@@ -257,45 +296,52 @@ async function toggleVisible(kind, row, value) {
  * 若两行排序值相同（编辑后可能出现），改为按相邻序号重排整个列表，确保位置真的变化。
  */
 async function move(kind, row, delta) {
+  if (changing[kind]) return
   const list = rows[kind]
   const index = list.findIndex((r) => r.id === row.id)
   const target = index + delta
   if (index < 0 || target < 0 || target >= list.length) return
   const other = list[target]
+  changing[kind] = true
   try {
+    let updates
     if (row.sortOrder !== other.sortOrder) {
-      await Promise.all([
-        patchAbout(kind, row.id, { sortOrder: other.sortOrder }),
-        patchAbout(kind, other.id, { sortOrder: row.sortOrder }),
-      ])
+      updates = [[row.id, other.sortOrder], [other.id, row.sortOrder]]
     } else {
       // 排序值相同：用当前顺序重排为 10/20/30…，并把目标行换到前面
       const ordered = [...list]
       ;[ordered[index], ordered[target]] = [ordered[target], ordered[index]]
-      await Promise.all(ordered.map((item, i) => patchAbout(kind, item.id, { sortOrder: (i + 1) * 10 })))
+      updates = ordered.map((item, i) => [item.id, (i + 1) * 10])
     }
+    const results = await Promise.allSettled(updates.map(([id, sortOrder]) => patchAbout(kind, id, { sortOrder })))
+    if (results.some((result) => result.status === 'rejected')) {
+      ElMessage.error('部分排序未保存，请根据刷新后的顺序重试。')
+    }
+  } finally {
     await load(kind)
-  } catch (error) {
-    ElMessage.error(error.message)
+    changing[kind] = false
   }
 }
 
 async function remove(kind, row) {
+  if (changing[kind]) return
+  changing[kind] = true
   try {
     await ElMessageBox.confirm(`确定删除「${row.name || row.title || row.text}」？此操作不可撤销。`, '删除确认', {
       type: 'warning',
+      customClass: 'admin-confirm',
+      confirmButtonType: 'danger',
       confirmButtonText: '删除',
       cancelButtonText: '取消',
+      autofocus: false,
     })
-  } catch {
-    return
-  }
-  try {
     await deleteAbout(kind, row.id)
     ElMessage.success('已删除')
     await load(kind)
   } catch (error) {
-    ElMessage.error(error.message)
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '没能删除，请重试。')
+  } finally {
+    changing[kind] = false
   }
 }
 
@@ -303,11 +349,15 @@ onMounted(() => SECTIONS.forEach((s) => load(s.kind)))
 </script>
 
 <style scoped lang="less">
-.about-panel {
-  padding: 20px 24px 40px;
-  min-height: 100%;
-  box-sizing: border-box;
-  background: linear-gradient(135deg, #fffbf8 0%, #fff8e8 100%);
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+
+  .el-button + .el-button {
+    margin-left: 0;
+  }
 }
 
 .panel-header {

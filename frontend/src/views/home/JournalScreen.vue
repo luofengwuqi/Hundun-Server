@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { POST_TYPE, POST_TYPE_LABEL, listPosts } from '@/api/posts'
 import { formatDateTime } from '@/utils/labels'
 
@@ -14,6 +14,7 @@ const items = ref({ [POST_TYPE.ANNOUNCEMENT]: [], [POST_TYPE.THOUGHT]: [], [POST
 const loading = ref(Object.fromEntries(TABS.map((type) => [type, false])))
 const failed = ref(Object.fromEntries(TABS.map((type) => [type, ''])))
 const expandedThoughts = ref(new Set())
+const loaded = new Set()
 
 const current = computed(() => items.value[active.value] || [])
 
@@ -23,7 +24,7 @@ async function loadType(type) {
   failed.value[type] = ''
   try {
     items.value[type] = await listPosts(type)
-    failed.value[type] = ''
+    loaded.add(type)
   } catch {
     failed.value[type] = `${POST_TYPE_LABEL[type]}暂时取不到。`
   } finally {
@@ -31,9 +32,9 @@ async function loadType(type) {
   }
 }
 
-onMounted(() => {
-  TABS.forEach(loadType)
-})
+watch(active, (type) => {
+  if (!loaded.has(type) && !failed.value[type]) void loadType(type)
+}, { immediate: true })
 
 function isEmpty(type) {
   return !(items.value[type] || []).length
@@ -87,7 +88,7 @@ function relativeTime(value) {
 </script>
 
 <template>
-  <div class="pane" data-scroll>
+  <div class="reading-pane" data-scroll tabindex="0" aria-label="公告、碎碎念和日志正文">
     <div class="journal">
       <header class="head">
         <hr class="rule" />
@@ -114,7 +115,7 @@ function relativeTime(value) {
 
       <div v-else-if="failed[active]" class="failure" role="alert">
         <p class="note">{{ failed[active] }}</p>
-        <button type="button" class="retry" @click="loadType(active)">重试</button>
+        <button type="button" class="paper-action" @click="loadType(active)">重试</button>
       </div>
 
       <template v-else>
@@ -165,6 +166,7 @@ function relativeTime(value) {
                   :src="imageUrl"
                   :alt="`碎碎念配图 ${index + 1}`"
                   loading="lazy"
+                  decoding="async"
                 />
               </div>
               <time class="thoughts__time mono" :datetime="post.publishedAt ?? post.published_at">
@@ -180,42 +182,19 @@ function relativeTime(value) {
             <p class="logs__meta mono">{{ formatDateTime(post.publishedAt ?? post.published_at) }}</p>
             <h3 class="logs__h">{{ post.title }}</h3>
             <figure v-if="post.coverUrl || post.cover_url" class="logs__fig">
-              <img :src="post.coverUrl || post.cover_url" :alt="post.title" loading="lazy" />
+              <img :src="post.coverUrl || post.cover_url" :alt="post.title" loading="lazy" decoding="async" />
             </figure>
             <p class="logs__body">{{ post.content }}</p>
           </li>
         </ul>
 
-        <p v-else class="note">
-          还没有写。
-          <span class="note__sub">这里的字都在后台内容管理里发。</span>
-        </p>
+        <p v-else class="note">还没有写。</p>
       </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-.pane {
-  position: relative;
-  z-index: 1;
-  height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(62, 46, 34, 0.2) transparent;
-  touch-action: pan-y;
-}
-
-.pane::-webkit-scrollbar {
-  width: 5px;
-}
-
-.pane::-webkit-scrollbar-thumb {
-  background: rgba(62, 46, 34, 0.18);
-  border-radius: 3px;
-}
-
 .journal {
   display: grid;
   gap: clamp(22px, 3.4vh, 36px);
@@ -241,7 +220,7 @@ function relativeTime(value) {
   margin: 0;
   font-size: 11px;
   letter-spacing: 0.28em;
-  color: rgba(62, 46, 34, 0.42);
+  color: rgba(62, 46, 34, 0.62);
 }
 
 .title {
@@ -260,6 +239,8 @@ function relativeTime(value) {
 }
 
 .tabs__btn {
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   position: relative;
   padding: 0 0 12px;
   border: 0;
@@ -267,7 +248,7 @@ function relativeTime(value) {
   font: inherit;
   font-size: 13.5px;
   letter-spacing: 0.2em;
-  color: rgba(62, 46, 34, 0.4);
+  color: rgba(62, 46, 34, 0.62);
   transition: color 240ms ease;
 }
 
@@ -285,7 +266,7 @@ function relativeTime(value) {
 }
 
 .tabs__btn:hover {
-  color: rgba(62, 46, 34, 0.66);
+  color: rgba(62, 46, 34, 0.8);
 }
 
 .tabs__btn.is-on {
@@ -299,7 +280,7 @@ function relativeTime(value) {
 .tabs__n {
   margin-left: 7px;
   font-size: 9px;
-  color: rgba(62, 46, 34, 0.32);
+  color: rgba(62, 46, 34, 0.62);
 }
 
 .note {
@@ -308,35 +289,13 @@ function relativeTime(value) {
   font-weight: 300;
   letter-spacing: 0.1em;
   line-height: 2;
-  color: rgba(62, 46, 34, 0.42);
-}
-
-.note__sub {
-  display: block;
-  font-size: 11.5px;
-  color: rgba(62, 46, 34, 0.28);
+  color: var(--ink-soft);
 }
 
 .failure {
   display: grid;
   justify-items: start;
   gap: 12px;
-}
-
-.retry {
-  padding: 8px 22px;
-  border: 1px solid rgba(62, 46, 34, 0.2);
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  letter-spacing: 0.2em;
-  color: rgba(62, 46, 34, 0.62);
-}
-
-.retry:hover,
-.retry:focus-visible {
-  color: rgba(62, 46, 34, 0.9);
-  border-color: rgba(62, 46, 34, 0.4);
 }
 
 .posts,
@@ -368,7 +327,7 @@ function relativeTime(value) {
   margin: 0;
   font-size: 10px;
   letter-spacing: 0.08em;
-  color: rgba(62, 46, 34, 0.34);
+  color: rgba(62, 46, 34, 0.58);
 }
 
 .pin {
@@ -466,10 +425,12 @@ function relativeTime(value) {
 
 .thoughts__more {
   justify-self: start;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0;
   border: 0;
   background: none;
-  color: rgba(62, 46, 34, 0.52);
+  color: rgba(62, 46, 34, 0.68);
   font: inherit;
   font-size: 12px;
   letter-spacing: 0.08em;
@@ -521,7 +482,7 @@ function relativeTime(value) {
   margin-top: 6px;
   font-size: 10px;
   letter-spacing: 0.04em;
-  color: rgba(62, 46, 34, 0.34);
+  color: rgba(62, 46, 34, 0.58);
 }
 
 /* 日志 */
@@ -541,7 +502,7 @@ function relativeTime(value) {
   margin: 0;
   font-size: 10px;
   letter-spacing: 0.1em;
-  color: rgba(62, 46, 34, 0.32);
+  color: rgba(62, 46, 34, 0.58);
 }
 
 .logs__h {

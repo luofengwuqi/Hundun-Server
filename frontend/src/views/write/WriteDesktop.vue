@@ -34,7 +34,10 @@
           autocomplete="off"
           spellcheck="true"
           :disabled="publishing"
+          :aria-invalid="Boolean(contentError)"
+          :aria-describedby="contentError ? 'thought-content-error' : undefined"
         ></textarea>
+        <p v-if="contentError" id="thought-content-error" class="field-error" role="alert">{{ contentError }}</p>
         <div class="write-desk__photos" aria-label="添加图片">
           <figure v-for="image in images" :key="image.id" class="write-desk__photo">
             <img :src="image.previewUrl" alt="待发布图片预览" />
@@ -77,13 +80,14 @@
         </div>
         <input
           ref="photoInput"
-          class="sr-only"
+          hidden
           type="file"
           accept="image/jpeg,image/png,image/webp"
           multiple
           :disabled="publishing"
           @change="selectImages"
         />
+        <p v-if="imageSelectionError" class="field-error" role="alert">{{ imageSelectionError }}</p>
         <div class="write-desk__foot">
           <span>{{ uploadingImages ? '图片正在上传…' : `公开可见 · ${characterCount} 字 · ${images.length}/${maxImages} 图` }}</span>
           <button class="write-desk__publish" type="button" :disabled="!canPublish" @click="publish">
@@ -91,6 +95,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg>
           </button>
         </div>
+        <p v-if="publishError" class="field-error" role="alert">{{ publishError }} 可以在此重新发表。</p>
         <p class="write-desk__notice">发布后会出现在门厅「碎碎念」，访客也可以阅读。</p>
       </div>
     </section>
@@ -101,13 +106,16 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useThoughtComposer } from '@/composables/useThoughtComposer'
 
+const props = defineProps({ composer: { type: Object, required: true } })
 const photoInput = ref(null)
 const {
   content,
   images,
   publishing,
+  publishError,
+  imageSelectionError,
+  contentError,
   canAddImages,
   uploadingImages,
   canPublish,
@@ -119,7 +127,7 @@ const {
   removeImage,
   publish,
   goBack,
-} = useThoughtComposer()
+} = props.composer
 
 function choosePhotos() {
   photoInput.value?.click()
@@ -393,6 +401,19 @@ function choosePhotos() {
   border-radius: var(--r-pill);
   background: rgba(43, 38, 34, 0.68);
   color: white;
+}
+
+@media (pointer: coarse) {
+  .write-desk__photo-remove,
+  .write-desk__photo-retry {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  .write-desk__photo-retry {
+    inset: auto auto 2px 2px;
+    transform: none;
+  }
 }
 
 .write-desk__photo-remove {

@@ -1,15 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useNavigationStore } from '@/stores/navigation'
+import { useToastStore } from '@/stores/toast'
 import { getToken } from '@/api/session'
-import LoginView from '@/views/LoginView.vue'
+import { isAdminAppPath } from '@/utils/adminApps'
 import HomeView from '@/views/HomeView.vue'
 
-/**
- * 两条路由：/login 独立，其余所有页面都长在 / 上（2026-12-09 新要求）。
- * 后续新增内容一律做 HomeView 里的分区，不再开新路由。
- * 例外：/admin 是 A2 服务的站内落点（D014、D022），ADMIN 专属。
- */
 const routes = [
   {
     path: '/',
@@ -30,6 +26,12 @@ const routes = [
     meta: { title: '写点什么', requiresAuth: true, adminOnly: true, page: 'write', serviceEntry: true },
   },
   {
+    path: '/admin/gateway',
+    name: 'admin-gateway',
+    component: () => import('@/views/AdminAppEntryView.vue'),
+    meta: { title: '管理入口', requiresAuth: true, adminOnly: true, page: 'admin' },
+  },
+  {
     path: '/register',
     name: 'register',
     component: () => import('@/views/RegisterView.vue'),
@@ -38,7 +40,7 @@ const routes = [
   {
     path: '/login',
     name: 'login',
-    component: LoginView,
+    component: () => import('@/views/LoginView.vue'),
     meta: { title: '登录', guestOnly: true, page: 'login' },
   },
   {
@@ -51,10 +53,12 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
 })
+const attempts = new WeakMap()
 
 router.beforeEach(async (to) => {
   const nav = useNavigationStore()
   const attempt = nav.start()
+  attempts.set(to, attempt)
 
   try {
     const auth = useAuthStore()
@@ -69,11 +73,16 @@ router.beforeEach(async (to) => {
 
     // 已登录还去登录页：直接回门厅
     if (to.meta.guestOnly && auth.isAuthenticated) {
+      const redirect = to.query.redirect
+      if (typeof redirect === 'string' && isAdminAppPath(redirect)) {
+        return { name: 'admin-gateway', query: { to: redirect } }
+      }
       return { name: 'home' }
     }
 
     // 管理页只给 ADMIN；这里只是体验层的门，真正的 403 由接口给
     if (to.meta.adminOnly && !auth.isAdmin) {
+      useToastStore().push('当前账号没有访问权限，请使用管理员账号。', 'error')
       return { name: 'home' }
     }
 
@@ -85,17 +94,17 @@ router.beforeEach(async (to) => {
   }
 })
 
-router.afterEach((to) => {
+router.afterEach((to, _from, failure) => {
+  const nav = useNavigationStore()
+  if (!nav.isCurrent(attempts.get(to)) || (failure && nav.error)) return
   const title = to.meta?.title
-  document.title = title ? `${title} · Hundun Server` : 'Hundun Server'
-  // 守卫 start 到这里覆盖整段等待：ensureUser() + 异步路由 chunk 解析。
-  // 守卫重定向会另起一轮并再 start()，故这里按「当前轮次」收尾即可。
-  useNavigationStore().finish()
+  if (!failure) document.title = title ? `${title} · Hundun Server` : 'Hundun Server'
+  nav.finish()
 })
 
 router.onError((error, to) => {
   // 动态 import 或守卫解析失败都走这里；失败态保留目标，供重试按钮使用
-  useNavigationStore().fail('这一段路暂时没铺好，请重试。', to.fullPath)
+  useNavigationStore().fail('这一段路暂时没铺好，请重试。', to.fullPath, attempts.get(to))
 })
 
 export default router

@@ -19,7 +19,7 @@ const toast = useToastStore()
 .toast-host {
   position: fixed;
   left: 50%;
-  bottom: var(--sp-6);
+  bottom: max(var(--sp-6), var(--safe-bottom));
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -46,6 +46,7 @@ const toast = useToastStore()
 .toast-dot {
   width: 8px;
   height: 8px;
+  flex: none;
   border-radius: 50%;
   background: var(--c-text-3);
 }

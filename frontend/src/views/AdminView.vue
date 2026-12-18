@@ -6,7 +6,10 @@
 </template>
 
 <script setup>
-import 'element-plus/dist/index.css'
+import 'element-plus/es/components/loading/style/css'
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import AdminLayout from '@/views/admin/AdminLayout.vue'
+import '@/styles/admin.css'
 </script>

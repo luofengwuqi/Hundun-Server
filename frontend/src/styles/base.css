@@ -13,7 +13,6 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  /* 底色：纹样以半透明叠加在其上，最终仍是 DESIGN.md 的馄饨米白 */
   background: var(--c-bg);
   color: var(--c-text);
   font-family: var(--font-body);
@@ -60,13 +59,18 @@ p {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
 
 button {
   cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }
 
 a {
@@ -138,7 +142,7 @@ svg {
   align-items: center;
   justify-content: center;
   gap: var(--sp-2);
-  min-height: 42px;
+  min-height: var(--touch-target);
   padding: 0 var(--sp-5, 20px);
   border: 1px solid transparent;
   border-radius: var(--r-ctl);
@@ -267,6 +271,12 @@ svg {
   min-height: 32px;
   padding: 0 var(--sp-3);
   font-size: 13px;
+}
+
+@media (max-width: 899px), (pointer: coarse) {
+  .btn-sm {
+    min-height: var(--touch-target);
+  }
 }
 
 /* ---------- 表单 ---------- */

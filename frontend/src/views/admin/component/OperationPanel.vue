@@ -1,5 +1,5 @@
 <template>
-  <div class="operation-panel">
+  <div class="admin-surface">
     <div class="panel-header">
       <p class="panel-subtitle">谁在后台改了什么——改身份、服务授权、发码、内容增删改都在这里</p>
     </div>
@@ -20,7 +20,8 @@
       </el-form-item>
     </el-form>
 
-    <el-table :data="rows" v-loading="loading" border style="width: 100%">
+    <AdminLoadError :message="loadError" @retry="load" />
+    <el-table :data="rows" v-loading="loading" empty-text="暂无符合条件的操作记录" scrollbar-always-on :scrollbar-tabindex="0" border>
       <el-table-column label="时间" width="160">
         <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
       </el-table-column>
@@ -41,37 +42,27 @@
 import { onMounted, ref } from 'vue'
 import { listLogs } from '@/api/admin'
 import { actionLabel } from '@/composables/useAdmin'
+import { useAdminQuery } from '@/composables/useAdminQuery'
+import AdminLoadError from './AdminLoadError.vue'
 
 /*
  * 沿用老项目 admin/component/OperationPanel.vue 的页面外壳与标题样式；
  * 内容从"操作面板卡片"换成本项目的管理日志表（字段见 admin_logs）。
  */
-const rows = ref([])
-const loading = ref(false)
 const action = ref('')
 
 const fmtTime = (value) => (value ? String(value).replace('T', ' ').slice(0, 16) : '—')
 
-async function load() {
-  loading.value = true
-  try {
-    const data = await listLogs({ page: 1, size: 50, action: action.value || undefined })
-    rows.value = data.items
-  } finally {
-    loading.value = false
-  }
-}
+const { data: rows, loading, error: loadError, load } = useAdminQuery(
+  async () => (await listLogs({ page: 1, size: 50, action: action.value })).items,
+  [],
+  '暂时取不到操作记录。',
+)
 
 onMounted(load)
 </script>
 
 <style scoped lang="less">
-.operation-panel {
-  padding: 24px;
-  min-height: 100%;
-  background: linear-gradient(135deg, #FFFBF8 0%, #FFF8E8 100%);
-}
-
 .panel-header {
   margin-bottom: 18px;
 }

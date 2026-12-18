@@ -1,0 +1,214 @@
+# Hundun Server — 单域名 HTTPS 管理应用入口草案
+#
+# 说明：
+# 1. 这是待验收的 Nginx 参考配置。启用前须在隔离环境核对应用版本、认证、跳转、
+#    Socket.IO、静态资源与 Cookie 路径。Kuma 的内容替换也需验证外部链接没有被改写。
+# 2. 站点根路径按当前仓库约定指向前端构建目录；实际部署时替换为服务器上的真实 dist 路径。
+# 3. 证书路径是占位符，必须替换为服务器实际证书（Let's Encrypt 或 Cloudflare Origin CA）。
+# 4. 后端 5757、Kuma 3001、Hermes 9120 必须只监听 127.0.0.1；公网只暴露 Nginx 的 80/443。
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# HTTP 明文入口只做 301 跳转，不提供任何应用内容。
+server {
+    listen 80;
+    listen [::]:80;
+    server_name hundun.example www.hundun.example;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name hundun.example www.hundun.example;
+
+    server_tokens off;
+
+    # 替换为实际证书路径；Cloudflare Full (strict) 时必须使用 Cloudflare Origin CA
+    # 或浏览器信任的证书，不能使用自签名证书。
+    ssl_certificate     /etc/nginx/tls/hundun.example.fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/hundun.example.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    # 只在确认整站 HTTPS 可用后启用；不包含 includeSubDomains，避免影响其他子域。
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    root /srv/www/hundun/frontend/dist;
+    index index.html;
+
+    # ---------- 本站前端 ----------
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # ---------- 本站 API / 登录 / 管理后台 ----------
+    location /api/ {
+        proxy_pass http://127.0.0.1:5757;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 30s;
+    }
+
+    # ---------- 管理应用网关的 auth_request 子请求 ----------
+    # 仅 Nginx 内部可访问；后端每次重新验证：
+    #   Cookie 绑定 → 当前 Redis 主会话 → 用户状态 → 数据库 ADMIN 身份
+    location = /_admin_app_auth {
+        internal;
+        proxy_pass http://127.0.0.1:5757/api/admin/apps/authorize;
+        proxy_http_version 1.1;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host $host;
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Original-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 5s;
+    }
+
+    # 未携带有效管理入口 Cookie：跳本站登录页，登录后由前端换取 Cookie 再回到原路径。
+    location @admin_app_login {
+        add_header Cache-Control "no-store" always;
+        return 302 /login?redirect=$uri;
+    }
+
+    # 已登录但不是管理员，或网关校验返回 403：直接拒绝，不暴露目标应用。
+    location @admin_app_forbidden {
+        default_type text/plain;
+        add_header Cache-Control "no-store" always;
+        return 403 "Forbidden\n";
+    }
+
+    # ---------- Uptime Kuma：/admin/apps/kuma/ → 127.0.0.1:3001/ ----------
+    location = /admin/apps/kuma {
+        return 308 /admin/apps/kuma/;
+    }
+
+    location /admin/apps/kuma/ {
+        auth_request /_admin_app_auth;
+        error_page 401 = @admin_app_login;
+        error_page 403 = @admin_app_forbidden;
+
+        # Kuma 官方不支持 subpath（缺少 base/publicPath 支持），这里用代理层做前缀适配：
+        # - 请求去掉 /admin/apps/kuma/ 前缀后交给 Kuma 的根路径
+        # - index.html 注入 <base> 并重写 Vite 静态资源、Socket.IO、API 和 handful 的硬编码路径
+        # - 不把 API JSON 纳入 sub_filter，避免改写用户填写的监控 URL
+        proxy_pass http://127.0.0.1:3001/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Prefix /admin/apps/kuma;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Accept-Encoding "";
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+
+        # 上游若返回根路径 Location，补上子路径；已经带前缀的不重复添加。
+        proxy_redirect ~^https?://[^/]+/(?!admin/apps/kuma/)(.*)$ /admin/apps/kuma/$1;
+        proxy_redirect ~^/(?!admin/apps/kuma/)(.*)$ /admin/apps/kuma/$1;
+
+        # Kuma 自身登录 Cookie 的 Path=/ 收窄到子路径。
+        proxy_cookie_path / /admin/apps/kuma/;
+
+        sub_filter_once off;
+        sub_filter_types text/html text/css text/javascript application/javascript application/manifest+json;
+        sub_filter "<head>" "<head><base href='/admin/apps/kuma/'>";
+
+        # Vite 产物与浏览器静态资源
+        sub_filter "/assets/" "/admin/apps/kuma/assets/";
+        sub_filter "/apple-touch-icon.png" "/admin/apps/kuma/apple-touch-icon.png";
+        sub_filter "/icon.svg" "/admin/apps/kuma/icon.svg";
+        sub_filter "/manifest.json" "/admin/apps/kuma/manifest.json";
+
+        # Socket.IO、上传、截图、Service Worker 与后端 API
+        sub_filter "/socket.io" "/admin/apps/kuma/socket.io";
+        sub_filter "/upload/" "/admin/apps/kuma/upload/";
+        sub_filter "/screenshots/" "/admin/apps/kuma/screenshots/";
+        sub_filter "/serviceWorker.js" "/admin/apps/kuma/serviceWorker.js";
+        sub_filter "/api/" "/admin/apps/kuma/api/";
+        sub_filter "/setup-database-info" "/admin/apps/kuma/setup-database-info";
+        sub_filter "/setup-database" "/admin/apps/kuma/setup-database";
+        sub_filter "scope: \"/\"" "scope: \"/admin/apps/kuma/\"";
+        sub_filter "scope:\"/\"" "scope:\"/admin/apps/kuma/\"";
+
+        # Kuma 前端少量不走 Vue Router 的硬编码路径
+        sub_filter '"/setup"' '"/admin/apps/kuma/setup"';
+        sub_filter "'/setup'" "'/admin/apps/kuma/setup'";
+        sub_filter '"/status/"' '"/admin/apps/kuma/status/"';
+        sub_filter "'/status/'" "'/admin/apps/kuma/status/'";
+        sub_filter '"/status-page"' '"/admin/apps/kuma/status-page"';
+        sub_filter "'/status-page'" "'/admin/apps/kuma/status-page'";
+        sub_filter '"/manage-status-page"' '"/admin/apps/kuma/manage-status-page"';
+        sub_filter "'/manage-status-page'" "'/admin/apps/kuma/manage-status-page'";
+        sub_filter '"/page-not-found"' '"/admin/apps/kuma/page-not-found"';
+        sub_filter "'/page-not-found'" "'/admin/apps/kuma/page-not-found'";
+        sub_filter 'href="/"' 'href="/admin/apps/kuma/"';
+        sub_filter 'href:"/"' 'href:"/admin/apps/kuma/"';
+    }
+
+    # Kuma manifest 是 application/json，单独处理，避免把 API JSON 当静态 JS 重写。
+    location = /admin/apps/kuma/manifest.json {
+        auth_request /_admin_app_auth;
+        error_page 401 = @admin_app_login;
+        error_page 403 = @admin_app_forbidden;
+
+        proxy_pass http://127.0.0.1:3001/manifest.json;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Accept-Encoding "";
+        sub_filter_once off;
+        sub_filter_types application/json application/manifest+json;
+        sub_filter '"start_url": "/"' '"start_url": "/admin/apps/kuma/"';
+        sub_filter '"url": "/' '"url": "/admin/apps/kuma/';
+    }
+
+    # ---------- Hermes Webapp：/admin/apps/hermes/ → 127.0.0.1:9120/ ----------
+    location = /admin/apps/hermes {
+        return 308 /admin/apps/hermes/;
+    }
+
+    location /admin/apps/hermes/ {
+        auth_request /_admin_app_auth;
+        error_page 401 = @admin_app_login;
+        error_page 403 = @admin_app_forbidden;
+
+        proxy_pass http://127.0.0.1:9120/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Prefix /admin/apps/hermes;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+
+        proxy_redirect ~^https?://[^/]+/(?!admin/apps/hermes/)(.*)$ /admin/apps/hermes/$1;
+        proxy_redirect ~^/(?!admin/apps/hermes/)(.*)$ /admin/apps/hermes/$1;
+        proxy_cookie_path / /admin/apps/hermes/;
+    }
+}

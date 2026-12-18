@@ -1,0 +1,83 @@
+.admin-surface {
+  min-width: 0;
+  padding: var(--sp-6);
+  border-radius: var(--r-card);
+  background: linear-gradient(135deg, #fffbf8, var(--c-bg));
+}
+
+.el-overlay-dialog .el-dialog.admin-dialog {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100% - max(12px, var(--safe-left)) - max(12px, var(--safe-right)));
+  max-height: calc(100dvh - max(16px, var(--safe-top)) - max(16px, var(--safe-bottom)));
+  margin: max(16px, var(--safe-top)) auto max(16px, var(--safe-bottom));
+}
+
+.admin-dialog .el-dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.admin-confirm {
+  max-width: calc(100% - max(12px, var(--safe-left)) - max(12px, var(--safe-right)));
+  overflow-wrap: anywhere;
+}
+
+.admin :is(.el-scrollbar__wrap, .el-button, .el-checkbox, .el-radio, .el-switch):focus-visible,
+.admin-dialog :is(.el-button, .el-dialog__headerbtn):focus-visible {
+  outline-offset: -2px;
+}
+
+.admin .el-table {
+  max-width: 100%;
+}
+
+@media (max-width: 899px), (pointer: coarse) {
+  .admin-surface {
+    padding: var(--sp-3);
+  }
+
+  .admin :is(.el-button, .el-input__wrapper, .el-select__wrapper, .el-checkbox, .el-radio, .el-switch),
+  .admin-dialog :is(.el-button, .el-input__wrapper, .el-select__wrapper, .el-checkbox, .el-radio, .el-switch),
+  .admin-confirm .el-button {
+    min-height: var(--touch-target);
+  }
+
+  .admin :is(.el-button, .el-switch),
+  .admin-dialog :is(.el-button, .el-switch, .el-dialog__headerbtn),
+  .admin-confirm .el-button {
+    min-width: var(--touch-target);
+  }
+
+  .admin .el-form--inline {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--sp-3);
+  }
+
+  .admin .el-form--inline .el-form-item {
+    margin-right: 0;
+    max-width: 100%;
+  }
+
+  .admin .el-pagination {
+    flex-wrap: wrap;
+    row-gap: var(--sp-2);
+    white-space: normal;
+  }
+
+  .admin .el-pagination :is(button, .el-pager li) {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  .admin .el-pagination .el-pager {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .admin-dialog .el-dialog__footer {
+    padding-top: var(--sp-3);
+  }
+}

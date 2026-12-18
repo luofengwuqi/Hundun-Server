@@ -1,84 +1,80 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
 const auth = useAuthStore()
 
-const emit = defineEmits(['changeMenu']);
-
-const activeIndex = ref(0);
-// 六项：用户 / 服务 / 邀请用户 / 文章管理 / 操作记录 / 关于页
-const menuItems = ref(['用户管理', '服务', '邀请用户', '文章管理', '操作记录', '关于页']);
-
-const handleChoose = (index) => {
-  activeIndex.value = index;
-  emit('changeMenu', index);
-}
+defineProps({ items: { type: Array, required: true } })
+const activeIndex = defineModel({ type: Number, required: true })
 
 const who = computed(() => auth.user?.username || '旅人')
 
 const handleHome = () => router.push('/')
 
 async function handleLogout() {
+  if (auth.loggingOut) return
   await auth.logout()
   router.replace('/login')
 }
 </script>
 
 <template>
-  <div class="logo-box">
-    <img src="../../assets/img/admin/logo-admin.png" alt="">
-  </div>
-  <el-divider />
-  <div class="choose">
-    <div
-      v-for="(item, index) in menuItems" :key="index">
-      <p
+  <div class="sidebar">
+    <div class="logo-box">
+      <img src="../../assets/img/admin/logo-admin.png" alt="" width="960" height="242" decoding="async">
+    </div>
+    <el-divider />
+    <nav class="choose" aria-label="管理菜单">
+      <button
+        v-for="(item, index) in items"
+        :key="item"
+        type="button"
         class="choose-item"
         :class="{ active: activeIndex === index }"
-        @click="handleChoose(index)"
+        :aria-current="activeIndex === index ? 'true' : undefined"
+        @click="activeIndex = index"
       >
         {{ item }}
-      </p>
+      </button>
+    </nav>
+    <div class="footer">
+      <el-divider />
+      <p>Ciallo～(∠・ω&lt; )⌒★ <span>{{ who }}</span> sama</p>
+      <div class="footer-actions">
+        <button type="button" class="btn btn-primary footer-btn" @click="handleHome">回到门厅</button>
+        <button type="button" class="btn btn-primary footer-btn" :disabled="auth.loggingOut" @click="handleLogout">
+          {{ auth.loggingOut ? '正在退出…' : '退出登录' }}
+        </button>
+      </div>
     </div>
-
   </div>
-  <div class="footer">
-
-    <el-divider></el-divider>
-    <p>Ciallo～(∠・ω< )⌒★ <span>{{ who }}</span> sama</p>
-    <button @click="handleHome" class="footer-btn">回到门厅</button>
-    <button @click="handleLogout" class="footer-btn">退出登录</button>
-
-  </div>
-
-
 </template>
 
 <style scoped lang="less">
-
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
   .logo-box{
-    margin-top: 20px;
-    margin-bottom: 20px;
-    width: 100%;
+    margin: var(--sp-4) auto 0;
     img{
       width: 100%;
-      height: 100%;
+      height: auto;
       object-fit: contain;
     }
   }
   .choose{
-    margin-bottom: 20px;
-    padding: 10px 0;
+    display: grid;
+    gap: var(--sp-3);
+    padding: 0 8%;
     .choose-item{
       position: relative;
-      margin: 12px 8%;
-      padding: 14px 20px;
-      border-radius: 12px;
-      min-height: 24px;
-      width: 84%;
+      padding: 10px 8px;
+      border-radius: var(--r-ctl);
+      min-height: var(--touch-target);
 
       background: linear-gradient(135deg, #fff5eb 0%, #ffe8d0 100%);
       border: none;
@@ -143,30 +139,40 @@ async function handleLogout() {
     }
   }
   .footer{
-    position: absolute;
-    bottom: 20px;
-    width: 100%;
+    margin-top: auto;
+    padding: 0 8% var(--sp-4);
     text-align: center;
+    overflow-wrap: anywhere;
     span{
       color: #5A4A42;
       font-weight: 600;
     }
-    .footer-btn{
-      width: 45%;
-      margin: 2.5%;
-      border-radius: 20px;
-
-      height: 30px;
-      background-color:  #C3272B;
-
-      color: #fff;
-      font-weight: 600;
-      line-height: 30px;
-
-      transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    .footer-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--sp-2);
+      margin-top: var(--sp-2);
     }
-    .footer-btn:hover{
-      background-color:  #D63A3F;
+    .footer-btn {
+      padding-inline: var(--sp-1);
+      border-radius: var(--r-pill);
+    }
+  }
+  @media (max-width: 899px) {
+    .sidebar :deep(.el-divider) {
+      margin: var(--sp-3) 0;
+    }
+    .logo-box {
+      width: min(44%, 168px);
+      margin-top: var(--sp-3);
+    }
+    .choose {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--sp-2);
+      padding-inline: var(--sp-3);
+    }
+    .footer {
+      padding: 0 var(--sp-3) var(--sp-3);
     }
   }
 </style>

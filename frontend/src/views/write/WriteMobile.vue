@@ -29,7 +29,10 @@
         autocomplete="off"
         spellcheck="true"
         :disabled="publishing"
+        :aria-invalid="Boolean(contentError)"
+        :aria-describedby="contentError ? 'thought-content-error' : undefined"
       ></textarea>
+      <p v-if="contentError" id="thought-content-error" class="field-error" role="alert">{{ contentError }}</p>
       <div class="write-mobile__photos" aria-label="添加图片">
         <figure v-for="image in images" :key="image.id" class="write-mobile__photo">
           <img :src="image.previewUrl" alt="待发布图片预览" />
@@ -72,13 +75,15 @@
       </div>
       <input
         ref="photoInput"
-        class="sr-only"
+        hidden
         type="file"
         accept="image/jpeg,image/png,image/webp"
         multiple
         :disabled="publishing"
         @change="selectImages"
       />
+      <p v-if="imageSelectionError" class="field-error" role="alert">{{ imageSelectionError }}</p>
+      <p v-if="publishError" class="field-error" role="alert">{{ publishError }} 可以在此重新发表。</p>
       <div class="write-mobile__count" aria-live="polite">
         <span>{{ uploadingImages ? '图片正在上传…' : '公开发布 · 访客可见' }}</span>
         <span>{{ characterCount }} 字 · {{ images.length }}/{{ maxImages }} 图</span>
@@ -90,13 +95,16 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useThoughtComposer } from '@/composables/useThoughtComposer'
 
+const props = defineProps({ composer: { type: Object, required: true } })
 const photoInput = ref(null)
 const {
   content,
   images,
   publishing,
+  publishError,
+  imageSelectionError,
+  contentError,
   canAddImages,
   uploadingImages,
   canPublish,
@@ -108,7 +116,7 @@ const {
   removeImage,
   publish,
   goBack,
-} = useThoughtComposer()
+} = props.composer
 
 function choosePhotos() {
   photoInput.value?.click()
@@ -128,7 +136,7 @@ function choosePhotos() {
   flex-direction: column;
   min-height: 100vh;
   min-height: 100svh;
-  padding: env(safe-area-inset-top) 18px max(22px, env(safe-area-inset-bottom));
+  padding: var(--safe-top) max(18px, var(--safe-right)) max(22px, var(--safe-bottom)) max(18px, var(--safe-left));
   background: var(--write-paper);
   color: var(--write-ink);
   font-family: var(--font-body, sans-serif);
@@ -330,8 +338,8 @@ function choosePhotos() {
 .write-mobile__photo-retry {
   position: absolute;
   display: grid;
-  min-width: 30px;
-  min-height: 30px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   place-items: center;
   border: 0;
   border-radius: var(--r-pill);
@@ -347,9 +355,8 @@ function choosePhotos() {
 }
 
 .write-mobile__photo-retry {
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  padding: 0 12px;
+  inset: auto auto 2px 2px;
+  padding: 0 var(--sp-2);
   font-size: 11px;
 }
 

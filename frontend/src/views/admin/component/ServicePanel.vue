@@ -1,14 +1,11 @@
 <template>
-  <div class="service-panel">
+  <div class="admin-surface">
     <div class="panel-header">
       <h2 class="panel-title">服务</h2>
       <el-button type="primary" @click="openForm()">新增服务</el-button>
     </div>
 
-    <div v-if="loadError" class="load-error" role="alert">
-      {{ loadError }}
-      <el-button link type="primary" @click="load">重试</el-button>
-    </div>
+    <AdminLoadError :message="loadError" @retry="load" />
     <el-table :data="rows" v-loading="loading" empty-text="暂无服务" scrollbar-always-on :scrollbar-tabindex="0" border>
       <el-table-column prop="code" label="编码" width="76" />
       <el-table-column label="名称" min-width="150">
@@ -44,8 +41,9 @@
 
     <el-dialog
       v-model="dialogOpen"
+      class="admin-dialog"
       :title="form.id ? `编辑 ${form.code}` : '新增服务'"
-      width="min(600px, calc(100vw - 32px))"
+      width="600px"
       :close-on-click-modal="!saving"
       :close-on-press-escape="!saving"
       :show-close="!saving"
@@ -128,8 +126,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { createService, listServices, updateService } from '@/api/admin'
+import { useAdminQuery } from '@/composables/useAdminQuery'
 import { identityLabel, IDENTITY_ORDER } from '@/utils/labels'
 import { SERVICE_ENTRY_LABELS, SERVICE_ICONS, serviceIcon } from '@/utils/serviceEntries'
+import AdminLoadError from './AdminLoadError.vue'
 
 const CATEGORIES = {
   A: { label: 'A 管理', scope: '管理员' },
@@ -145,9 +145,7 @@ const STATUSES = {
 }
 
 const router = useRouter()
-const rows = ref([])
-const loading = ref(false)
-const loadError = ref('')
+const { data: rows, loading, error: loadError, load } = useAdminQuery(listServices, [], '暂时取不到服务列表。')
 const saving = ref(false)
 const saveError = ref('')
 const dialogOpen = ref(false)
@@ -173,18 +171,6 @@ const internalRoutes = computed(() => router.getRoutes().filter((route) =>
 function scopeLabel(row) {
   if (!row.visibleIdentities?.length) return CATEGORIES[row.category]?.scope
   return [...new Set(['ADMIN', ...row.visibleIdentities])].map(identityLabel).join('、')
-}
-
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try {
-    rows.value = await listServices()
-  } catch (error) {
-    loadError.value = error.message || '暂时取不到服务列表。'
-  } finally {
-    loading.value = false
-  }
 }
 
 function openForm(row) {
@@ -241,12 +227,6 @@ onMounted(load)
 </script>
 
 <style scoped>
-.service-panel {
-  padding: 20px 24px 40px;
-  min-height: 100%;
-  background: linear-gradient(135deg, #fffbf8 0%, #fff8e8 100%);
-}
-
 .panel-header {
   display: flex;
   align-items: center;
@@ -300,11 +280,5 @@ onMounted(load)
   margin: 4px 0 0;
   font-size: 12px;
   color: #6d5c4c;
-}
-
-.load-error,
-.field-error {
-  margin: 0 0 12px;
-  color: var(--el-color-danger);
 }
 </style>

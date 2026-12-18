@@ -3,7 +3,9 @@ import { onMounted, ref } from 'vue'
 import LogoLoop from '@/components/LogoLoop.vue'
 import { getAbout } from '@/api/about'
 
-const loading = ref(true)
+const loading = ref(false)
+const loaded = ref(false)
+const failed = ref(false)
 
 const socials = ref([
   { src: '/logos/github.svg', alt: 'GitHub', title: 'GitHub', href: 'https://github.com/luofengwuqi' },
@@ -91,20 +93,26 @@ function useRemoteData(data) {
   }
 }
 
-onMounted(async () => {
+async function loadAbout() {
+  if (loading.value) return
+  loading.value = true
+  failed.value = false
   try {
     useRemoteData(await getAbout())
   } catch {
-    // 接口失败时静默保留写死常量
+    failed.value = true
   } finally {
+    loaded.value = true
     loading.value = false
   }
-})
+}
+
+onMounted(loadAbout)
 </script>
 
 <template>
-  <div class="pane" data-scroll>
-    <div class="about" :aria-busy="loading">
+  <div class="reading-pane" data-scroll tabindex="0" aria-label="关于作者正文">
+    <div class="about">
       <header class="head">
         <span class="rule" aria-hidden="true"></span>
         <p class="eyebrow">关于作者</p>
@@ -112,10 +120,16 @@ onMounted(async () => {
         <p class="lede">音乐区最失败的程序媛</p>
       </header>
 
+      <p v-if="loading" class="about__feedback" role="status">正在读取关于页内容……</p>
+      <div v-else-if="failed" class="about__feedback">
+        <p role="alert">暂时取不到最新资料，下面显示的是站内资料。</p>
+        <button type="button" class="paper-action" @click="loadAbout">重试</button>
+      </div>
+
       <div class="cols">
         <!-- 左列：荣誉、联系、工具，像书页的页边栏 -->
         <div class="col col--side">
-          <section v-if="!loading && honors.length" class="block">
+          <section v-if="loaded && honors.length" class="block">
             <h3 class="block__h">荣誉</h3>
             <ul class="honors">
               <li v-for="item in honors" :key="item.text" class="honors__li">
@@ -125,7 +139,7 @@ onMounted(async () => {
             </ul>
           </section>
 
-          <section v-if="!loading && socials.length" class="block">
+          <section v-if="loaded && socials.length" class="block">
             <h3 class="block__h">在别处找到我</h3>
             <ul class="socials">
               <li v-for="item in socials" :key="item.alt" class="socials__li">
@@ -137,7 +151,7 @@ onMounted(async () => {
                   :title="item.title"
                   :aria-label="item.title"
                 >
-                  <img :src="item.src" :alt="item.alt" loading="lazy" />
+                  <img :src="item.src" :alt="item.alt" width="24" height="24" loading="lazy" decoding="async" />
                 </a>
               </li>
             </ul>
@@ -150,7 +164,7 @@ onMounted(async () => {
         </div>
 
         <!-- 右列：作品，占主要阅读区 -->
-        <section v-if="!loading && works.length" class="col col--main">
+        <section v-if="loaded && works.length" class="col col--main">
           <h3 class="block__h">做过的事</h3>
           <ul class="works">
             <li v-for="item in works" :key="item.name" class="works__li">
@@ -159,7 +173,7 @@ onMounted(async () => {
                 :href="item.href"
                 target="_blank"
                 rel="noopener noreferrer"
-                :aria-label="`${item.name}，在 GitHub 上打开`"
+                :aria-label="`${item.name}，在新标签页打开`"
               >
                 <p class="works__line">
                   <span class="works__name">{{ item.name }}</span>
@@ -177,27 +191,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-/* 屏内滚动：内容高于一屏，但整屏翻页的手势仍要能接上 */
-.pane {
-  position: relative;
-  z-index: 1;
-  height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(62, 46, 34, 0.2) transparent;
-  touch-action: pan-y;
-}
-
-.pane::-webkit-scrollbar {
-  width: 5px;
-}
-
-.pane::-webkit-scrollbar-thumb {
-  background: rgba(62, 46, 34, 0.18);
-  border-radius: 3px;
-}
-
 .about {
   display: grid;
   align-content: center;
@@ -205,6 +198,15 @@ onMounted(async () => {
   gap: clamp(16px, 2.4vh, 26px);
   max-width: min(1160px, 100%);
   padding: 2.2vh 0 4vh;
+}
+
+.about__feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: 13px;
+  color: var(--ink-soft);
 }
 
 .head {
@@ -225,7 +227,7 @@ onMounted(async () => {
   margin: 0;
   font-size: 11px;
   letter-spacing: 0.28em;
-  color: rgba(62, 46, 34, 0.48);
+  color: rgba(62, 46, 34, 0.62);
 }
 
 .name {
@@ -304,6 +306,7 @@ onMounted(async () => {
   display: grid;
   gap: 5px;
   align-content: start;
+  min-height: var(--touch-target);
   padding: 13px 0;
   border-top: 1px solid rgba(62, 46, 34, 0.07);
   color: inherit;
@@ -365,7 +368,7 @@ onMounted(async () => {
 .works__tag {
   font-size: 10px;
   letter-spacing: 0.04em;
-  color: rgba(62, 46, 34, 0.4);
+  color: rgba(62, 46, 34, 0.62);
 }
 
 .works__desc {
@@ -402,7 +405,7 @@ onMounted(async () => {
 
 .honors__year {
   font-size: 10px;
-  color: rgba(62, 46, 34, 0.34);
+  color: rgba(62, 46, 34, 0.58);
 }
 
 .honors__text {
@@ -416,6 +419,7 @@ onMounted(async () => {
 /* 三个链接不做滚动：只有三个，滚起来像在转圈 */
 .socials {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: clamp(16px, 2vw, 28px);
   margin: 0;

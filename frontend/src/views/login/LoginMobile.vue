@@ -36,7 +36,7 @@ import snow from '@/assets/images/snowfield-dusk.jpg'
 .phone__slot {
   position: relative;
   z-index: 2;
-  padding: 13vh 24px 40vh;
+  padding: max(13svh, var(--safe-top)) max(24px, var(--safe-right)) max(40svh, var(--safe-bottom)) max(24px, var(--safe-left));
 }
 
 .phone__art {

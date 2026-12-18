@@ -13,6 +13,11 @@ public final class RedisKeys {
         return "token:" + userId;
     }
 
+    /** 管理应用子路径会话：gateway:admin-app:{sha256(cookie)} → userId:sha256(activeToken)。 */
+    public static String adminAppGateway(String cookieHash) {
+        return "gateway:admin-app:" + cookieHash;
+    }
+
     /** 邮箱验证码：email:code:{email} → 6 位码，TTL 5 分钟。 */
     public static String emailCode(String email) {
         return "email:code:" + email.toLowerCase();

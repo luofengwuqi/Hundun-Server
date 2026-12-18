@@ -1,95 +1,116 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, defineAsyncComponent, h, ref } from 'vue'
 import Aside from '@/views/admin/Aside.vue'
 import User from '@/views/admin/component/User.vue'
-import ServicePanel from '@/views/admin/component/ServicePanel.vue'
-import InviteAdmin from '@/views/admin/component/InviteAdmin.vue'
-import ContentPanel from '@/views/admin/component/ContentPanel.vue'
-import OperationPanel from '@/views/admin/component/OperationPanel.vue'
-import AboutPanel from '@/views/admin/component/AboutPanel.vue'
+import AdminLoadError from '@/views/admin/component/AdminLoadError.vue'
 
-const header = ref('用户管理');
-const menu = ref(0);
-// 关于页内容管理放在操作记录之后
-const menuItems = ['用户管理','服务','邀请用户','文章管理','操作记录','关于页']
+const menu = ref(0)
+const panels = [
+  { label: '用户管理', component: User },
+  { label: '服务', component: lazyPanel(() => import('./component/ServicePanel.vue')) },
+  { label: '邀请用户', component: lazyPanel(() => import('./component/InviteAdmin.vue')) },
+  { label: '文章管理', component: lazyPanel(() => import('./component/ContentPanel.vue')) },
+  { label: '操作记录', component: lazyPanel(() => import('./component/OperationPanel.vue')) },
+  { label: '关于页', component: lazyPanel(() => import('./component/AboutPanel.vue')) },
+]
+const menuItems = panels.map((item) => item.label)
+const header = computed(() => menuItems[menu.value])
 
-const changeMenu = (index) => {
-  // console.log('切换菜单:', index);
-  menu.value = index;
-  header.value = menuItems[index];
+function lazyPanel(loader) {
+  return defineAsyncComponent({
+    loader,
+    loadingComponent: () => h('p', { class: 'admin-surface', role: 'status' }, '正在加载面板……'),
+    errorComponent: () => h(AdminLoadError, {
+      message: '面板加载失败，请刷新管理页后重新打开。',
+      onRetry: () => window.location.reload(),
+    }),
+  })
 }
-
 </script>
 
 <template>
-  <div class="common-layout">
-    <el-container>
-      <el-aside :span="6">
-        <Aside @changeMenu="changeMenu"></Aside>
+  <div class="admin">
+    <el-container class="admin-layout">
+      <el-aside>
+        <Aside v-model="menu" :items="menuItems" />
       </el-aside>
-      <el-container>
-        <el-header>{{header}}</el-header>
-        <el-main :span="18">
+      <el-container direction="vertical" class="admin-workspace">
+        <el-header><h1>{{ header }}</h1></el-header>
+        <el-main>
           <transition name="slide-fade" mode="out-in">
-            <div v-if="menu===0" key="user"><User/></div>
-            <div v-else-if="menu===1" key="service"><ServicePanel/></div>
-            <div v-else-if="menu===2" key="invite"><InviteAdmin/></div>
-            <div v-else-if="menu===3" key="content"><ContentPanel/></div>
-            <div v-else-if="menu===4" key="operation"><OperationPanel/></div>
-            <div v-else-if="menu===5" key="about"><AboutPanel/></div>
+            <div :key="menu"><component :is="panels[menu].component" /></div>
           </transition>
-          <!--     TODO:这里日后会放管理员的其他功能组件     -->
         </el-main>
       </el-container>
     </el-container>
   </div>
 </template>
 
-<style lang="less" scoped>
-//  左侧边栏
-.el-aside {
-  /* 你要求的外边距 + 背景色 */
-  margin: 20px;
-  background-color: #FFF8E8;
-  height: calc(100vh - 40px); /* 铺满屏幕高度（减去上下margin） */
-  border-radius: 20px; /* 圆角更柔和，替代直角生硬感 */
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1); /* 轻阴影提升层次感 */
-  transition: all 0.3s ease; /* 平滑过渡动画 */
-  overflow: hidden; /* 隐藏圆角溢出内容 */
+<style scoped>
+.admin-layout {
+  --layout-gap: var(--sp-4);
+  display: grid;
+  grid-template-columns: clamp(234px, 23vw, 300px) minmax(0, 1fr);
+  gap: var(--layout-gap);
+  min-height: 100svh;
+  padding: max(var(--layout-gap), var(--safe-top)) max(var(--layout-gap), var(--safe-right))
+    max(var(--layout-gap), var(--safe-bottom)) max(var(--layout-gap), var(--safe-left));
 }
-// 右边主体
+
+.el-aside,
 .el-header {
-  margin: 20px;
-  background-color: #FFF8E8;
-  border-radius: 20px; /* 圆角更柔和，替代直角生硬感 */
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1); /* 轻阴影提升层次感 */
-  transition: all 0.3s ease; /* 平滑过渡动画 */
-  overflow: hidden; /* 隐藏圆角溢出内容 */
-
-  font-size: 20px;
-  font-weight: bold;
-  line-height: 57px;
+  background-color: var(--c-bg);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
 }
+
 .el-aside {
-  position: relative;
-  margin: 20px;
-  background-color: #FFF8E8;
-}
-
-// 右侧主内容区域 - 设置高度以便子组件内部滚动
-.el-main {
-  height: calc(100vh - 137px); /* 100vh - header高度(57px) - header上下margin(40px) - main上下margin(40px) */
+  width: 100%;
+  height: calc(100svh - 2 * var(--layout-gap));
+  position: sticky;
+  top: var(--layout-gap);
   overflow-y: auto;
+}
+
+.admin-workspace {
+  min-width: 0;
+  gap: var(--layout-gap);
+}
+
+.el-header {
+  display: flex;
+  align-items: center;
+}
+
+.el-header h1 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.el-main {
   padding: 0;
+  min-width: 0;
 }
 
-// 菜单切换过渡动画
-.slide-fade-enter-active {
-  transition: all 0.3s ease-out;
+@media (max-width: 899px) {
+  .admin-layout {
+    --layout-gap: var(--sp-3);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .el-aside {
+    position: static;
+    height: auto;
+  }
+
+  .el-header {
+    --el-header-height: 48px;
+  }
 }
 
+.slide-fade-enter-active,
 .slide-fade-leave-active {
-  transition: all 0.2s ease-in;
+  transition: opacity var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
 
 .slide-fade-enter-from {

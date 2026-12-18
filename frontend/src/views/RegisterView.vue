@@ -8,6 +8,7 @@
 import RegisterDesktop from '@/views/register/RegisterDesktop.vue'
 import RegisterMobile from '@/views/register/RegisterMobile.vue'
 import { useViewport } from '@/composables/useViewport'
+import '@/styles/auth.css'
 
 const { isMobile } = useViewport()
 </script>

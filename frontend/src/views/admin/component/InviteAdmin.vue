@@ -1,6 +1,6 @@
 <template>
-  <div class="invite-page">
-    <el-form :inline="true" class="invite-form" @submit.prevent>
+  <div class="invite-page admin-surface">
+    <el-form :inline="true" class="invite-form" :disabled="generating" @submit.prevent>
       <el-form-item label="预设身份">
         <el-checkbox-group v-model="presetIdentities">
           <el-checkbox value="FRIEND">朋友</el-checkbox>
@@ -16,53 +16,45 @@
       </el-form-item>
     </el-form>
 
-  <div class="charge-button-wrapper">
-    <div
-      class="charge-button"
-      :class="{ pressing: isPressing, charged: isCharged }"
-      @mousedown="startCharge"
-      @mouseup="endCharge"
-      @mouseleave="endCharge"
-      @touchstart.prevent="startCharge"
-      @touchend="endCharge"
-    >
-      <transition name="progress">
-        <div
-          v-if="showProgress && chargeProgress > 0 && chargeProgress < 100"
-          class="fill-container"
-        >
-          <div
-            class="fill-progress"
-            :style="{ width: chargeProgress + '%' }"
-          ></div>
-        </div>
-      </transition>
-
-      <div
-        v-if="isCharged"
-        class="fill-complete"
-      ></div>
-
-      <span class="button-text">
-        <template v-if="isCharged">
-          <div class="charged-content">
-            <div class="success-text">邀请码生成成功！(*´∀`)~♥</div>
-            <div class="invite-code-wrapper">
-              <span class="invite-code-label">您的邀请码是：</span>
-              <span class="invite-code">{{ inviteCode }}</span>
-            </div>
-            <div class="tip-text">请及时拷贝并保存 并通知受邀请的管理员注册！</div>
-          </div>
-        </template>
-        <template v-else>
-          长按以生成邀请码
-        </template>
-      </span>
+    <div v-if="inviteCode" class="charge-button charged">
+      <div class="charged-content">
+        <p class="success-text" role="status">邀请码生成成功！(*´∀`)~♥</p>
+        <p class="invite-code mono">{{ inviteCode }}</p>
+        <p class="tip-text">请复制邀请码并发给受邀人注册。</p>
+        <button type="button" class="btn btn-secondary" @click="reset">再生成一个</button>
+      </div>
     </div>
-  </div>
+    <div v-else>
+      <button
+        ref="chargeButton"
+        type="button"
+        class="charge-button"
+        :class="{ pressing: isPressing }"
+        :disabled="generating"
+        :aria-busy="generating"
+        aria-describedby="invite-charge-help"
+        @pointerdown="startCharge"
+        @pointerup="stopCharge"
+        @pointerleave="stopCharge"
+        @pointercancel="stopCharge"
+        @blur="stopCharge"
+        @click="activateCharge"
+        @contextmenu.prevent
+      >
+        <span v-if="isPressing || generating" class="fill-progress" :style="{ width: `${chargeProgress}%` }" aria-hidden="true"></span>
+        <span class="button-text">{{ generating ? '正在生成…' : '长按以生成邀请码' }}</span>
+      </button>
+      <p id="invite-charge-help" class="sr-only">也可按 Enter 或空格生成邀请码。</p>
+      <div v-if="generationError" class="generation-error">
+        <p role="alert">{{ generationError }}</p>
+        <el-button @click="generate">重试生成</el-button>
+      </div>
+    </div>
+
     <el-card class="code-list" shadow="never">
       <template #header>已发出的邀请码</template>
-      <el-table :data="codes" v-loading="listLoading" size="small" border>
+      <AdminLoadError :message="listError" @retry="loadCodes" />
+      <el-table :data="codes" v-loading="listLoading" empty-text="暂无邀请码" scrollbar-always-on :scrollbar-tabindex="0" size="small" border>
         <el-table-column prop="code" label="邀请码" width="140" />
         <el-table-column prop="presetIdentities" label="预设身份" min-width="160" />
         <el-table-column label="已用 / 上限" width="120">
@@ -77,231 +69,156 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { createInviteCode, listInviteCodes } from '@/api/admin.js'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { createInviteCode, listInviteCodes } from '@/api/admin'
+import { useAdminQuery } from '@/composables/useAdminQuery'
+import AdminLoadError from './AdminLoadError.vue'
 
-// 生成参数：身份 / 次数 / 过期（老项目只有一个码，这里补齐规则）
+const HOLD_DURATION = 800
 const presetIdentities = ref(['GUEST'])
 const maxUses = ref(1)
 const expiresAt = ref('')
-const codes = ref([])
-const listLoading = ref(false)
-
-async function loadCodes() {
-  listLoading.value = true
-  try {
-    const data = await listInviteCodes({ page: 1, size: 20 })
-    codes.value = data.items
-  } finally {
-    listLoading.value = false
-  }
-}
-
+const chargeButton = ref(null)
 const isPressing = ref(false)
 const chargeProgress = ref(0)
-const isCharged = ref(false)
-const showProgress = ref(true)
+const generating = ref(false)
 const inviteCode = ref('')
-let chargeTimer = null
+const generationError = ref('')
+let frame = 0
 
-const startCharge = () => {
-  if (isCharged.value || isPressing.value) return
+const { data: codes, loading: listLoading, error: listError, load: loadCodes } = useAdminQuery(
+  async () => (await listInviteCodes({ page: 1, size: 20 })).items,
+  [],
+  '暂时取不到邀请码列表。',
+)
 
+function startCharge(event) {
+  if (!event.isPrimary || event.button !== 0 || isPressing.value || generating.value) return
   isPressing.value = true
   chargeProgress.value = 0
-  showProgress.value = true
+  const start = performance.now()
 
-  const startTime = Date.now()
-  const duration = 800
-
-  const animate = async () => {
-    const elapsed = Date.now() - startTime
-    const progress = Math.min((elapsed / duration) * 100, 100)
-    chargeProgress.value = progress
-
-    if (progress < 100 && isPressing.value) {
-      requestAnimationFrame(animate)
-    } else if (progress >= 100) {
-      console.log('充能完成!')
-      isCharged.value = true
+  function animate(now) {
+    chargeProgress.value = Math.max(0, Math.min(100, ((now - start) / HOLD_DURATION) * 100))
+    if (chargeProgress.value < 100) frame = requestAnimationFrame(animate)
+    else {
       isPressing.value = false
-      showProgress.value = false
-
-      try {
-        const res = await createInviteCode({
-          presetIdentities: presetIdentities.value,
-          maxUses: Number(maxUses.value) || 1,
-          expiresAt: expiresAt.value ? `${expiresAt.value}T23:59:59` : null,
-        })
-        inviteCode.value = res.code
-        await loadCodes()
-      } catch (error) {
-        ElMessage.error(error.message || '生成失败')
-        inviteCode.value = '生成失败，请重试'
-      }
-
-      setTimeout(() => {
-        chargeProgress.value = 0
-      }, 300)
+      void generate()
     }
   }
-
-  requestAnimationFrame(animate)
+  frame = requestAnimationFrame(animate)
 }
 
-const endCharge = () => {
+function stopCharge() {
+  cancelAnimationFrame(frame)
   isPressing.value = false
+}
 
-  if (chargeProgress.value < 100 && !isCharged.value) {
-    showProgress.value = false
-    setTimeout(() => {
-      chargeProgress.value = 0
-    }, 300)
+function activateCharge(event) {
+  if (event.detail === 0) void generate()
+}
+
+async function generate() {
+  if (generating.value || inviteCode.value) return
+  generationError.value = ''
+  if (!presetIdentities.value.length) {
+    generationError.value = '请先选择至少一个预设身份。'
+    return
+  }
+
+  generating.value = true
+  try {
+    const result = await createInviteCode({
+      presetIdentities: presetIdentities.value,
+      maxUses: Number(maxUses.value) || 1,
+      expiresAt: expiresAt.value ? `${expiresAt.value}T23:59:59` : null,
+    })
+    if (!result?.code) throw new Error('没有收到邀请码，请先刷新下方列表核对。')
+    inviteCode.value = result.code
+    await loadCodes()
+  } catch (error) {
+    generationError.value = error.message || '生成失败，请重试。'
+  } finally {
+    chargeProgress.value = 0
+    generating.value = false
   }
 }
 
-const resetCharge = () => {
-  isCharged.value = false
-  chargeProgress.value = 0
-  isPressing.value = false
-  showProgress.value = true
+async function reset() {
   inviteCode.value = ''
+  await nextTick()
+  chargeButton.value?.focus()
 }
 
-loadCodes()
+onMounted(loadCodes)
+onBeforeUnmount(stopCharge)
 </script>
 
 <style scoped>
-.charge-button-wrapper {
-  height: 80vh;
-  width: 100%;
-  padding: 20px;
+.invite-page {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.invite-form {
+  padding: var(--sp-3) var(--sp-4) 0;
+  background: var(--c-bg);
+  border-radius: var(--r-card);
 }
 
 .charge-button {
-  height: 80vh;
-  width: 100%;
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #ffffff 0%, #f5f5f5 100%);
-  border-radius: 16px;
-  cursor: pointer;
-  user-select: none;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1),
-              0 2px 4px rgba(0, 0, 0, 0.05);
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: clamp(140px, 34svh, 340px);
+  padding: var(--sp-4);
   overflow: hidden;
+  border: 0;
+  border-radius: var(--r-card);
+  background: linear-gradient(135deg, #fff, #f5f5f5);
+  box-shadow: var(--shadow-card-hover);
   text-align: center;
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.charge-button:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15),
-              0 4px 8px rgba(0, 0, 0, 0.08);
+button.charge-button {
+  touch-action: pan-y;
+  user-select: none;
 }
 
-.charge-button.pressing {
-  transform: scale(0.95) translateY(0);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1),
-              0 1px 2px rgba(0, 0, 0, 0.05);
+button.charge-button:hover:not(:disabled) {
+  transform: translateY(-2px);
 }
 
-.charge-button.charged {
-  background: transparent;
-  box-shadow: 0 6px 20px rgba(195, 39, 43, 0.4),
-              0 0 30px rgba(195, 39, 43, 0.3);
-  cursor: default;
-}
-
-.fill-container {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  z-index: 1;
-  overflow: hidden;
-}
-
-.fill-progress {
-  height: 100%;
-  width: 0;
-  background: linear-gradient(to right, #C3272B 0%, #D63A3F 50%, #E84A50 100%);
-  transition: width 0.05s linear;
-  box-shadow: 0 0 20px rgba(195, 39, 43, 0.4);
-}
-
-.progress-enter-active,
-.progress-leave-active {
-  transition: all 0.3s ease;
-}
-
-.progress-enter-from {
-  opacity: 0;
-}
-
-.progress-enter-to {
-  opacity: 1;
-}
-
-.progress-leave-from {
-  opacity: 1;
-}
-
-.progress-leave-to {
-  opacity: 0;
-  transform: scaleX(0.8);
-  transform-origin: left;
-}
-
-.fill-complete {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(135deg, #C3272B 0%, #D63A3F 100%);
-  animation: fadeIn 0.3s ease-out;
-  z-index: 2;
-}
-
-@keyframes fadeIn {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
+button.charge-button.pressing {
+  transform: scale(0.98);
 }
 
 .button-text {
   position: relative;
-  z-index: 10;
   font-size: clamp(20px, 4vw, 36px);
   font-weight: 700;
-  color: #333333;
-  transition: color 0.3s ease;
-  letter-spacing: 2px;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  letter-spacing: 0.06em;
 }
 
-.charged-button.charged .button-text {
-  color: #ffffff;
-  text-shadow: 0 2px 8px rgba(255, 255, 255, 0.3);
+.fill-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #fbeae8, #f3c7c8);
+  pointer-events: none;
+}
+
+.charge-button.charged {
+  background: linear-gradient(135deg, var(--c-primary), #d63a3f);
+  color: #fff;
 }
 
 .charged-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 20px;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
 }
 
 .success-text {
@@ -309,92 +226,37 @@ loadCodes()
   font-weight: 600;
 }
 
-.invite-code-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.invite-code-label {
-  font-size: clamp(16px, 2.5vw, 22px);
-  opacity: 0.9;
-}
-
 .invite-code {
-  font-size: clamp(24px, 5vw, 48px);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-ctl);
+  background: rgb(255 255 255 / 0.25);
+  font-size: clamp(22px, 5vw, 48px);
   font-weight: 700;
-  font-family: 'Courier New', monospace;
-  letter-spacing: 4px;
-  padding: 12px 24px;
-  background: rgba(255, 255, 255, 0.25);
-  border-radius: 12px;
+  overflow-wrap: anywhere;
   user-select: all;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.invite-code:hover {
-  background: rgba(255, 255, 255, 0.35);
-  transform: scale(1.05);
 }
 
 .tip-text {
-  font-size: clamp(12px, 2vw, 16px);
-  opacity: 0.8;
-  margin-top: 8px;
+  font-size: 14px;
 }
 
-.charge-button.charged::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 16px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.4) 0%, transparent 70%);
-  animation: pulse 1s ease-in-out infinite;
-  pointer-events: none;
-  z-index: 3;
-}
-
-@keyframes pulse {
-  0%, 100% {
-    opacity: 0.5;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.05);
-  }
-}
-
-/* 页面里还放了参数与列表，按钮高度收一收 */
-.charge-button-wrapper {
-  height: 34vh;
-  padding: 0;
-  margin-top: 16px;
-}
-
-.charge-button {
-  height: 34vh;
-}
-
-.invite-page {
-  display: grid;
-  gap: 16px;
-  padding: 20px;
-}
-
-.invite-form {
-  padding: 12px 16px 0;
-  background: #fff8e8;
-  border-radius: 14px;
+.generation-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  color: var(--c-error);
 }
 
 .code-list {
-  border-radius: 14px;
+  min-width: 0;
+  border-radius: var(--r-card);
+}
+
+@media (max-width: 899px) {
+  .code-list :deep(.el-card__body) {
+    padding: var(--sp-2);
+  }
 }
 </style>

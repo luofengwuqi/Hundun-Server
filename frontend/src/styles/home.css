@@ -1,0 +1,38 @@
+.home .paper-action {
+  min-height: var(--touch-target);
+  padding: 8px 22px;
+  border: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: var(--ink-soft);
+  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.home .paper-action:hover:not(:disabled),
+.home .paper-action:focus-visible,
+.home .paper-action:active:not(:disabled) {
+  color: var(--ink);
+  border-color: rgba(62, 46, 34, 0.4);
+}
+
+.home .paper-action:disabled {
+  opacity: 0.55;
+}
+
+.home .reading-pane {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(62, 46, 34, 0.2) transparent;
+  touch-action: pan-y;
+}
+
+.home :is(.reading-pane, .svc):focus-visible {
+  outline-offset: -2px;
+}

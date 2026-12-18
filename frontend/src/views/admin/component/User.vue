@@ -16,14 +16,13 @@
       </el-form-item>
     </el-form>
 
-    <!-- 表格 -->
-    <transition-group name="table-list" tag="div">
+    <AdminLoadError :message="usersError" @retry="load" />
       <el-table
-        :key="tableKey"
         :data="tableData"
-        style="width: 100%"
-        :row-class-name="tableRowClassName"
-        v-loading="loading"
+        v-loading="usersLoading"
+        empty-text="暂无符合条件的用户"
+        scrollbar-always-on
+        :scrollbar-tabindex="0"
         :header-cell-style="{ background: '#FFEFD5', color: '#606266', fontWeight: '600' }"
         :cell-style="{ padding: '12px 0' }"
         border
@@ -49,17 +48,16 @@
           </template>
         </el-table-column>
       </el-table>
-    </transition-group>
 
     <!-- 分页 -->
     <el-pagination
       v-model:current-page="pagination.page"
       v-model:page-size="pagination.size"
       :page-sizes="[10, 20, 50]"
-      :total="pagination.total"
+      :total="userTotal"
+      :pager-count="5"
       layout="total, sizes, prev, pager, next"
       @size-change="handleSizeChange"
-      @current-change="handlePageChange"
       class="pagination"
       background
     />
@@ -73,10 +71,12 @@
           <el-icon><ArrowLeft /></el-icon>
           返回列表
         </el-button>
-        <h2 class="detail-title">用户详细信息</h2>
+        <h2 ref="detailHeading" class="detail-title" tabindex="-1">用户详细信息</h2>
       </div>
 
-      <el-card class="detail-card" shadow="hover">
+      <p v-if="detailLoading" class="detail-status" role="status">正在读取用户详情……</p>
+      <AdminLoadError :message="detailError" @retry="openDetail" />
+      <el-card v-if="currentUser" class="detail-card" shadow="hover">
         <div class="detail-content">
           <div class="basic-info" style="margin-bottom: 12px">
             <h3 class="username">{{ currentUser?.username }}</h3>
@@ -88,11 +88,12 @@
           <p class="meta-line">
             注册于 {{ fmtDate(currentUser?.createdAt) }} ·
             {{ currentUser?.phone || '未填手机号' }} ·
-            当前 {{ currentUser?.identities.length || 0 }} 个身份
+            当前 {{ currentUser?.identities?.length || 0 }} 个身份
           </p>
 
           <el-divider content-position="left">服务覆盖</el-divider>
-          <el-table :data="services" size="small" border>
+          <AdminLoadError :message="servicesError" @retry="admin.loadGrantServices" />
+          <el-table :data="services" v-loading="servicesLoading" empty-text="暂无可设置的服务" scrollbar-always-on :scrollbar-tabindex="0" size="small" border>
             <el-table-column prop="code" label="代号" width="70" />
             <el-table-column prop="name" label="服务" min-width="160" />
             <el-table-column label="覆盖" width="170" align="center">
@@ -100,6 +101,9 @@
                 <el-button
                   size="small"
                   :type="grantMap[row.id] === 1 ? 'primary' : 'default'"
+                  :aria-pressed="grantMap[row.id] === 1"
+                  :aria-label="`开通${row.name}`"
+                  :disabled="busy"
                   @click="setGrant(row.id, true)"
                 >
                   开
@@ -107,6 +111,9 @@
                 <el-button
                   size="small"
                   :type="grantMap[row.id] === 0 ? 'danger' : 'default'"
+                  :aria-pressed="grantMap[row.id] === 0"
+                  :aria-label="`关闭${row.name}`"
+                  :disabled="busy"
                   @click="setGrant(row.id, false)"
                 >
                   关
@@ -122,13 +129,14 @@
             <span class="preset-label">预设身份</span>
             <el-checkbox-group
               :model-value="currentUser?.identities || []"
+              :disabled="busy"
               @change="onIdentitiesChange"
             >
               <el-checkbox v-for="item in IDENTITIES" :key="item.key" :value="item.key">
                 {{ item.label }}
               </el-checkbox>
             </el-checkbox-group>
-            <span class="preset-note">只在注册时决定默认能进哪些服务，勾选即保存</span>
+            <span class="preset-note">决定该账号默认可访问的服务，勾选即保存</span>
           </div>
         </div>
       </el-card>
@@ -137,10 +145,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { IDENTITIES, useAdmin } from '@/composables/useAdmin'
+import AdminLoadError from './AdminLoadError.vue'
 
 /*
  * 版式来自 Hundun-Bone 的 admin/User.vue（搜索栏 + 表格 + 整页详情 + 分页），
@@ -148,17 +157,17 @@ import { IDENTITIES, useAdmin } from '@/composables/useAdmin'
  */
 const admin = useAdmin()
 
-const detailStatus = computed(() => Boolean(admin.detail.value))
-const tableKey = ref(0)
+const selectedUserId = ref(null)
+const detailStatus = computed(() => selectedUserId.value !== null)
 const searchForm = reactive({ name: '' })
-
-const tableData = computed(() => admin.users.value)
-const loading = computed(() => admin.busy.value)
+const {
+  users: tableData, userTotal, usersLoading, usersError, detailLoading, detailError,
+  services, servicesLoading, servicesError, grantMap, busy,
+} = admin
 const currentUser = computed(() => admin.detail.value?.user || null)
-const services = computed(() => admin.services.value)
-const grantMap = computed(() => admin.grantMap.value || {})
-
-const pagination = reactive({ page: 1, size: 20, total: 0 })
+const pagination = reactive({ page: 1, size: 20 })
+const detailHeading = ref(null)
+let detailTrigger = null
 
 const identityLabel = (key) => IDENTITIES.find((i) => i.key === key)?.label || key
 // 身份只是预设，用一行淡字带过，不做成标签墙
@@ -166,61 +175,61 @@ const presetText = (list) => (list && list.length ? list.map(identityLabel).join
 // 身份只是预设，用一行淡字带过，不做成标签墙
 const fmtDate = (value) => (value ? String(value).slice(0, 10) : '—')
 
-function tableRowClassName() {
-  return ''
-}
-
-async function load() {
-  admin.keyword.value = searchForm.name
-  await admin.loadUsers(pagination.page)
-  pagination.total = admin.userTotal.value
-  pagination.page = admin.userPage.value
-  tableKey.value += 1
+function load() {
+  return admin.loadUsers(pagination.page, pagination.size)
 }
 
 function handleSearch() {
+  const keyword = searchForm.name.trim()
+  const unchanged = admin.keyword.value === keyword && pagination.page === 1
+  admin.keyword.value = keyword
   pagination.page = 1
-  load()
+  if (unchanged) void load()
 }
 
 function handleReset() {
   searchForm.name = ''
+  handleSearch()
+}
+
+function handleSizeChange() {
   pagination.page = 1
-  load()
 }
 
-function handleSizeChange(size) {
-  pagination.size = size
-  pagination.page = 1
-  load()
+function openDetail() {
+  return admin.openUser(selectedUserId.value)
 }
 
-function handlePageChange(page) {
-  pagination.page = page
-  load()
+async function handleViewDetail(row) {
+  detailTrigger = document.activeElement
+  selectedUserId.value = row.id
+  void openDetail()
+  await nextTick()
+  detailHeading.value?.focus()
 }
 
-function handleViewDetail(row) {
-  admin.openUser(row.id)
-}
-
-function handleBackToList() {
+async function handleBackToList() {
   admin.closeUser()
-  load()
+  selectedUserId.value = null
+  await nextTick()
+  detailTrigger?.focus()
 }
 
 async function onIdentitiesChange(list) {
+  if (busy.value) return
   await admin.setUserIdentities(list)
   if (admin.error.value) ElMessage.error(admin.error.value)
   else ElMessage.success('身份已更新')
 }
 
 async function setGrant(serviceId, allow) {
+  if (busy.value) return
   await admin.toggleGrant(serviceId, allow)
   if (admin.error.value) ElMessage.error(admin.error.value)
+  else ElMessage.success('服务覆盖已更新')
 }
 
-onMounted(load)
+watch([() => pagination.page, () => pagination.size, admin.keyword], load, { immediate: true })
 </script>
 <style scoped>
 .search-form {
@@ -415,6 +424,11 @@ onMounted(load)
   margin-bottom: 24px;
 }
 
+.detail-status {
+  padding: var(--sp-4);
+  color: var(--c-text-2);
+}
+
 .back-btn {
   background-color: #C3272B !important;
   border-color: #C3272B !important;
@@ -440,6 +454,22 @@ onMounted(load)
 
 .detail-content {
   padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 899px) {
+  .detail-header {
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+
+  .detail-content {
+    padding: 0;
+  }
+
+  .search-form {
+    padding: var(--sp-3);
+  }
 }
 
 .avatar-section {

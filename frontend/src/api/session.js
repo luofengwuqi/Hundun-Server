@@ -1,14 +1,16 @@
 const TOKEN_KEY = 'hundun.token'
+let memoryToken = ''
 
 export function getToken() {
   try {
     return localStorage.getItem(TOKEN_KEY) || ''
   } catch {
-    return ''
+    return memoryToken
   }
 }
 
 export function setToken(token) {
+  memoryToken = token
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token)
     else localStorage.removeItem(TOKEN_KEY)

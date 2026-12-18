@@ -1,4 +1,5 @@
 import { computed, reactive, ref } from 'vue'
+import { useAdminQuery } from './useAdminQuery'
 import {
   createInviteCode,
   createPost,
@@ -48,12 +49,20 @@ export function useAdmin() {
   const busy = ref(false)
 
   /* ---- 用户 ---- */
-  const users = ref([])
-  const userTotal = ref(0)
-  const userPage = ref(1)
+  const userList = useAdminQuery(listUsers, { items: [], total: 0, page: 1 }, '暂时取不到用户列表。')
+  const users = computed(() => userList.data.value.items)
+  const userTotal = computed(() => userList.data.value.total)
+  const userPage = computed(() => userList.data.value.page)
+  const userSize = ref(20)
   const keyword = ref('')
-  const detail = ref(null) // { user, grants }
+  const detail = ref(null)
+  const detailLoading = ref(false)
+  const detailError = ref('')
+  let detailAttempt = 0
   const services = ref([])
+  const servicesLoading = ref(false)
+  const servicesError = ref('')
+  let servicesLoaded = false
 
   /* ---- 邀请码 ---- */
   const invites = ref([])
@@ -101,25 +110,47 @@ export function useAdmin() {
   }
 
   /* ---- 加载 ---- */
-  async function loadUsers(page = 1) {
-    const data = await run(() => listUsers({ page, size: 20, keyword: keyword.value || undefined }))
-    if (data) {
-      users.value = data.items
-      userTotal.value = data.total
-      userPage.value = data.page
-    }
+  function loadUsers(page = 1, size = userSize.value) {
+    userSize.value = size
+    return userList.load({ page, size, keyword: keyword.value })
   }
 
   async function openUser(id) {
+    const current = ++detailAttempt
+    detailLoading.value = true
+    detailError.value = ''
     detail.value = null
-    const data = await run(() => getUser(id))
-    if (data) {
+    try {
+      const data = await getUser(id)
+      if (current !== detailAttempt) return
+      if (!data?.user) throw new Error('没有收到用户详情，请重试。')
       detail.value = data
-      if (!services.value.length) services.value = (await run(() => listServices())) || []
+      if (!servicesLoaded) void loadGrantServices()
+    } catch (cause) {
+      if (current === detailAttempt) detailError.value = cause.message || '暂时取不到用户详情。'
+    } finally {
+      if (current === detailAttempt) detailLoading.value = false
+    }
+  }
+
+  async function loadGrantServices() {
+    if (servicesLoading.value) return
+    servicesLoading.value = true
+    servicesError.value = ''
+    try {
+      services.value = (await listServices()) || []
+      servicesLoaded = true
+    } catch (cause) {
+      servicesError.value = cause.message || '暂时取不到服务列表。'
+    } finally {
+      servicesLoading.value = false
     }
   }
 
   function closeUser() {
+    detailAttempt += 1
+    detailLoading.value = false
+    detailError.value = ''
     detail.value = null
   }
 
@@ -138,20 +169,23 @@ export function useAdmin() {
 
   /** 整表覆盖身份：勾选框直接调这个，比逐个 toggle 稳。 */
   async function setUserIdentities(list) {
-    if (!detail.value) return
-    const data = await run(() => setIdentities(detail.value.user.id, list))
-    if (data) {
+    if (!detail.value || busy.value) return
+    const userId = detail.value.user.id
+    const data = await run(() => setIdentities(userId, list))
+    if (data && detail.value?.user.id === userId) {
       detail.value = { ...detail.value, user: { ...detail.value.user, identities: data } }
-      await loadUsers(userPage.value)
     }
+    if (data) await loadUsers(userPage.value)
   }
 
   async function toggleGrant(serviceId, allow) {
-    if (!detail.value) return
+    if (!detail.value || busy.value) return
     const userId = detail.value.user.id
-    // 这两个接口成功时 data 是 null，只能靠 error 判断，不能看返回值
     await run(() => setServiceGrant(userId, serviceId, allow))
-    if (!error.value) await openUser(userId)
+    if (!error.value && detail.value?.user.id === userId) {
+      const grants = (detail.value.grants || []).filter((grant) => grant.serviceId !== serviceId)
+      detail.value = { ...detail.value, grants: [...grants, { serviceId, allow: Number(allow) }] }
+    }
   }
 
   async function loadInvites() {
@@ -277,9 +311,15 @@ export function useAdmin() {
     users,
     userTotal,
     userPage,
+    usersLoading: userList.loading,
+    usersError: userList.error,
     keyword,
     detail,
+    detailLoading,
+    detailError,
     services,
+    servicesLoading,
+    servicesError,
     invites,
     inviteTotal,
     inviteDraft,
@@ -293,6 +333,7 @@ export function useAdmin() {
     grantMap,
     loadUsers,
     openUser,
+    loadGrantServices,
     closeUser,
     toggleIdentity,
     setUserIdentities,

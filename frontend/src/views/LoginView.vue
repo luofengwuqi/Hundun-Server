@@ -8,6 +8,7 @@
 import LoginDesktop from '@/views/login/LoginDesktop.vue'
 import LoginMobile from '@/views/login/LoginMobile.vue'
 import { useViewport } from '@/composables/useViewport'
+import '@/styles/auth.css'
 
 const { isMobile } = useViewport()
 </script>

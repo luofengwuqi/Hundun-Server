@@ -5,12 +5,68 @@
     @wheel="onWheel"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
+    @touchcancel.passive="touchStart = null"
   >
+    <button
+      type="button"
+      class="sound"
+      :class="{ 'is-on': musicOn }"
+      :disabled="musicPending"
+      :aria-pressed="musicOn"
+      :aria-label="musicOn ? '关闭音乐' : '开启音乐'"
+      :title="musicOn ? '关闭音乐' : '开启音乐'"
+      @click="toggleMusic"
+    >
+      <svg v-if="musicOn" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        <path d="M15.6 9.2a3.8 3.8 0 0 1 0 5.6M18.2 6.6a7.4 7.4 0 0 1 0 10.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+      </svg>
+      <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        <path d="M15.8 9.6l4.4 4.8M20.2 9.6l-4.4 4.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+      </svg>
+    </button>
+
+    <nav class="index" aria-label="屏幕索引" ref="indexEl">
+      <button
+        v-for="(item, i) in PAGES"
+        :key="item.key"
+        type="button"
+        class="index__item"
+        :class="{ 'is-on': page === i }"
+        :aria-current="page === i ? 'true' : undefined"
+        @click="jumpTo(i)"
+      >
+        <span class="index__no mono" aria-hidden="true">{{ String(i + 1).padStart(2, '0') }}</span>
+        <span class="index__label">{{ item.label }}</span>
+      </button>
+      <button
+        ref="accountButton"
+        type="button"
+        class="index__account"
+        :class="{ 'is-on': authOpen }"
+        :aria-expanded="isAuthenticated ? authOpen : undefined"
+        :aria-controls="authOpen ? 'home-account-panel' : undefined"
+        :aria-label="isAuthenticated ? `账户：${username}` : '登录'"
+        @click="onAccountClick"
+      >
+        <span class="label">{{ isAuthenticated ? username : '登录' }}</span>
+      </button>
+      <div v-if="isAuthenticated && authOpen" id="home-account-panel" class="acct-pop" role="group" aria-label="账户信息">
+        <p class="acct-pop__name">{{ username }}</p>
+        <p class="acct-pop__meta">{{ identitiesText }}</p>
+        <p v-if="email" class="acct-pop__meta acct-pop__meta--dim">{{ email }}</p>
+        <button type="button" class="acct-pop__quit" :disabled="auth.loggingOut" @click="onQuit">
+          {{ auth.loggingOut ? '正在退出…' : '退出登录' }}
+        </button>
+      </div>
+    </nav>
+
     <div class="deck" :style="{ '--i': page }">
       <!-- 第一屏：一帧静止的画面，滚一下展开到满屏 -->
-      <section class="stage" :style="{ '--p': progress }">
+      <section class="stage" :style="{ '--p': progress }" :inert="page !== 0">
         <figure class="frame">
-          <img class="frame__img" :src="snow" alt="雪原黄昏：一串脚印通向远处的小屋" />
+          <img class="frame__img" :src="snow" width="2000" height="1125" fetchpriority="high" alt="雪原黄昏：一串脚印通向远处的小屋" />
           <h1 class="brand">HUNDUN SERVER</h1>
         </figure>
 
@@ -23,25 +79,25 @@
       </section>
 
       <!-- 第二屏：服务。左边是当前账户能进的门，右边是那间屋子 -->
-      <section class="rest rest--services">
+      <section class="rest rest--services" :inert="page !== 1" aria-labelledby="home-services-heading">
         <span class="ghost ghost--left" aria-hidden="true">02</span>
-        <img class="services__art" :src="servicesArt" alt="" aria-hidden="true" />
+        <img v-if="visitedPages.has(1)" class="services__art" :src="servicesArt" width="1400" height="787" decoding="async" alt="" aria-hidden="true" />
 
-        <div class="rest__body">
+        <div class="rest__body" data-scroll>
           <hr class="rest__rule" />
-          <p class="eyebrow">
+          <h2 id="home-services-heading" class="eyebrow">
             可用服务<span v-if="isAuthenticated && services.length" class="eyebrow__n mono">{{ String(services.length).padStart(2, '0') }}</span>
-          </p>
+          </h2>
 
           <template v-if="isAuthenticated">
             <p v-if="servicesLoading" class="rest__note" role="status">正在读取服务清单……</p>
 
             <div v-else-if="servicesError" class="svc-feedback" role="alert">
               <p class="svc-feedback__text">{{ servicesError }}</p>
-              <button type="button" class="gate-btn" @click="loadServices">重试</button>
+              <button type="button" class="paper-action" @click="loadServices">重试</button>
             </div>
 
-            <ul v-else-if="services.length" class="svc" data-scroll>
+            <ul v-else-if="services.length" class="svc" data-scroll tabindex="0" aria-label="可访问的服务">
               <li v-for="item in svcPageList" :key="item.code" class="svc__row">
                 <button
                   type="button"
@@ -72,13 +128,13 @@
 
             <div v-if="entryError" class="svc-feedback" role="alert">
               <p class="svc-feedback__text">{{ entryError }}</p>
-              <button v-if="entryRetryCode" type="button" class="gate-btn" :disabled="servicesLoading || Boolean(entryPendingCode)" @click="openService(entryRetryCode)">重试入口</button>
+              <button v-if="entryRetryCode" type="button" class="paper-action" :disabled="servicesLoading || Boolean(entryPendingCode)" @click="openService(entryRetryCode)">重试入口</button>
             </div>
           </template>
 
           <div v-else>
             <p class="rest__note">这里要登录才看得见</p>
-            <button type="button" class="gate-btn" @click="goLogin">去登录</button>
+            <button type="button" class="paper-action" @click="goLogin">去登录</button>
           </div>
         </div>
 
@@ -108,70 +164,23 @@
       </section>
 
       <!-- 第三屏：关于作者 -->
-      <section class="rest rest--author">
-        <div class="screenbg" :style="{ backgroundImage: `url(${aboutArt})` }" aria-hidden="true"></div>
-        <span class="ghost" aria-hidden="true">03</span>
-        <AboutScreen />
+      <section class="rest rest--author" :inert="page !== 2" aria-label="关于作者">
+        <template v-if="visitedPages.has(2)">
+          <div class="screenbg" :style="{ backgroundImage: `url(${aboutArt})` }" aria-hidden="true"></div>
+          <span class="ghost" aria-hidden="true">03</span>
+          <AboutScreen />
+        </template>
       </section>
 
       <!-- 第四屏：芜柒的碎碎念（公告 / 碎碎念 / 日志） -->
-      <section class="rest rest--journal">
-        <div class="screenbg" :style="{ backgroundImage: `url(${journalArt})` }" aria-hidden="true"></div>
-        <span class="ghost" aria-hidden="true">04</span>
-        <JournalScreen />
+      <section class="rest rest--journal" :inert="page !== 3" aria-label="碎碎念">
+        <template v-if="visitedPages.has(3)">
+          <div class="screenbg" :style="{ backgroundImage: `url(${journalArt})` }" aria-hidden="true"></div>
+          <span class="ghost" aria-hidden="true">04</span>
+          <JournalScreen />
+        </template>
       </section>
-
     </div>
-
-    <button
-      type="button"
-      class="sound"
-      :class="{ 'is-on': musicOn }"
-      :aria-pressed="musicOn"
-      :aria-label="musicOn ? '关闭音乐' : '开启音乐'"
-      :title="musicOn ? '关闭音乐' : '开启音乐'"
-      @click="toggleMusic"
-    >
-      <svg v-if="musicOn" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
-        <path d="M15.6 9.2a3.8 3.8 0 0 1 0 5.6M18.2 6.6a7.4 7.4 0 0 1 0 10.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-      </svg>
-      <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
-        <path d="M15.8 9.6l4.4 4.8M20.2 9.6l-4.4 4.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-      </svg>
-    </button>
-
-    <nav class="index" aria-label="屏幕索引" ref="indexEl">
-      <button
-        v-for="(item, i) in PAGES"
-        :key="item.key"
-        type="button"
-        class="index__item"
-        :class="{ 'is-on': page === i }"
-        :aria-current="page === i ? 'true' : undefined"
-        @click="jumpTo(i)"
-      >
-        <span class="index__no mono">{{ String(i + 1).padStart(2, '0') }}</span>
-        <span class="index__label">{{ item.label }}</span>
-      </button>
-      <button
-        type="button"
-        class="index__account"
-        :class="{ 'is-on': authOpen }"
-        :aria-expanded="isAuthenticated ? authOpen : undefined"
-        :aria-label="isAuthenticated ? `账户：${username}，展开账户面板` : '登录'"
-        @click="onAccountClick"
-      >
-        <span class="label">{{ isAuthenticated ? username : '登录' }}</span>
-      </button>
-      <div v-if="isAuthenticated && authOpen" class="acct-pop" role="group" aria-label="账户信息">
-        <p class="acct-pop__name">{{ username }}</p>
-        <p class="acct-pop__meta">{{ identitiesText }}</p>
-        <p v-if="email" class="acct-pop__meta acct-pop__meta--dim">{{ email }}</p>
-        <button type="button" class="acct-pop__quit" @click="onQuit">退出登录</button>
-      </div>
-    </nav>
 
     <!-- 第一屏没展开时不下雪；一展开就飘，一直到最后一屏 -->
     <SnowFall :active="page > 0 || progress > 0.12" />
@@ -182,7 +191,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
 import servicesArt from '@/assets/images/snowfield-services-ink.webp'
@@ -193,11 +202,15 @@ import SnowFall from '@/components/SnowFall.vue'
 import TargetCursor from '@/components/TargetCursor.vue'
 import AboutScreen from '@/views/home/AboutScreen.vue'
 import JournalScreen from '@/views/home/JournalScreen.vue'
+import { createAdminAppSession } from '@/api/admin'
 import { getServiceEntry, getServices } from '@/api/services'
 import { useViewport } from '@/composables/useViewport'
 import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
 import { greeting, identityLabel } from '@/utils/labels'
+import { isAdminAppPath } from '@/utils/adminApps'
 import { serviceIcon } from '@/utils/serviceEntries'
+import '@/styles/home.css'
 
 /*
  * 整屏翻页：不允许自由滚动，一次手势只走一屏。
@@ -213,6 +226,7 @@ const MUSIC_VOLUME = 0.42 // 循环播放的目标音量
 const FADE_MS = 1200 // 淡入时长
 
 const auth = useAuthStore()
+const toast = useToastStore()
 const router = useRouter()
 const { isMobile } = useViewport('(max-width: 720px)')
 
@@ -232,9 +246,11 @@ const identitiesText = computed(() => {
   return list.length ? list.map(identityLabel).join(' · ') : '还没有身份'
 })
 const page = ref(0) // 0 首页 / 1 服务 / 2 关于 / 3 碎碎念（共四屏）
+const visitedPages = ref(new Set([0]))
 const isAuthenticated = computed(() => auth.isAuthenticated)
 const authOpen = ref(false) // 导航末项的账户面板
 const indexEl = ref(null)
+const accountButton = ref(null)
 const services = ref([])
 const servicesLoading = ref(false)
 const servicesError = ref('')
@@ -242,6 +258,7 @@ const entryPendingCode = ref('')
 const entryError = ref('')
 const entryRetryCode = ref('')
 let servicesRequest = null
+let servicesLoaded = false
 let entryRequest = null
 let disposed = false
 const progress = ref(0) // 第一屏画框的展开进度
@@ -271,11 +288,11 @@ let reduced = false
 let lockUntil = 0
 let wheelAcc = 0
 let wheelTimer = 0
-let touchY = 0
-let touchInPane = false
+let touchStart = null
 
 const audioEl = ref(null)
 const musicOn = ref(false)
+const musicPending = ref(false)
 let fadeId = 0
 let musicStarted = false
 
@@ -327,25 +344,28 @@ function fadeTo(target) {
 }
 
 // 默认不出声：点按钮才播（有用户手势，不会触发自动播放限制）
-function startMusic() {
+async function startMusic() {
   const el = audioEl.value
   if (!el) return
   el.muted = false
   el.volume = 0
-  el.play()
-    .then(() => {
-      musicOn.value = true
-      fadeTo(MUSIC_VOLUME)
-    })
-    .catch((error) => {
-      musicOn.value = false
-      console.warn('[bgm] play() 被拒：', error?.name, error?.message)
-    })
+  musicPending.value = true
+  try {
+    await el.play()
+    if (disposed) return
+    musicOn.value = true
+    fadeTo(MUSIC_VOLUME)
+  } catch {
+    if (!disposed) toast.push('音乐暂时无法播放，可以再次点击重试。', 'error')
+    musicOn.value = false
+  } finally {
+    musicPending.value = false
+  }
 }
 
 function toggleMusic() {
   const el = audioEl.value
-  if (!el) return
+  if (!el || musicPending.value) return
   if (el.paused) {
     // 第一次点：从头放；暂停后再点：接着放
     if (!musicStarted) {
@@ -372,7 +392,7 @@ function goNext() {
   }
 
   if (page.value < LAST_PAGE) {
-    page.value += 1
+    selectPage(page.value + 1)
     lock()
   }
 }
@@ -380,8 +400,7 @@ function goNext() {
 // 点索引直接跳：往回跳时顺手把画框收回去，保持一致
 function jumpTo(target) {
   if (locked() || target < 0 || target > LAST_PAGE || target === page.value) return
-  authOpen.value = false
-  page.value = target
+  selectPage(target)
   if (target === 0) animateTo(0)
   lock()
 }
@@ -390,7 +409,7 @@ function goPrev() {
   if (locked()) return
 
   if (page.value > 0) {
-    page.value -= 1
+    selectPage(page.value - 1)
     if (page.value === 0) animateTo(0) // 回第一屏时把画框收回去
     lock()
     return
@@ -402,6 +421,16 @@ function goPrev() {
   }
 }
 
+function selectPage(target) {
+  if (document.activeElement?.closest('.deck, .acct-pop')) {
+    void nextTick(() => indexEl.value?.querySelectorAll('.index__item')[target]?.focus({ preventScroll: true }))
+  }
+  authOpen.value = false
+  visitedPages.value.add(target)
+  page.value = target
+  if (target === 1 && !servicesLoaded && !servicesError.value) void loadServices()
+}
+
 /* ---------- 输入 ---------- */
 
 /**
@@ -410,11 +439,13 @@ function goPrev() {
  * 滚到边界后继续滚，才当成一次翻屏。
  */
 function canScrollInside(target, deltaY) {
-  const pane = target?.closest?.('[data-scroll]')
-  if (!pane) return false
-  const { scrollTop, scrollHeight, clientHeight } = pane
-  if (scrollHeight <= clientHeight + 1) return false
-  return deltaY > 0 ? scrollTop + clientHeight < scrollHeight - 1 : scrollTop > 0
+  let pane = target?.closest?.('[data-scroll]')
+  while (pane) {
+    const { scrollTop, scrollHeight, clientHeight } = pane
+    if (deltaY > 0 ? scrollTop + clientHeight < scrollHeight - 1 : scrollTop > 0) return true
+    pane = pane.parentElement?.closest('[data-scroll]')
+  }
+  return false
 }
 
 function onWheel(event) {
@@ -437,28 +468,20 @@ function onWheel(event) {
 }
 
 function onTouchStart(event) {
-  touchY = event.touches[0]?.clientY ?? 0
-  // 手指落在可滚区域里：这一下交给原生滚动，不翻屏
-  touchInPane = Boolean(event.target?.closest?.('[data-scroll]'))
+  const finger = event.touches[0]
+  touchStart = event.touches.length === 1 && finger
+    ? { x: finger.clientX, y: finger.clientY, up: canScrollInside(event.target, -1), down: canScrollInside(event.target, 1) }
+    : null
 }
 
 function onTouchEnd(event) {
-  const endY = event.changedTouches[0]?.clientY ?? touchY
-  const dy = touchY - endY // 向上滑为正
-  if (touchInPane) {
-    touchInPane = false
-    // 滑到边界后的那一下仍可翻屏；但只在已经滚到尽头时放行
-    const pane = event.target?.closest?.('[data-scroll]')
-    if (pane) {
-      const { scrollTop, scrollHeight, clientHeight } = pane
-      const atTop = scrollTop <= 0
-      const atBottom = scrollTop + clientHeight >= scrollHeight - 1
-      if ((dy > 0 && !atBottom) || (dy < 0 && !atTop)) return
-    } else {
-      return
-    }
-  }
-  if (Math.abs(dy) < SWIPE_MIN) return
+  const start = touchStart
+  touchStart = null
+  const finger = event.changedTouches[0]
+  if (!start || !finger) return
+  const dy = start.y - finger.clientY
+  if (Math.abs(dy) < SWIPE_MIN || Math.abs(dy) <= Math.abs(start.x - finger.clientX)) return
+  if (dy > 0 ? start.down : start.up) return
   if (dy > 0) goNext()
   else goPrev()
 }
@@ -466,6 +489,7 @@ function onTouchEnd(event) {
 async function loadServices() {
   if (!isAuthenticated.value || servicesLoading.value) return
   const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(new DOMException('服务清单读取超时', 'TimeoutError')), 15000)
   const token = auth.token
   servicesRequest = controller
   servicesLoading.value = true
@@ -475,17 +499,14 @@ async function loadServices() {
     if (controller.signal.aborted || auth.token !== token) return
     if (!Array.isArray(data)) throw new Error('服务清单格式错误')
     services.value = data
+    servicesLoaded = true
     servicesError.value = ''
     if (svcPage.value > svcPages.value - 1) svcPage.value = 0
   } catch (error) {
-    if (!disposed && error?.status === 401 && (!auth.token || auth.token === token)) {
-      auth.clearSession()
-      goLogin()
-      return
-    }
-    if (controller.signal.aborted || auth.token !== token) return
-    servicesError.value = '服务清单暂时取不到。'
+    if (error?.status === 401 || controller !== servicesRequest || auth.token !== token) return
+    servicesError.value = error?.message || '服务清单暂时取不到，请重试。'
   } finally {
+    window.clearTimeout(timer)
     if (servicesRequest === controller) {
       servicesLoading.value = false
       servicesRequest = null
@@ -557,6 +578,9 @@ async function openService(code) {
       if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password) {
         throw new Error('服务入口地址暂时不可用。')
       }
+      if (isAdminAppPath(destination.href)) {
+        await createAdminAppSession()
+      }
       if (!operation.popup || operation.popup.closed) {
         throw new Error('新标签页未能打开，请允许本站弹窗后重试。')
       }
@@ -570,11 +594,7 @@ async function openService(code) {
     }
   } catch (error) {
     operation.popup?.close()
-    if (!disposed && error?.status === 401 && (!auth.token || auth.token === operation.token)) {
-      auth.clearSession()
-      goLogin()
-      return
-    }
+    if (error?.status === 401) return
     if (entryRequest !== operation) return
     if (auth.token !== operation.token) return
     const messages = {
@@ -622,9 +642,10 @@ function onAccountClick() {
   authOpen.value = !authOpen.value
 }
 
-function onQuit() {
+async function onQuit() {
+  if (auth.loggingOut) return
+  await auth.logout()
   authOpen.value = false
-  auth.logout()
   router.replace({ name: 'login' })
 }
 
@@ -633,15 +654,18 @@ function onGlobalPointerDown(event) {
 }
 
 function onKey(event) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
   if (event.key === 'Escape') {
     if (authOpen.value) {
       authOpen.value = false
-      return
+      accountButton.value?.focus()
     }
     return
   }
   if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(event.key)
     && event.target?.closest?.('button, a, input, textarea, select, [contenteditable="true"]')) return
+  if (['ArrowDown', 'PageDown', ' '].includes(event.key) && canScrollInside(event.target, 1)) return
+  if (['ArrowUp', 'PageUp'].includes(event.key) && canScrollInside(event.target, -1)) return
   // 面板打开时不让方向键翻屏，避免焦点跑到面板里的按钮上还触发翻页
   if (authOpen.value && ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(event.key)) return
   if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
@@ -657,12 +681,13 @@ function onKey(event) {
 
 watch(() => auth.token, () => {
   cancelServiceRequests()
+  servicesLoaded = false
   services.value = []
   servicesError.value = ''
   entryError.value = ''
   entryRetryCode.value = ''
   svcPage.value = 0
-  if (isAuthenticated.value) loadServices()
+  if (isAuthenticated.value && visitedPages.value.has(1)) loadServices()
 })
 
 watch(page, (current) => {
@@ -673,7 +698,6 @@ onMounted(() => {
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   window.addEventListener('keydown', onKey)
   window.addEventListener('pointerdown', onGlobalPointerDown)
-  loadServices()
   // 整屏翻页不该有原生滚动条：把页面顶回原点，防止刷新后带着旧偏移
   window.scrollTo(0, 0)
 })
@@ -695,7 +719,7 @@ onBeforeUnmount(() => {
 .home {
   --paper: #fbf2df;
   --ink: #3e2e22;
-  --ink-soft: rgba(62, 46, 34, 0.5);
+  --ink-soft: rgba(62, 46, 34, 0.67);
   --line: rgba(62, 46, 34, 0.16);
   --w0: 42vw;
   --h0: 58vh;
@@ -718,13 +742,6 @@ onBeforeUnmount(() => {
   height: 100%;
   transform: translateY(calc(var(--i, 0) * -100%));
   transition: transform 900ms cubic-bezier(0.65, 0, 0.35, 1);
-}
-
-@media (pointer: fine) {
-  .home.hide-cursor,
-  .home.hide-cursor * {
-    cursor: none;
-  }
 }
 
 @media (pointer: fine) {
@@ -811,7 +828,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   letter-spacing: 0.42em;
   text-indent: 0.42em;
-  color: rgba(62, 46, 34, 0.45);
+  color: rgba(62, 46, 34, 0.64);
   opacity: calc(1 - var(--p) * 4);
 }
 
@@ -858,7 +875,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 18vh clamp(20px, 8vw, 128px) clamp(24px, 6vh, 56px);
+  padding: max(18vh, var(--safe-top)) max(clamp(20px, 8vw, 128px), var(--safe-right))
+    max(clamp(24px, 6vh, 56px), var(--safe-bottom)) max(clamp(20px, 8vw, 128px), var(--safe-left));
 }
 
 /* 巨大的屏幕号，压到几乎看不见，只负责撑住版面重量。
@@ -893,7 +911,7 @@ onBeforeUnmount(() => {
 /* 关于、碎碎念两屏：内容自己带内边距与滚动，section 只负责给满高度 */
 .rest--author,
 .rest--journal {
-  padding: 0 clamp(20px, 8vw, 128px);
+  padding-block: 0 var(--safe-bottom);
   justify-content: stretch;
 }
 
@@ -958,14 +976,15 @@ onBeforeUnmount(() => {
   gap: 10px;
   margin: 0;
   font-size: 11px;
+  font-weight: 400;
   letter-spacing: 0.28em;
-  color: rgba(62, 46, 34, 0.48);
+  color: rgba(62, 46, 34, 0.62);
 }
 
 .eyebrow__n {
   font-size: 10px;
   letter-spacing: 0.06em;
-  opacity: 0.65;
+  opacity: 0.9;
 }
 
 .rest__rule {
@@ -977,7 +996,7 @@ onBeforeUnmount(() => {
 }
 
 .rest__note--dim {
-  color: rgba(62, 46, 34, 0.4);
+  color: rgba(62, 46, 34, 0.6);
 }
 
 .rest__note {
@@ -986,24 +1005,6 @@ onBeforeUnmount(() => {
   font-weight: 300;
   letter-spacing: 0.2em;
   color: rgba(62, 46, 34, 0.58);
-}
-
-/* 未登录提示下方的小入口：沿用手写细线与字距，不做弹窗打断翻屏 */
-.gate-btn {
-  padding: 8px 22px;
-  border: 1px solid var(--line);
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  letter-spacing: 0.2em;
-  color: var(--ink-soft);
-  transition: color 200ms ease, border-color 200ms ease;
-}
-
-.gate-btn:hover,
-.gate-btn:focus-visible {
-  color: var(--ink);
-  border-color: rgba(62, 46, 34, 0.4);
 }
 
 /* ---------- 第二屏：服务 ---------- */
@@ -1023,7 +1024,11 @@ onBeforeUnmount(() => {
 }
 
 .rest--services .rest__body {
+  min-width: 0;
+  min-height: 0;
   max-width: min(46vw, 700px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .svc {
@@ -1050,6 +1055,7 @@ onBeforeUnmount(() => {
   letter-spacing: 0.08em;
   line-height: 1.8;
   color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
 
 .svc__btn:disabled {
@@ -1075,6 +1081,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: clamp(8px, 1.2vw, 18px);
   width: 100%;
+  min-height: var(--touch-target);
   padding: clamp(9px, 2.1dvh, 20px) 2px;
   border: 0;
   background: none;
@@ -1086,7 +1093,7 @@ onBeforeUnmount(() => {
     color 200ms ease;
 }
 
-.svc__btn:hover,
+.svc__btn:hover:not(:disabled),
 .svc__btn:focus-visible {
   padding-left: 10px;
 }
@@ -1096,7 +1103,7 @@ onBeforeUnmount(() => {
   place-items: center;
   font-size: 11px;
   letter-spacing: 0.06em;
-  color: rgba(62, 46, 34, 0.4);
+  color: rgba(62, 46, 34, 0.62);
 }
 
 .svc__cat svg {
@@ -1121,7 +1128,7 @@ onBeforeUnmount(() => {
   max-width: min(26ch, 18vw);
   font-size: 13px;
   letter-spacing: 0.06em;
-  color: rgba(62, 46, 34, 0.42);
+  color: rgba(62, 46, 34, 0.64);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1143,7 +1150,7 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 1px solid rgba(62, 46, 34, 0.14);
   background: rgba(251, 242, 223, 0.34);
-  color: rgba(62, 46, 34, 0.44);
+  color: rgba(62, 46, 34, 0.64);
   transition:
     color 240ms ease,
     border-color 240ms ease,
@@ -1189,18 +1196,18 @@ onBeforeUnmount(() => {
 /* 右上角圆形声音按钮：默认关闭，点一下开始播 */
 .sound {
   position: fixed;
-  top: clamp(16px, 2.6vw, 30px);
-  right: clamp(16px, 2.6vw, 30px);
+  top: calc(var(--safe-top) + clamp(16px, 2.6vw, 30px));
+  right: max(var(--safe-right), clamp(16px, 2.6vw, 30px));
   z-index: 6;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   padding: 0;
   border: 1px solid rgba(62, 46, 34, 0.16);
   border-radius: 50%;
   background: rgba(251, 242, 223, 0.5);
-  color: rgba(62, 46, 34, 0.48);
+  color: rgba(62, 46, 34, 0.64);
   backdrop-filter: blur(3px);
   transition:
     color 200ms ease,
@@ -1208,7 +1215,8 @@ onBeforeUnmount(() => {
     background-color 200ms ease;
 }
 
-.sound:hover {
+.sound:hover:not(:disabled),
+.sound:focus-visible {
   color: rgba(62, 46, 34, 0.82);
   border-color: rgba(62, 46, 34, 0.3);
   background: rgba(251, 242, 223, 0.72);
@@ -1224,57 +1232,19 @@ onBeforeUnmount(() => {
   height: 18px;
 }
 
-.sound:active {
+.sound:active:not(:disabled) {
   transform: scale(0.96);
 }
 
-/* 右上角圆形声音按钮：默认关闭，点一下开始播 */
-.sound {
-  position: fixed;
-  top: clamp(16px, 2.6vw, 30px);
-  right: clamp(16px, 2.6vw, 30px);
-  z-index: 6;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid rgba(62, 46, 34, 0.16);
-  border-radius: 50%;
-  background: rgba(251, 242, 223, 0.5);
-  color: rgba(62, 46, 34, 0.48);
-  backdrop-filter: blur(3px);
-  transition:
-    color 200ms ease,
-    border-color 200ms ease,
-    background-color 200ms ease;
-}
-
-.sound:hover {
-  color: rgba(62, 46, 34, 0.82);
-  border-color: rgba(62, 46, 34, 0.3);
-  background: rgba(251, 242, 223, 0.72);
-}
-
-.sound.is-on {
-  color: rgba(62, 46, 34, 0.86);
-  border-color: rgba(62, 46, 34, 0.26);
-}
-
-.sound svg {
-  width: 18px;
-  height: 18px;
-}
-
-.sound:active {
-  transform: scale(0.96);
+.sound:disabled {
+  opacity: 0.6;
 }
 
 /* 屏索引：右侧竖排，当前项实、其余虚 */
 .index {
   position: absolute;
-  top: clamp(92px, 11vh, 118px);
-  right: clamp(20px, 5vw, 72px);
+  top: calc(var(--safe-top) + clamp(92px, 11vh, 118px));
+  right: max(clamp(20px, 5vw, 72px), var(--safe-right));
   bottom: auto;
   z-index: 3;
   display: grid;
@@ -1284,7 +1254,7 @@ onBeforeUnmount(() => {
 
 .index__item {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   padding: 2px 0;
   border: 0;
@@ -1292,14 +1262,12 @@ onBeforeUnmount(() => {
   font: inherit;
   font-size: 13px;
   letter-spacing: 0.18em;
-  color: rgba(62, 46, 34, 0.3);
+  color: var(--ink-soft);
   transition: color 220ms ease;
 }
 
-.index__item:hover {
-  color: rgba(62, 46, 34, 0.62);
-}
-
+.index__item:hover,
+.index__item:focus-visible,
 .index__item.is-on {
   color: rgba(62, 46, 34, 0.88);
 }
@@ -1317,6 +1285,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 8px;
   justify-self: stretch;
+  min-width: 0;
+  max-width: 130px;
   margin-top: 2px;
   padding: 8px 0;
   border: 0;
@@ -1325,7 +1295,7 @@ onBeforeUnmount(() => {
   font: inherit;
   font-size: 11px;
   letter-spacing: 0.12em;
-  color: rgba(62, 46, 34, 0.42);
+  color: var(--ink-soft);
   transition: color 200ms ease;
 }
 
@@ -1336,6 +1306,8 @@ onBeforeUnmount(() => {
 }
 
 .index__account .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1350,6 +1322,8 @@ onBeforeUnmount(() => {
   width: max-content;
   min-width: 190px;
   max-width: min(72vw, 260px);
+  max-height: min(48svh, 260px);
+  overflow: auto;
   padding: 16px 18px;
   border: 1px solid rgba(62, 46, 34, 0.16);
   border-radius: 3px;
@@ -1363,6 +1337,7 @@ onBeforeUnmount(() => {
   font-size: 15px;
   letter-spacing: 0.1em;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .acct-pop__meta {
@@ -1374,11 +1349,13 @@ onBeforeUnmount(() => {
 }
 
 .acct-pop__meta--dim {
-  color: rgba(62, 46, 34, 0.38);
+  color: rgba(62, 46, 34, 0.62);
 }
 
 .acct-pop__quit {
   justify-self: start;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   margin-top: 4px;
   padding: 5px 0;
   border: 0;
@@ -1390,10 +1367,33 @@ onBeforeUnmount(() => {
   color: rgba(62, 46, 34, 0.62);
 }
 
-.acct-pop__quit:hover,
+.acct-pop__quit:hover:not(:disabled),
 .acct-pop__quit:focus-visible {
   color: var(--ink);
   border-bottom-color: var(--ink);
+}
+
+@media (max-width: 899px), (pointer: coarse) {
+  .index__item,
+  .index__account,
+  .pager__btn {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+}
+
+@media (min-width: 721px) and (max-width: 850px) {
+  .brand {
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 900px) {
+  .rest--author,
+  .rest--journal {
+    padding-right: max(154px, var(--safe-right));
+  }
 }
 
 /* ---------- 窄屏：画框更宽更矮，文字缩一档 ---------- */
@@ -1426,8 +1426,13 @@ onBeforeUnmount(() => {
     bottom: 16vh;
   }
 
-  .rest {
-    padding-top: 14vh;
+  .rest--services {
+    padding-top: max(14svh, calc(128px + var(--safe-top)));
+  }
+
+  .rest--author,
+  .rest--journal {
+    padding-top: calc(124px + var(--safe-top));
   }
 
   .services__art {
@@ -1468,17 +1473,19 @@ onBeforeUnmount(() => {
 
   /* 手机上横排一行，只留名字，避免压到内容 */
   .index {
-    top: 74px;
-    right: 16px;
-    bottom: auto;
+    top: calc(68px + var(--safe-top));
+    right: max(16px, var(--safe-right));
+    left: max(16px, var(--safe-left));
     display: flex;
     flex-direction: row;
-    align-items: baseline;
-    gap: 12px;
+    align-items: center;
+    justify-content: flex-end;
+    gap: clamp(4px, 2vw, 12px);
   }
 
   .index__item {
-    font-size: 10px;
+    justify-content: center;
+    font-size: 11px;
     letter-spacing: 0.16em;
   }
 
@@ -1486,28 +1493,19 @@ onBeforeUnmount(() => {
     display: none;
   }
 
-  .index__item {
-    font-size: 11px;
-  }
-
-  /* 手机上索引横向一行，账户项必须露出来；面板被夹在视口内 */
-  .index {
-    right: 16px;
-    gap: 12px;
-  }
-
   /* 手机上横排，上边框和留白都收掉，靠索引间距分隔 */
   .index__account {
     margin-top: 0;
     padding: 0;
+    max-width: min(28vw, 130px);
     border-top: 0;
     font-size: 10px;
   }
 
   .acct-pop {
-    right: -4px;
+    right: 0;
     min-width: 164px;
-    max-width: calc(100vw - 32px);
+    max-width: 100%;
     padding: 14px 16px;
   }
 }

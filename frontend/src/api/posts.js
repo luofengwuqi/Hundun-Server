@@ -16,6 +16,16 @@ export const POST_TYPE_LABEL = {
   LOG: '日志',
 }
 
+const POST_MAX_BYTES = 65535
+const textEncoder = new TextEncoder()
+
+export function checkPostText(content, allowEmpty = false) {
+  const text = content.trim()
+  if (!text && !allowEmpty) return '请填写正文。'
+  if (textEncoder.encode(text).length > POST_MAX_BYTES) return '正文太长，请缩短后再提交（最多 65,535 字节）。'
+  return ''
+}
+
 /** 前台读：`/api/posts?type&limit`，按 pinned desc, published_at desc 返回数组。 */
 export async function listPosts(type, limit = 20) {
   const data = await request('/posts', { query: { type, limit } })

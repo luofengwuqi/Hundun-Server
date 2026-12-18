@@ -41,7 +41,8 @@ public class AuthFilter extends OncePerRequestFilter {
             "/api/auth/login/email",
             "/api/auth/login/email-code",
             "/api/auth/email-code/send",
-            "/api/about"
+            "/api/about",
+            "/api/admin/apps/authorize"
     );
 
     private final SessionService sessionService;

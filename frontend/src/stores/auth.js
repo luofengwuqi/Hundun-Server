@@ -23,6 +23,8 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref(getToken())
   const user = ref(null)
   const pending = ref(false)
+  const loggingOut = ref(false)
+  let userRequest = null
 
   const isAuthenticated = computed(() => Boolean(token.value))
   const identities = computed(() => user.value?.identities || [])
@@ -61,24 +63,38 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /** 刷新页面后内存里没有用户信息，但有 token：向后端补一次 /api/me。失败则视为会话失效。 */
-  async function ensureUser() {
+  function ensureUser() {
     if (!token.value || user.value) return user.value
-    try {
-      user.value = await getMe()
-    } catch {
-      clearSession()
-    }
-    return user.value
+    const expectedToken = token.value
+    if (userRequest?.token === expectedToken) return userRequest.promise
+
+    const promise = getMe()
+      .then((profile) => {
+        if (token.value === expectedToken) user.value = profile
+        return user.value
+      })
+      .catch((error) => {
+        if (token.value !== expectedToken || error.status === 401) return user.value
+        throw error
+      })
+      .finally(() => {
+        if (userRequest?.promise === promise) userRequest = null
+      })
+    userRequest = { token: expectedToken, promise }
+    return promise
   }
 
   async function logout() {
+    if (loggingOut.value) return
+    loggingOut.value = true
     try {
       if (token.value) await logoutRequest()
     } catch {
       /* 后端不可达时也要在本地退出 */
+    } finally {
+      clearSession()
+      loggingOut.value = false
     }
-    clearSession()
   }
 
   // 任何带会话的请求被 401 拒绝：立即清会话，页面随后由路由守卫送回登录页
@@ -88,6 +104,7 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     user,
     pending,
+    loggingOut,
     isAuthenticated,
     identities,
     isAdmin,

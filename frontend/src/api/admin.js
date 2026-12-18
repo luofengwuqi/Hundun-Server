@@ -1,6 +1,5 @@
-import { apiBase } from '@/config'
-import { getToken } from './session'
 import { request } from './http'
+export { uploadImage } from './uploads'
 
 /** 管理端接口（IMPLEMENTATION §4）。全部要求 ADMIN，403 表示没权限。 */
 
@@ -63,18 +62,13 @@ export function listLogs(params) {
   return request('/admin/logs', { query: params })
 }
 
-/** 上传走 multipart，request() 只发 JSON，这里单独写。 */
-export async function uploadImage(file) {
-  const form = new FormData()
-  form.append('file', file)
-  const response = await fetch(`${apiBase}/admin/uploads`, {
+/**
+ * 用当前 Bearer 会话换取管理应用子路径 Cookie。
+ * 仅服务端确认当前账号为 ADMIN 后才会下发 HttpOnly/Secure/SameSite=Lax Cookie。
+ */
+export function createAdminAppSession() {
+  return request('/admin/apps/session', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${getToken()}` },
-    body: form,
+    signal: AbortSignal.timeout(10000),
   })
-  const payload = await response.json().catch(() => null)
-  if (!response.ok) {
-    throw new Error(payload?.message || '上传失败')
-  }
-  return payload?.data?.url || ''
 }

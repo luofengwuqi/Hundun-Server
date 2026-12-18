@@ -32,6 +32,7 @@ export const POST_TYPES = [
 const ACTION_LABELS = {
   USER_IDENTITIES: '改身份',
   SERVICE_GRANT: '服务授权',
+  SERVICE_HELP_UPDATE: '服务帮助配置',
   INVITE_CREATE: '发邀请码',
   POST_CREATE: '新建内容',
   POST_UPDATE: '修改内容',

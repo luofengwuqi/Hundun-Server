@@ -18,10 +18,13 @@ public class ServiceController {
 
     private final ServiceCatalogService catalogService;
     private final ServiceEntryService entryService;
+    private final ServiceHelpService helpService;
 
-    public ServiceController(ServiceCatalogService catalogService, ServiceEntryService entryService) {
+    public ServiceController(ServiceCatalogService catalogService, ServiceEntryService entryService,
+                             ServiceHelpService helpService) {
         this.catalogService = catalogService;
         this.entryService = entryService;
+        this.helpService = helpService;
     }
 
     @GetMapping("/services")
@@ -36,5 +39,10 @@ public class ServiceController {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         return ApiResponse.ok(entryService.entry(code, CurrentUser.require()));
+    }
+
+    @GetMapping("/services/{code}/help")
+    public ApiResponse<ServiceHelpService.Document> help(@PathVariable String code) {
+        return ApiResponse.ok(helpService.read(code, CurrentUser.require()));
     }
 }

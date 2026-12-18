@@ -79,7 +79,12 @@
       </section>
 
       <!-- 第二屏：服务。左边是当前账户能进的门，右边是那间屋子 -->
-      <section class="rest rest--services" :inert="page !== 1" aria-labelledby="home-services-heading">
+      <section
+        class="rest rest--services"
+        :class="{ 'has-service-help': hasServiceHelp }"
+        :inert="page !== 1"
+        aria-labelledby="home-services-heading"
+      >
         <span class="ghost ghost--left" aria-hidden="true">02</span>
         <img v-if="visitedPages.has(1)" class="services__art" :src="servicesArt" width="1400" height="787" decoding="async" alt="" aria-hidden="true" />
 
@@ -119,6 +124,14 @@
                     <span class="sr-only">{{ item.entryType === 'EXTERNAL' ? '在新标签页打开' : '站内打开' }}</span>
                   </template>
                 </button>
+                <RouterLink
+                  v-if="item.hasHelp"
+                  class="svc__help"
+                  :to="{ name: 'service-help', params: { code: item.code } }"
+                  :aria-label="`${item.name}的使用帮助`"
+                >
+                  <span aria-hidden="true">?</span>
+                </RouterLink>
               </li>
             </ul>
 
@@ -192,7 +205,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import snow from '@/assets/images/snowfield-dusk.jpg'
 import servicesArt from '@/assets/images/snowfield-services-ink.webp'
 import aboutArt from '@/assets/images/snowfield-about-v2.jpg'
@@ -228,6 +241,7 @@ const FADE_MS = 1200 // 淡入时长
 const auth = useAuthStore()
 const toast = useToastStore()
 const router = useRouter()
+const route = useRoute()
 const { isMobile } = useViewport('(max-width: 720px)')
 
 const PAGES = [
@@ -245,13 +259,16 @@ const identitiesText = computed(() => {
   const list = auth.user?.identities || []
   return list.length ? list.map(identityLabel).join(' · ') : '还没有身份'
 })
-const page = ref(0) // 0 首页 / 1 服务 / 2 关于 / 3 碎碎念（共四屏）
-const visitedPages = ref(new Set([0]))
+const forwardPath = router.options.history.state.forward
+const returningFromHelp = typeof forwardPath === 'string' && router.resolve(forwardPath).name === 'service-help'
+const page = ref(route.query.screen === 'services' || returningFromHelp ? 1 : 0)
+const visitedPages = ref(new Set([0, page.value]))
 const isAuthenticated = computed(() => auth.isAuthenticated)
 const authOpen = ref(false) // 导航末项的账户面板
 const indexEl = ref(null)
 const accountButton = ref(null)
 const services = ref([])
+const hasServiceHelp = computed(() => services.value.some((service) => service.hasHelp))
 const servicesLoading = ref(false)
 const servicesError = ref('')
 const entryPendingCode = ref('')
@@ -692,6 +709,10 @@ watch(() => auth.token, () => {
 
 watch(page, (current) => {
   if (current === 1) loadServices()
+}, { immediate: true })
+
+watch(() => route.name === 'home' && route.query.screen === 'services', (showServices) => {
+  if (showServices && page.value !== 1) selectPage(1)
 })
 
 onMounted(() => {
@@ -1023,10 +1044,18 @@ onBeforeUnmount(() => {
   /* 图已在预处理时去掉纸色，只剩墨线，直接叠在纸底上，没有矩形边界 */
 }
 
+.rest--services {
+  --service-list-width: min(46vw, 700px);
+}
+
+.rest--services.has-service-help {
+  --service-list-width: calc(min(46vw, 700px) + var(--touch-target) + var(--sp-2));
+}
+
 .rest--services .rest__body {
   min-width: 0;
   min-height: 0;
-  max-width: min(46vw, 700px);
+  max-width: var(--service-list-width);
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
@@ -1073,6 +1102,44 @@ onBeforeUnmount(() => {
 
 .svc__row:last-child {
   border-bottom: 1px solid var(--line);
+}
+
+.has-service-help .svc__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--touch-target);
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.svc__help {
+  display: grid;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
+  place-items: center;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.svc__help span {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.svc__help:is(:hover, :focus-visible, :active) span {
+  border-color: currentColor;
+  background-color: rgba(62, 46, 34, 0.06);
+}
+
+.svc__help:focus-visible {
+  border-radius: 50%;
+  outline-offset: -3px;
 }
 
 .svc__btn {
@@ -1162,10 +1229,10 @@ onBeforeUnmount(() => {
   left: max(12px, calc(clamp(20px, 8vw, 128px) - 40px));
 }
 
-/* 下一页贴服务列表的实际右缘（列表 max-width 是 min(46vw,700px)），不贴窗口右边 */
+/* 下一页贴服务列表的实际右缘。 */
 .pager__btn--next {
   right: auto;
-  left: calc(clamp(20px, 8vw, 128px) + min(46vw, 700px) + 12px);
+  left: calc(clamp(20px, 8vw, 128px) + var(--service-list-width) + 12px);
 }
 
 .pager__chev {

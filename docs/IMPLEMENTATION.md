@@ -1,7 +1,7 @@
 # 实施规格（给编码助手）
 
 版本：v0.2
-更新日期：2026-12-17
+更新日期：2026-12-18
 适用基准：开发书 v0.2、决策台账 v0.2、AGENTS.md v0.1（原设计规范已于 2026-12-09 作废，见 D019）
 状态：实现期；本文件区分产品约定、代码现状与未决差异。实际代码及迁移脚本为实现事实，产品行为冲突须回到 `DECISIONS.md` 裁决。
 本文维护：技术栈、现行数据结构入口、API 契约、鉴权与会话行为、前端路由现状、实现进度。
@@ -61,6 +61,7 @@ HundunServer/
 | 用户与身份 | `users`、`identities` | `users` 有可选 `phone` 字段；多身份存于关联表 |
 | 邀请 | `invite_codes`、`invite_uses` | 记录邀请码预设身份与使用 |
 | 服务授权 | `services`、`service_grants` | 目录包含入口类型 `entry_type`、内置图标 `icon`、身份范围 `visible_identities`，保留用户级 allow/deny 覆盖 |
+| 服务帮助 | `service_help` | `service_id` 为主键，每项服务至多一份 HTML 和一个显示开关。`009_service_help.sql` 为已有库建表 |
 | 内容 | `posts`、`post_images` | 公告 / 碎碎念 / 日志共表；碎碎念配图按顺序关联到 `post_images` |
 | 管理审计 | `admin_logs` | 管理操作记录 |
 | 关于页 | `about_honors`、`about_works`、`about_socials` | 由 `003_about_content.sql` 增量迁移创建；与“关于页静态内容”的既有决策存在差异，待产品裁决 |
@@ -106,8 +107,9 @@ HundunServer/
 | POST | `/api/auth/login/email-code` | 公开 | `{email,code}` → `{token,user}` |
 | POST | `/api/auth/logout` | 登录 | 删除 Redis 会话 |
 | GET | `/api/me` | 登录 | `{id,username,email,identities:[]}` |
-| GET | `/api/services` | 登录 | 按可见性返回服务列表 |
+| GET | `/api/services` | 登录 | 按可见性返回服务列表，`hasHelp` 表示是否提供帮助页 |
 | GET | `/api/services/{code}/entry` | 登录 | 可用 → 200 `{code,url,entryType}`；无权 → 403；下线或不存在 → 404；筹备中或配置无效 → 409（D018、D027） |
+| GET | `/api/services/{code}/help` | 登录 | 复核服务可见性，返回 `{name,html}`。服务不可见返回 403，服务下线、不存在或帮助关闭、未配置时返回 404 |
 | GET | `/api/about` | 公开（当前实现） | 返回关于页可见内容；动态读取数据库，与 D022 “静态”描述不一致，待裁决 |
 | GET | `/api/posts` | 公开（D024 历史依据） | `type` 可选 ANNOUNCEMENT、THOUGHT、LOG，`limit=20`；只返回 `published`；结果含 `imageUrls`；公告优先置顶，其余按发布时间倒序；未传 `type` 时三类分别返回 |
 | GET | `/api/posts/{id}` | 公开（D024 历史依据） | 单条已发布内容，含 `imageUrls`；非 `published` 返回 404。公告、碎碎念、日志均开放匿名读取 |
@@ -118,6 +120,8 @@ HundunServer/
 | GET | `/api/admin/services` | ADMIN | 服务目录管理列表 |
 | POST | `/api/admin/services` | ADMIN | `{category,name,description?,entryType,url,icon?,visibleIdentities?,status?,sortOrder?}`。旧客户端省略 `entryType` 时按地址补全 |
 | PATCH | `/api/admin/services/{id}` | ADMIN | 更新名称、描述、类型、地址、图标、可见范围、状态和排序。省略字段保持当前值，改类型且目标不兼容时同时提交新地址 |
+| GET | `/api/admin/service-help` | ADMIN | 列出所有服务的 `serviceId`、`code`、名称、状态、帮助开关和文件名 |
+| PUT | `/api/admin/service-help/{id}` | ADMIN | multipart `enabled`、可选 `file`。上传即替换该服务的文档，省略 `file` 时使用已保存的文档 |
 | POST | `/api/admin/invite-codes` | ADMIN | `{presetIdentities,maxUses,expiresAt}` |
 | GET | `/api/admin/invite-codes` | ADMIN | 分页邀请码列表及使用情况 |
 | GET | `/api/admin/logs` | ADMIN | 分页管理审计记录 |
@@ -138,6 +142,8 @@ F06 字段校验：`type` 必须在枚举内；公告与日志缺 `title` → 40
 上传约定（D023）：单文件 ≤ `UPLOAD_MAX_MB`（默认 5）；仅 `image/jpeg`、`image/png`、`image/webp`；
 落盘路径 `{UPLOAD_DIR}/{yyyy}/{MM}/{uuid}.{ext}`；对外地址 `{UPLOAD_PUBLIC_PREFIX}/{yyyy}/{MM}/{uuid}.{ext}`，
 默认前缀 `/uploads`；不使用原文件名。校验实际解码格式与声明 MIME 一致后重编码，去除元数据及尾随载荷；JPEG 输出 JPEG，PNG / WebP 输出 PNG，动画 WebP 保存首帧静态图。宽、高各不超过 8192，总像素不超过 1600 万；原始流与重编码结果均受大小上限约束。临时文件写完后原子发布，失败时清理。格式伪装 / 损坏返回 400，大小 / 像素超限返回 413，不支持类型返回 415。
+
+服务帮助（D028）支持不超过 2 MiB 的 UTF-8 `.html` 或 `.htm` 文件。启用时必须有已保存或随请求上传的文档。关闭时保留文件，同时隐藏第二屏问号并关闭直达读取。筹备中的服务继续使用与列表相同的可见规则。HTML 文档跟随帮助 API 的统一 JSON 响应按需读取，列表只传帮助状态。阅读页用沙盒框架隔离静态 HTML，可展示内联样式、嵌入图片和页内锚点。脚本、表单、外链及外部资源停用。配置写入与 `SERVICE_HELP_UPDATE` 审计记录在同一事务。
 
 限流：密码 / 验证码登录 10 次/60 秒（IP + 账号），验证码发送 3 次/60 秒（IP + 邮箱），注册 5 次/IP/60 秒及 3 次/邮箱/小时。注册阈值为本轮安全修复选定的默认值。Redis Lua 原子递增并设置窗口 TTL，同时修复历史无 TTL 计数键。发码限流在账号查询之前执行，未注册邮箱返回相同成功响应且不发信；注册重复账号使用统一冲突提示。同步 SMTP 投递仍可能造成响应时长差异。
 
@@ -181,7 +187,9 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 | `/` | 门厅单页，首页、服务、关于作者、碎碎念四屏，账户信息通过导航面板显示 | 进入第二屏重新读清单。每次点击复核入口，防重复、15 秒超时，外部标签在核验失败时清理 |
 | `/login` | 登录页；用户名、邮箱、手机号密码登录以及邮件验证码能力按前端代码提供 | 手机号登录尚未列入用户确认的一期登录方式；验证码入口按服务端 capability 判断 |
 | `/register` | 注册页 | 当前注册请求允许选填手机号；邮箱注册没有验证邮箱所有权。产品规则与验收项需补充或裁决 |
-| `/admin` | 独立管理路由（A2）；用户、邀请码、服务、操作日志、关于内容和 posts 管理视图 | `/admin` 前端路由守卫只提供体验层拦截；后端接口权限仍是强制边界 |
+| `/admin` | 独立管理路由（A2）。包含用户、服务、服务帮助、邀请码、文章、操作记录和关于页七个面板 | 前端路由守卫提供界面拦截，后端接口独立检查管理员身份 |
+| `/admin/gateway` | 管理应用的中转页，展示核验及失败反馈。合法目标在临时会话签发后打开 | 无效目标可返回门厅，核验失败可重试。真实应用的反代与会话仍需部署验收 |
+| `/services/:code/help` | 从门厅第二屏的「?」打开独立帮助页，可返回服务列表。管理员在 `/admin` 的「服务帮助」面板配置 | 直达请求按服务可见性与帮助开关复核 |
 | `/write` | 独立 ADMIN 路由（A3）；发布无标题 `THOUGHT` 到 `posts` 表，可上传最多 9 张图片并关联到 `post_images`；桌面与手机分别挂载，手机优先 | 图片上传沿用 ADMIN 上传接口（JPEG/PNG/WebP、单张 ≤5MB）；匿名公开范围遵循 D024 |
 | 未匹配路由 | 重定向到 `/` | 当前路由以 `frontend/src/router/index.js` 为准 |
 

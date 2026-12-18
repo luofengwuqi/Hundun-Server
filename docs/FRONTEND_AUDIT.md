@@ -18,7 +18,7 @@
 | 服务、邀请、文章、操作记录、关于页管理 | `/admin` 的五个面板，`admin/component/{ServicePanel,InviteAdmin,ContentPanel,OperationPanel,AboutPanel}.vue`，`api/admin.js`，`api/aboutAdmin.js` | 复用 Element Plus 的表格、筛选、弹窗、标签和提示。新增编辑与列表均存在。长按发码、内容删除、列表错误与窄屏弹窗需重点处理。 |
 | 受保护路由、未知地址、全局反馈 | `router/index.js`，`App.vue`，`components/{RouteTransition,ToastHost}.vue`，`api/http.js`，`stores/navigation.js` | 未登录直达 `/admin`、`/write` 会登录并带回跳参数，非管理员回门厅，未知地址也回门厅。无独立 403、404 或成功结果路由。加载失败覆盖层有重试按钮，但重试机制与会话错误处理都有缺口。 |
 
-文件表中的前端路径相对 `frontend/src/`。管理台六个面板和用户详情均复用 `/admin`。
+文件表中的前端路径相对 `frontend/src/`。审计时管理台六个面板和用户详情均复用 `/admin`，新增页面见文末补充。
 
 ## 问题清单
 
@@ -119,3 +119,13 @@
 - **F15 未决产品口径与历史代码**：X-02 的作品来源口径和 `useAdmin.js` 闲置分支未做单方面裁决或清理，避免改变现有数据来源与接口契约。
 - **背景音频**：`assets/audio/underverse-trailer.mp4` 约 3.07 MB 仍在构建产物中，但已设 `preload="none"`，首屏不下载；未转码或替换音源，避免改变音质与素材边界。
 - **验证边界**：本轮在无头 Edge/Chromium、隔离后端与请求拦截下验证，未覆盖真实 iOS Safari/Android 设备、真实 OSS/邮件链路和生产部署；403/404/503 为模拟响应，上线前仍需在测试环境补一次真实端到端检查。
+
+## 2026-12-18 补充
+
+门厅第二屏新增每项服务可配置的问号。在 `/services/:code/help` 读取独立帮助文档，覆盖加载、401 回跳、403、404、读取失败及重试。后台第七个面板「服务帮助」复用 `/admin` 的弹窗、提示和查询组件，覆盖列表为空、文件无效、提交中、保存成功及失败重试。关键文件为 `views/HomeView.vue`、`views/ServiceHelpView.vue`、`views/admin/component/ServiceHelpPanel.vue`、`utils/serviceHelpDocument.js` 及 `router/index.js`。新页面沿用现有纸色背景和设计变量。
+
+| 编号 | 问题描述 | 所在页面 / 文件 | 复现步骤或触发条件 | 影响范围 | 原因判断 | 修复建议与处置 | 优先级 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| F16 | 管理网关的返回链接触区偏小，目标无效时仍提供重试 | `/admin/gateway`，`views/AdminAppEntryView.vue` | 管理员在 390 px 视口打开不带目标的 `/admin/gateway`，测得返回链接 60×24 px，点击重试重复出现相同提示 | 手机及键盘用户的管理入口错误反馈 | 文字链接未使用共享触区尺寸，重试只按失败状态显示 | 已将返回链接接入 44 px 触控变量，按目标是否有效显示重试。四档宽度及 503 注入回归通过 | P2 |
+
+补充验证使用同一隔离环境。1440、1024、768、390 px 的问号、阅读页、网关返回和管理弹窗无横向溢出。授权和文件校验状态由本地真实后端返回，暂时失败的 503 和网关上游使用浏览器注入。逐项证据见 `ACCEPTANCE.md` 的 A39–A44。

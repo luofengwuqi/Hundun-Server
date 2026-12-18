@@ -12,3 +12,7 @@ export function getServices({ signal } = {}) {
 export function getServiceEntry(code, { signal } = {}) {
   return request(`/services/${encodeURIComponent(code)}/entry`, { signal })
 }
+
+export function getServiceHelp(code, { signal } = {}) {
+  return request(`/services/${encodeURIComponent(code)}/help`, { signal })
+}

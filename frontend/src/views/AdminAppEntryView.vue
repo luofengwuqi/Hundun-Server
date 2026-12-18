@@ -5,7 +5,7 @@
       <h1 class="gateway__title display">{{ failed ? '管理入口没有打开' : '正在核验管理权限' }}</h1>
       <p class="gateway__note">{{ message }}</p>
       <div v-if="failed" class="gateway__actions">
-        <button type="button" class="gateway__retry" @click="open">重试</button>
+        <button v-if="target" type="button" class="gateway__retry" @click="open">重试</button>
         <RouterLink class="gateway__back" to="/">回到门厅</RouterLink>
       </div>
       <p v-else class="gateway__hint">核验通过后会进入目标应用；本站不会把登录凭据写入地址栏。</p>
@@ -127,8 +127,18 @@ onMounted(open)
 }
 
 .gateway__back {
+  display: inline-flex;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  align-items: center;
+  justify-content: center;
   color: var(--c-text-2);
   text-decoration: none;
+}
+
+.gateway__back:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .mono {

@@ -9,6 +9,7 @@
         <el-select v-model="action" clearable placeholder="全部" style="width: 160px" @change="load">
           <el-option label="改身份" value="USER_IDENTITIES" />
           <el-option label="服务授权" value="SERVICE_GRANT" />
+          <el-option label="服务帮助配置" value="SERVICE_HELP_UPDATE" />
           <el-option label="发邀请码" value="INVITE_CREATE" />
           <el-option label="新建内容" value="POST_CREATE" />
           <el-option label="修改内容" value="POST_UPDATE" />

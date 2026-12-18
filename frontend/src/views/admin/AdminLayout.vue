@@ -8,6 +8,7 @@ const menu = ref(0)
 const panels = [
   { label: '用户管理', component: User },
   { label: '服务', component: lazyPanel(() => import('./component/ServicePanel.vue')) },
+  { label: '服务帮助', component: lazyPanel(() => import('./component/ServiceHelpPanel.vue')) },
   { label: '邀请用户', component: lazyPanel(() => import('./component/InviteAdmin.vue')) },
   { label: '文章管理', component: lazyPanel(() => import('./component/ContentPanel.vue')) },
   { label: '操作记录', component: lazyPanel(() => import('./component/OperationPanel.vue')) },

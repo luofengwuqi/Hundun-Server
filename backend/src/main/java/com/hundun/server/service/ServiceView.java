@@ -10,10 +10,11 @@ public record ServiceView(
         ServiceEntryType entryType,
         String icon,
         String status,
-        Integer sortOrder
+        Integer sortOrder,
+        boolean hasHelp
 ) {
 
-    public static ServiceView of(Service service) {
+    public static ServiceView of(Service service, boolean hasHelp) {
         return new ServiceView(
                 service.getCode(),
                 service.getCategory(),
@@ -23,7 +24,8 @@ public record ServiceView(
                 service.effectiveEntryType(),
                 service.getIcon(),
                 service.getStatus(),
-                service.getSortOrder()
+                service.getSortOrder(),
+                hasHelp
         );
     }
 }

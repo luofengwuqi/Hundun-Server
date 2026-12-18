@@ -34,6 +34,17 @@ export function updateService(id, body) {
   return request(`/admin/services/${id}`, { method: 'PATCH', body })
 }
 
+export function listServiceHelpSettings() {
+  return request('/admin/service-help')
+}
+
+export function saveServiceHelpSettings(serviceId, enabled, file) {
+  const body = new FormData()
+  body.append('enabled', String(enabled))
+  if (file) body.append('file', file)
+  return request(`/admin/service-help/${serviceId}`, { method: 'PUT', body, signal: AbortSignal.timeout(30000) })
+}
+
 export function listInviteCodes(params) {
   return request('/admin/invite-codes', { query: params })
 }

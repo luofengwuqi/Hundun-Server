@@ -26,6 +26,12 @@ const routes = [
     meta: { title: '写点什么', requiresAuth: true, adminOnly: true, page: 'write', serviceEntry: true },
   },
   {
+    path: '/services/:code/help',
+    name: 'service-help',
+    component: () => import('@/views/ServiceHelpView.vue'),
+    meta: { title: '服务帮助', requiresAuth: true },
+  },
+  {
     path: '/admin/gateway',
     name: 'admin-gateway',
     component: () => import('@/views/AdminAppEntryView.vue'),

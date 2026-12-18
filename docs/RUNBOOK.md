@@ -1,7 +1,7 @@
 # 运行说明
 
 版本：v0.2
-更新日期：2026-12-17
+更新日期：2026-12-18
 适用基准：AGENTS.md v0.1、提交手册 v0.1
 状态：本地开发与历史验收命令已有运行记录；仓库当前未见 CI 和生产部署配置，生产环境未验
 本文维护：**真实存在、跑得通**的命令与环境边界。
@@ -87,6 +87,8 @@ cd frontend && npm run build && npm audit
 ```
 
 只读查看迁移状态与待执行文件时可使用 `./scripts/migrate.sh --dry-run`。无需实际数据库即可执行 `bash scripts/verify-migrate.sh`，它在临时项目中使用模拟 MySQL 校验只读预览、凭据文件和失败清理；该模拟不能证明真实数据库迁移成功。
+
+发布服务帮助功能前，已有库先用 `./scripts/migrate.sh` 应用 `009_service_help`，新库可由完整 `db/schema.sql` 初始化。前端静态服务须将 `/services/:code/help` 的直达请求回退到 `index.html`，`/api/` 继续转发后端。`deploy/nginx/admin-apps.conf.example` 已示例化 SPA 回退。反向代理若限制请求体，帮助上传路径须允许 2 MiB 文件和 multipart 请求开销。
 
 `scripts/migrate.sh` 会读根 `.env.local`，并为 MySQL 客户端创建权限受限的临时凭据文件；不得将数据库密码作为 `-pPASSWORD` 命令行参数传入。为加载初始服务种子，使用本机权限为 600 的 MySQL client option file（不放进仓库），再执行：
 

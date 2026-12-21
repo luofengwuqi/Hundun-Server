@@ -1,7 +1,7 @@
 <template>
   <main
     class="home"
-    :class="{ 'hide-cursor': page > 0 }"
+    :class="{ 'hide-cursor': cursorVisible }"
     @wheel="onWheel"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
@@ -197,7 +197,7 @@
 
     <!-- 第一屏没展开时不下雪；一展开就飘，一直到最后一屏 -->
     <SnowFall :active="page > 0 || progress > 0.12" />
-    <TargetCursor :active="page > 0" />
+    <TargetCursor v-model:visible="cursorVisible" :active="page > 0" />
 
     <audio ref="audioEl" :src="bgm" loop preload="none" hidden></audio>
   </main>
@@ -267,6 +267,7 @@ const isAuthenticated = computed(() => auth.isAuthenticated)
 const authOpen = ref(false) // 导航末项的账户面板
 const indexEl = ref(null)
 const accountButton = ref(null)
+const cursorVisible = ref(false)
 const services = ref([])
 const hasServiceHelp = computed(() => services.value.some((service) => service.hasHelp))
 const servicesLoading = ref(false)
@@ -767,7 +768,7 @@ onBeforeUnmount(() => {
   transition: transform 900ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-@media (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .home.hide-cursor,
   .home.hide-cursor * {
     cursor: none;

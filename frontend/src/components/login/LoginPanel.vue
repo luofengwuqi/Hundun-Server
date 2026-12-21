@@ -324,24 +324,34 @@ async function sendCode() {
 }
 
 .actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr));
   align-items: center;
-  flex-wrap: wrap;
   gap: clamp(12px, 1.6vw, 22px);
+  width: min(100%, 336px);
   margin-top: 4px;
+}
+
+.actions .submit {
+  justify-self: stretch;
+  padding: 14px 16px;
+  white-space: nowrap;
 }
 
 .guest {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  justify-self: stretch;
   gap: 10px;
   min-height: var(--touch-target);
-  padding: 14px 18px;
+  padding: 14px 8px;
   border: 1px solid var(--line);
   background: none;
   font: inherit;
   font-size: 12px;
   letter-spacing: 0.18em;
+  white-space: nowrap;
   color: rgba(62, 46, 34, 0.66);
   transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }

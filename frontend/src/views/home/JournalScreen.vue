@@ -9,7 +9,6 @@ const TABS = [POST_TYPE.ANNOUNCEMENT, POST_TYPE.THOUGHT, POST_TYPE.LOG]
 const AUTHOR_NAME = '芜柒'
 const THOUGHT_PREVIEW_CHARS = 150
 const DOCUMENT_PREVIEW_CHARS = 260
-const PREVIEW_LINES = 8
 
 const readingPane = ref(null)
 const active = ref(POST_TYPE.ANNOUNCEMENT)
@@ -21,29 +20,38 @@ const loaded = new Set()
 
 const isThought = computed(() => active.value === POST_TYPE.THOUGHT)
 const isDense = computed(() => items.value[active.value].length > 3)
-const documents = computed(() => {
-  const previewLimit = isThought.value ? THOUGHT_PREVIEW_CHARS : isDense.value ? DOCUMENT_PREVIEW_CHARS : 0
-  return items.value[active.value].map((post) => {
-    const content = String(post.content ?? '').replace(/\r\n?/g, '\n')
-    const preview = previewOf(content, previewLimit)
+const documents = computed(() =>
+  items.value[active.value].map(({ post, html, preview }) => {
     const date = post.publishedAt ?? post.published_at
     return {
       post,
       date,
       time: date && (isThought.value ? relativeTime(date) : formatDateTime(date)),
-      paragraphs: paragraphsOf(content),
-      preview: preview && paragraphsOf(preview),
+      html,
+      preview,
       images: isThought.value ? imagesOf(post) : [],
     }
-  })
-})
+  }),
+)
 
 async function loadType(type) {
   if (loading.value[type]) return
   loading.value[type] = true
   failed.value[type] = ''
   try {
-    items.value[type] = await listPosts(type)
+    const posts = await listPosts(type)
+    if (posts.length) {
+      const { renderJournalMarkdown } = await import('@/utils/journalMarkdown').catch(() => {
+        throw new Error('正文渲染组件加载失败，请刷新页面后重试。')
+      })
+      const previewLimit = type === POST_TYPE.THOUGHT
+        ? THOUGHT_PREVIEW_CHARS
+        : posts.length > 3 ? DOCUMENT_PREVIEW_CHARS : 0
+      items.value[type] = posts.map((post) => ({
+        post,
+        ...renderJournalMarkdown(String(post.content ?? ''), previewLimit),
+      }))
+    }
     loaded.add(type)
   } catch (error) {
     failed.value[type] = error.message || `${POST_TYPE_LABEL[type]}加载失败，请重试。`
@@ -60,17 +68,6 @@ watch(active, (type) => {
 function retryActive() {
   readingPane.value?.querySelector('.tabs__btn[aria-current="true"]')?.focus({ preventScroll: true })
   void loadType(active.value)
-}
-
-function paragraphsOf(content) {
-  return content.split(/\n(?:[^\S\n]*\n)+/).filter((paragraph) => paragraph.trim())
-}
-
-function previewOf(content, limit) {
-  if (!limit) return ''
-  const firstLines = content.split('\n', PREVIEW_LINES + 1).slice(0, PREVIEW_LINES).join('\n')
-  const excerpt = Array.from(firstLines.slice(0, limit * 2)).slice(0, limit).join('')
-  return excerpt.length < content.trimEnd().length ? `${excerpt.trimEnd()}…` : ''
 }
 
 async function togglePost(id, event) {
@@ -146,7 +143,7 @@ function relativeTime(value) {
       </div>
 
       <ul v-else-if="documents.length" class="entries" :class="{ 'entries--dense': isDense }">
-        <li v-for="{ post, date, time, paragraphs, preview, images } in documents" :key="post.id">
+        <li v-for="{ post, date, time, html, preview, images } in documents" :key="post.id">
           <article
             class="entry"
             :class="{ 'entry--pinned': active === POST_TYPE.ANNOUNCEMENT && post.pinned }"
@@ -168,12 +165,12 @@ function relativeTime(value) {
               <img :src="post.coverUrl || post.cover_url" :alt="post.title" loading="lazy" decoding="async" />
             </figure>
 
-            <template v-if="paragraphs.length">
+            <template v-if="html">
               <div :id="`journal-body-${post.id}`" class="entry__body" tabindex="-1">
-                <p
-                  v-for="(paragraph, index) in preview && !expandedPosts.has(post.id) ? preview : paragraphs"
-                  :key="index"
-                >{{ paragraph }}</p>
+                <template v-if="preview && !expandedPosts.has(post.id)">
+                  <p v-for="(paragraph, index) in preview" :key="index" class="entry__excerpt">{{ paragraph }}</p>
+                </template>
+                <div v-else class="entry__markdown" v-html="html"></div>
               </div>
               <button
                 v-if="preview"
@@ -410,16 +407,123 @@ function relativeTime(value) {
   line-height: 1;
 }
 
-.entry__body {
+.entry__body,
+.entry__markdown {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+}
+
+.entry__body {
   min-width: 0;
   max-inline-size: 64ch;
   font-family: var(--font-body);
   font-size: clamp(16px, 1.8vw, 18px);
   font-weight: 400;
   line-height: 1.65;
+}
+
+.entry__excerpt,
+.entry__markdown :deep(pre) {
   white-space: pre-wrap;
+}
+
+.entry__markdown :deep(:is(h1, h2, h3, h4, h5, h6)) {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.entry__markdown :deep(h1) {
+  font-size: clamp(20px, 2.2vw, 24px);
+}
+
+.entry__markdown :deep(:is(ul, ol, blockquote, pre, hr)) {
+  margin: 0;
+}
+
+.entry__markdown :deep(:is(ul, ol)) {
+  padding-inline-start: 1.5em;
+}
+
+.entry__markdown :deep(li + li) {
+  margin-block-start: var(--sp-1);
+}
+
+.entry__markdown :deep(:is(li, blockquote) > * + *) {
+  margin-block-start: 10px;
+}
+
+.entry__markdown :deep(blockquote) {
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: 3px solid var(--c-border);
+  color: var(--c-text-2);
+}
+
+.entry__markdown :deep(small) {
+  color: var(--c-text-2);
+  font-size: 14px;
+}
+
+.entry__markdown :deep(a) {
+  color: var(--c-primary-deep);
+  text-underline-offset: 0.18em;
+}
+
+.entry__markdown :deep(img) {
+  display: inline-block;
+  max-inline-size: 100%;
+  height: auto;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+
+.entry__markdown :deep(:is(pre, code)) {
+  border-radius: var(--r-badge);
+  background: var(--paper);
+  font-family: var(--font-mono);
+  font-size: max(14px, 0.9em);
+}
+
+.entry__markdown :deep(pre) {
+  padding: var(--sp-3);
+}
+
+.entry__markdown :deep(code) {
+  padding: 2px var(--sp-1);
+}
+
+.entry__markdown :deep(pre code) {
+  padding: 0;
+  font-size: inherit;
+}
+
+.entry__markdown :deep(hr) {
+  border: 0;
+  border-block-start: 1px solid var(--c-border);
+}
+
+.entry__markdown :deep(.markdown-table) {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.entry__markdown :deep(table) {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.entry__markdown :deep(:is(th, td)) {
+  min-inline-size: 6em;
+  padding: var(--sp-2);
+  border: 1px solid var(--c-border);
+  text-align: start;
+}
+
+.entry__markdown :deep(th) {
+  background: var(--paper);
+  font-weight: 600;
 }
 
 .entry__more {

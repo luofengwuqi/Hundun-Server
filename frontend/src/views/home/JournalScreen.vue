@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { POST_TYPE, POST_TYPE_LABEL, listPosts } from '@/api/posts'
 import { formatDateTime } from '@/utils/labels'
 
@@ -7,16 +7,36 @@ const TABS = [POST_TYPE.ANNOUNCEMENT, POST_TYPE.THOUGHT, POST_TYPE.LOG]
 
 // 碎碎念只有 admin 在写，先当作「芜柒」的朋友圈；没有头像素材，用首字圆形头像占位
 const AUTHOR_NAME = '芜柒'
-const THOUGHT_COLLAPSE_CHARS = 150
+const THOUGHT_PREVIEW_CHARS = 150
+const DOCUMENT_PREVIEW_CHARS = 260
+const PREVIEW_LINES = 8
 
+const readingPane = ref(null)
 const active = ref(POST_TYPE.ANNOUNCEMENT)
 const items = ref({ [POST_TYPE.ANNOUNCEMENT]: [], [POST_TYPE.THOUGHT]: [], [POST_TYPE.LOG]: [] })
 const loading = ref(Object.fromEntries(TABS.map((type) => [type, false])))
 const failed = ref(Object.fromEntries(TABS.map((type) => [type, ''])))
-const expandedThoughts = ref(new Set())
+const expandedPosts = ref(new Set())
 const loaded = new Set()
 
-const current = computed(() => items.value[active.value] || [])
+const isThought = computed(() => active.value === POST_TYPE.THOUGHT)
+const isDense = computed(() => items.value[active.value].length > 3)
+const documents = computed(() => {
+  const previewLimit = isThought.value ? THOUGHT_PREVIEW_CHARS : isDense.value ? DOCUMENT_PREVIEW_CHARS : 0
+  return items.value[active.value].map((post) => {
+    const content = String(post.content ?? '').replace(/\r\n?/g, '\n')
+    const preview = previewOf(content, previewLimit)
+    const date = post.publishedAt ?? post.published_at
+    return {
+      post,
+      date,
+      time: date && (isThought.value ? relativeTime(date) : formatDateTime(date)),
+      paragraphs: paragraphsOf(content),
+      preview: preview && paragraphsOf(preview),
+      images: isThought.value ? imagesOf(post) : [],
+    }
+  })
+})
 
 async function loadType(type) {
   if (loading.value[type]) return
@@ -25,19 +45,42 @@ async function loadType(type) {
   try {
     items.value[type] = await listPosts(type)
     loaded.add(type)
-  } catch {
-    failed.value[type] = `${POST_TYPE_LABEL[type]}暂时取不到。`
+  } catch (error) {
+    failed.value[type] = error.message || `${POST_TYPE_LABEL[type]}加载失败，请重试。`
   } finally {
     loading.value[type] = false
   }
 }
 
 watch(active, (type) => {
+  if (readingPane.value) readingPane.value.scrollTop = 0
   if (!loaded.has(type) && !failed.value[type]) void loadType(type)
 }, { immediate: true })
 
-function isEmpty(type) {
-  return !(items.value[type] || []).length
+function retryActive() {
+  readingPane.value?.querySelector('.tabs__btn[aria-current="true"]')?.focus({ preventScroll: true })
+  void loadType(active.value)
+}
+
+function paragraphsOf(content) {
+  return content.split(/\n(?:[^\S\n]*\n)+/).filter((paragraph) => paragraph.trim())
+}
+
+function previewOf(content, limit) {
+  if (!limit) return ''
+  const firstLines = content.split('\n', PREVIEW_LINES + 1).slice(0, PREVIEW_LINES).join('\n')
+  const excerpt = Array.from(firstLines.slice(0, limit * 2)).slice(0, limit).join('')
+  return excerpt.length < content.trimEnd().length ? `${excerpt.trimEnd()}…` : ''
+}
+
+async function togglePost(id, event) {
+  const button = event.currentTarget
+  const wasExpanded = expandedPosts.value.delete(id)
+  if (!wasExpanded) expandedPosts.value.add(id)
+  await nextTick()
+  const target = wasExpanded ? button : document.getElementById(`journal-body-${id}`)
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: wasExpanded ? 'nearest' : 'start' })
 }
 
 function imagesOf(post) {
@@ -45,21 +88,6 @@ function imagesOf(post) {
   if (Array.isArray(images) && images.length) return images
   const cover = post.coverUrl || post.cover_url
   return cover ? [cover] : []
-}
-
-function isLongThought(post) {
-  return String(post.content ?? '').length > THOUGHT_COLLAPSE_CHARS
-}
-
-function isThoughtExpanded(post) {
-  return expandedThoughts.value.has(post.id)
-}
-
-function toggleThought(post) {
-  const next = new Set(expandedThoughts.value)
-  if (next.has(post.id)) next.delete(post.id)
-  else next.add(post.id)
-  expandedThoughts.value = next
 }
 
 /** 朋友圈式的配图排法：1 张放大看，2/4 张两列，其余三列。 */
@@ -88,7 +116,7 @@ function relativeTime(value) {
 </script>
 
 <template>
-  <div class="reading-pane" data-scroll tabindex="0" aria-label="公告、碎碎念和日志正文">
+  <div ref="readingPane" class="reading-pane" data-scroll tabindex="0" aria-label="公告、碎碎念和日志正文">
     <div class="journal">
       <header class="head">
         <hr class="rule" />
@@ -102,7 +130,6 @@ function relativeTime(value) {
           :key="type"
           type="button"
           class="tabs__btn"
-          :class="{ 'is-on': active === type }"
           :aria-current="active === type ? 'true' : undefined"
           @click="active = type"
         >
@@ -113,98 +140,89 @@ function relativeTime(value) {
 
       <p v-if="loading[active]" class="note" role="status">正在翻页……</p>
 
-      <div v-else-if="failed[active]" class="failure" role="alert">
-        <p class="note">{{ failed[active] }}</p>
-        <button type="button" class="paper-action" @click="loadType(active)">重试</button>
+      <div v-else-if="failed[active]" class="failure">
+        <p class="note" role="alert">{{ failed[active] }}</p>
+        <button type="button" class="paper-action" @click="retryActive">重试</button>
       </div>
 
-      <template v-else>
-        <!-- 公告：有标题、可置顶，读起来像通知 -->
-        <ul v-if="active === POST_TYPE.ANNOUNCEMENT && !isEmpty(active)" class="posts">
-          <li v-for="post in current" :key="post.id" class="posts__li">
-            <p class="posts__meta">
-              <span v-if="post.pinned" class="pin mono">置顶</span>
-              <time class="mono">{{ formatDateTime(post.publishedAt ?? post.published_at) }}</time>
-            </p>
-            <h3 class="posts__h">{{ post.title }}</h3>
-            <p class="posts__body">{{ post.content }}</p>
-          </li>
-        </ul>
-
-        <!-- 碎碎念：像朋友圈，头像在左，昵称、正文、配图在右 -->
-        <ul v-else-if="active === POST_TYPE.THOUGHT && !isEmpty(active)" class="thoughts">
-          <li v-for="post in current" :key="post.id" class="thoughts__li">
-            <span class="thoughts__avatar" aria-hidden="true">{{ AUTHOR_NAME.charAt(0) }}</span>
-            <div class="thoughts__main">
-              <p class="thoughts__meta">
-                <strong class="thoughts__name">{{ AUTHOR_NAME }}</strong>
-              </p>
-              <p
-                class="thoughts__body"
-                :class="{ 'is-clamped': isLongThought(post) && !isThoughtExpanded(post) }"
-              >
-                {{ post.content }}
-              </p>
-              <button
-                v-if="isLongThought(post)"
-                type="button"
-                class="thoughts__more"
-                :aria-expanded="isThoughtExpanded(post) ? 'true' : 'false'"
-                @click="toggleThought(post)"
-              >
-                {{ isThoughtExpanded(post) ? '收起' : '展开全文' }}
-              </button>
-              <div
-                v-if="imagesOf(post).length"
-                class="thoughts__images"
-                :class="gridClass(imagesOf(post).length)"
-                aria-label="碎碎念配图"
-              >
-                <img
-                  v-for="(imageUrl, index) in imagesOf(post)"
-                  :key="`${post.id}-${index}`"
-                  :src="imageUrl"
-                  :alt="`碎碎念配图 ${index + 1}`"
-                  loading="lazy"
-                  decoding="async"
-                />
+      <ul v-else-if="documents.length" class="entries" :class="{ 'entries--dense': isDense }">
+        <li v-for="{ post, date, time, paragraphs, preview, images } in documents" :key="post.id">
+          <article
+            class="entry"
+            :class="{ 'entry--pinned': active === POST_TYPE.ANNOUNCEMENT && post.pinned }"
+            :aria-labelledby="post.title ? `journal-title-${post.id}` : undefined"
+          >
+            <header v-if="post.title || isThought || time || post.pinned" class="entry__header">
+              <span v-if="isThought" class="thoughts__avatar" aria-hidden="true">{{ AUTHOR_NAME.charAt(0) }}</span>
+              <div class="entry__heading">
+                <h3 v-if="post.title" :id="`journal-title-${post.id}`" class="entry__title">{{ post.title }}</h3>
+                <p v-if="isThought || time || post.pinned" class="entry__meta">
+                  <strong v-if="isThought" class="entry__author">{{ AUTHOR_NAME }}</strong>
+                  <span v-if="active === POST_TYPE.ANNOUNCEMENT && post.pinned" class="entry__pin">置顶</span>
+                  <time v-if="time" class="mono" :datetime="date">{{ time }}</time>
+                </p>
               </div>
-              <time class="thoughts__time mono" :datetime="post.publishedAt ?? post.published_at">
-                {{ relativeTime(post.publishedAt ?? post.published_at) }}
-              </time>
-            </div>
-          </li>
-        </ul>
+            </header>
 
-        <!-- 日志：日期 + 标题 + 正文，可带一张图 -->
-        <ul v-else-if="active === POST_TYPE.LOG && !isEmpty(active)" class="logs">
-          <li v-for="post in current" :key="post.id" class="logs__li">
-            <p class="logs__meta mono">{{ formatDateTime(post.publishedAt ?? post.published_at) }}</p>
-            <h3 class="logs__h">{{ post.title }}</h3>
-            <figure v-if="post.coverUrl || post.cover_url" class="logs__fig">
+            <figure v-if="active === POST_TYPE.LOG && (post.coverUrl || post.cover_url)" class="logs__fig">
               <img :src="post.coverUrl || post.cover_url" :alt="post.title" loading="lazy" decoding="async" />
             </figure>
-            <p class="logs__body">{{ post.content }}</p>
-          </li>
-        </ul>
 
-        <p v-else class="note">还没有写。</p>
-      </template>
+            <template v-if="paragraphs.length">
+              <div :id="`journal-body-${post.id}`" class="entry__body" tabindex="-1">
+                <p
+                  v-for="(paragraph, index) in preview && !expandedPosts.has(post.id) ? preview : paragraphs"
+                  :key="index"
+                >{{ paragraph }}</p>
+              </div>
+              <button
+                v-if="preview"
+                type="button"
+                class="entry__more"
+                :aria-controls="`journal-body-${post.id}`"
+                :aria-expanded="expandedPosts.has(post.id)"
+                @click="togglePost(post.id, $event)"
+              >
+                {{ expandedPosts.has(post.id) ? '收起' : '展开全文' }}
+              </button>
+            </template>
+
+            <div v-if="images.length" class="thoughts__images" :class="gridClass(images.length)" aria-label="碎碎念配图">
+              <img
+                v-for="(imageUrl, index) in images"
+                :key="index"
+                :src="imageUrl"
+                :alt="`碎碎念配图 ${index + 1}`"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+          </article>
+        </li>
+      </ul>
+
+      <p v-else class="note" role="status">还没有写。</p>
     </div>
   </div>
 </template>
 
 <style scoped>
+.reading-pane {
+  scroll-padding-block: calc(var(--touch-target) + var(--sp-4)) var(--sp-3);
+}
+
 .journal {
   display: grid;
-  gap: clamp(22px, 3.4vh, 36px);
-  max-width: min(760px, 100%);
-  padding: 4vh 0 8vh;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(16px, 2.8vh, 26px);
+  width: min(720px, 100%);
+  padding-block: clamp(12px, 3vh, 28px) clamp(24px, 6vh, 56px);
+  color: var(--ink);
 }
 
 .head {
   display: grid;
-  gap: 12px;
+  gap: var(--sp-3);
   justify-items: start;
 }
 
@@ -213,242 +231,217 @@ function relativeTime(value) {
   height: 1px;
   margin: 0;
   border: 0;
-  background: rgba(62, 46, 34, 0.16);
+  background: var(--line);
+}
+
+.eyebrow,
+.tabs__btn,
+.note,
+.entry__meta,
+.entry__more,
+.journal .paper-action {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
 }
 
 .eyebrow {
-  margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.28em;
-  color: rgba(62, 46, 34, 0.62);
+  letter-spacing: 0.16em;
 }
 
 .title {
-  margin: 0;
   font-size: clamp(26px, 2.6vw, 40px);
-  font-weight: 300;
-  letter-spacing: 0.12em;
+  font-weight: 500;
+  letter-spacing: 0.09em;
   line-height: 1.3;
 }
 
-/* 分区切换：像翻三种不同的本子 */
 .tabs {
+  position: sticky;
+  z-index: 1;
+  top: 0;
   display: flex;
-  gap: clamp(18px, 3vw, 34px);
-  border-bottom: 1px solid rgba(62, 46, 34, 0.14);
+  flex-wrap: wrap;
+  column-gap: clamp(8px, 2.5vw, 28px);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
 }
 
 .tabs__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
   min-width: var(--touch-target);
   min-height: var(--touch-target);
-  position: relative;
-  padding: 0 0 12px;
+  padding: 0 var(--sp-2);
   border: 0;
+  border-bottom: 2px solid transparent;
   background: none;
-  font: inherit;
-  font-size: 13.5px;
-  letter-spacing: 0.2em;
-  color: rgba(62, 46, 34, 0.62);
-  transition: color 240ms ease;
+  color: var(--c-text-2);
 }
 
-.tabs__btn::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  background: rgba(62, 46, 34, 0.8);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 320ms cubic-bezier(0.65, 0, 0.35, 1);
+.tabs__btn:is(:hover, :active),
+.tabs__btn[aria-current='true'] {
+  color: var(--ink);
 }
 
-.tabs__btn:hover {
-  color: rgba(62, 46, 34, 0.8);
+.tabs__btn[aria-current='true'] {
+  border-bottom-color: var(--c-primary-deep);
+  font-weight: 600;
 }
 
-.tabs__btn.is-on {
-  color: rgba(62, 46, 34, 0.9);
+.tabs__btn:focus-visible {
+  outline-offset: -2px;
 }
 
-.tabs__btn.is-on::after {
-  transform: scaleX(1);
-}
-
-.tabs__n {
-  margin-left: 7px;
-  font-size: 9px;
-  color: rgba(62, 46, 34, 0.62);
+.tabs__n,
+.entry__meta .mono {
+  font-size: inherit;
 }
 
 .note {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 300;
-  letter-spacing: 0.1em;
-  line-height: 2;
-  color: var(--ink-soft);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-ctl);
+  background: var(--c-card);
+  color: var(--c-text-2);
 }
 
 .failure {
   display: grid;
   justify-items: start;
-  gap: 12px;
+  gap: var(--sp-3);
 }
 
-.posts,
-.thoughts,
-.logs {
+.journal .paper-action {
+  background: var(--c-card);
+  color: var(--ink);
+}
+
+.entries {
+  --entry-padding: clamp(14px, 2.2vw, 24px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(12px, 2vw, 20px);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.entries > li:only-child {
+  --entry-padding: clamp(16px, 3vw, 28px);
+}
+
+.entries--dense {
+  --entry-padding: clamp(12px, 1.6vw, 20px);
+  gap: clamp(8px, 1.4vw, 12px);
+}
+
+.entry {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: var(--entry-padding);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-ctl);
+  background: var(--c-card);
+  overflow-wrap: anywhere;
 }
 
-/* 公告 */
-.posts__li {
-  display: grid;
-  gap: 10px;
-  padding: 22px 0;
-  border-top: 1px solid rgba(62, 46, 34, 0.12);
+.entry--pinned {
+  border-inline-start: 3px solid var(--c-primary-deep);
 }
 
-.posts__li:first-child {
-  border-top: 0;
-  padding-top: 4px;
-}
-
-.posts__meta {
+.entry__header {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin: 0;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: rgba(62, 46, 34, 0.58);
+  align-items: center;
+  gap: var(--sp-3);
 }
 
-.pin {
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  color: rgba(62, 46, 34, 0.55);
-  border-bottom: 1px solid rgba(62, 46, 34, 0.3);
-}
-
-.posts__h {
-  margin: 0;
-  font-size: clamp(17px, 1.4vw, 20px);
-  font-weight: 300;
-  letter-spacing: 0.1em;
-  color: rgba(62, 46, 34, 0.92);
-}
-
-.posts__body,
-.logs__body {
-  margin: 0;
-  max-width: 62ch;
-  font-size: 14px;
-  font-weight: 300;
-  line-height: 2.05;
-  letter-spacing: 0.03em;
-  color: rgba(62, 46, 34, 0.62);
-  white-space: pre-wrap;
-}
-
-/* 碎碎念：像朋友圈，头像在左，昵称、正文、配图在右 */
-.thoughts__li {
+.entry__heading {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  padding: 22px 0;
-  border-top: 1px solid rgba(62, 46, 34, 0.1);
+  gap: var(--sp-2);
+  min-width: 0;
 }
 
-.thoughts__li:first-child {
-  border-top: 0;
-  padding-top: 4px;
+.entry__title {
+  font-size: clamp(20px, 2.3vw, 24px);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+}
+
+.entry__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  color: var(--c-text-2);
+}
+
+.entry__pin {
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-badge);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-deep);
+  font-weight: 600;
+}
+
+.entry__author {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .thoughts__avatar {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border-radius: 50%;
   background: linear-gradient(145deg, var(--c-primary), var(--c-primary-deep));
   box-shadow: 0 0 0 3px rgba(62, 46, 34, 0.06);
-  color: #fff8e8;
+  color: var(--c-bg);
   font-family: var(--font-display);
-  font-size: 21px;
+  font-size: 20px;
   line-height: 1;
 }
 
-.thoughts__main {
+.entry__body {
   display: grid;
-  gap: 4px;
+  gap: 10px;
   min-width: 0;
-  max-width: 560px;
-}
-
-.thoughts__meta {
-  margin: 0;
-}
-
-.thoughts__name {
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  color: var(--c-primary);
-}
-
-.thoughts__body {
-  margin: 2px 0 0;
-  font-size: 15px;
-  font-weight: 300;
-  line-height: 1.8;
-  letter-spacing: 0.05em;
-  color: rgba(62, 46, 34, 0.78);
+  max-inline-size: 64ch;
+  font-family: var(--font-body);
+  font-size: clamp(16px, 1.8vw, 18px);
+  font-weight: 400;
+  line-height: 1.65;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
-.thoughts__body.is-clamped {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 8;
-  line-clamp: 8;
-  overflow: hidden;
-}
-
-.thoughts__more {
+.entry__more {
   justify-self: start;
   min-width: var(--touch-target);
   min-height: var(--touch-target);
   padding: 0;
   border: 0;
   background: none;
-  color: rgba(62, 46, 34, 0.68);
-  font: inherit;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  cursor: pointer;
+  color: var(--c-primary-deep);
+  font-weight: 500;
 }
 
-.thoughts__more:hover,
-.thoughts__more:focus-visible {
-  color: var(--c-primary);
+.entry__more:is(:hover, :focus-visible, :active) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .thoughts__images {
   display: grid;
-  gap: 5px;
+  gap: var(--sp-2);
   width: min(100%, 420px);
-  margin-top: 8px;
 }
 
 .thoughts__images--pair {
@@ -478,44 +471,9 @@ function relativeTime(value) {
   border-radius: 6px;
 }
 
-.thoughts__time {
-  margin-top: 6px;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: rgba(62, 46, 34, 0.58);
-}
-
-/* 日志 */
-.logs__li {
-  display: grid;
-  gap: 12px;
-  padding: 26px 0;
-  border-top: 1px solid rgba(62, 46, 34, 0.12);
-}
-
-.logs__li:first-child {
-  border-top: 0;
-  padding-top: 4px;
-}
-
-.logs__meta {
-  margin: 0;
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  color: rgba(62, 46, 34, 0.58);
-}
-
-.logs__h {
-  margin: 0;
-  font-size: clamp(18px, 1.5vw, 22px);
-  font-weight: 300;
-  letter-spacing: 0.1em;
-  color: rgba(62, 46, 34, 0.9);
-}
-
 .logs__fig {
-  margin: 4px 0 2px;
-  max-width: 460px;
+  margin: 0;
+  max-inline-size: 460px;
 }
 
 .logs__fig img {
@@ -526,10 +484,8 @@ function relativeTime(value) {
 }
 
 @media (max-width: 720px) {
-  .thoughts__li {
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: 12px;
-    padding: 18px 0;
+  .journal {
+    padding-block-start: var(--sp-3);
   }
 
   .thoughts__avatar {

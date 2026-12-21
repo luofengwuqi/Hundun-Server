@@ -742,6 +742,8 @@ onBeforeUnmount(() => {
   --ink: #3e2e22;
   --ink-soft: rgba(62, 46, 34, 0.67);
   --line: rgba(62, 46, 34, 0.16);
+  --index-inset-right: max(clamp(20px, 5vw, 72px), var(--safe-right));
+  --index-account-max: 130px;
   --w0: 42vw;
   --h0: 58vh;
   --z0: 1.35;
@@ -1311,7 +1313,7 @@ onBeforeUnmount(() => {
 .index {
   position: absolute;
   top: calc(var(--safe-top) + clamp(92px, 11vh, 118px));
-  right: max(clamp(20px, 5vw, 72px), var(--safe-right));
+  right: var(--index-inset-right);
   bottom: auto;
   z-index: 3;
   display: grid;
@@ -1353,7 +1355,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   justify-self: stretch;
   min-width: 0;
-  max-width: 130px;
+  max-width: var(--index-account-max);
   margin-top: 2px;
   padding: 8px 0;
   border: 0;
@@ -1457,9 +1459,14 @@ onBeforeUnmount(() => {
 }
 
 @media (min-width: 721px) and (max-width: 900px) {
-  .rest--author,
-  .rest--journal {
+  .rest--author {
     padding-right: max(154px, var(--safe-right));
+  }
+}
+
+@media (min-width: 721px) {
+  .rest--journal {
+    padding-inline-end: calc(var(--index-inset-right) + var(--index-account-max) + var(--sp-3));
   }
 }
 
@@ -1564,7 +1571,7 @@ onBeforeUnmount(() => {
   .index__account {
     margin-top: 0;
     padding: 0;
-    max-width: min(28vw, 130px);
+    max-width: min(28vw, var(--index-account-max));
     border-top: 0;
     font-size: 10px;
   }

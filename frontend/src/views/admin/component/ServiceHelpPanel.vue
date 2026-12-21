@@ -3,7 +3,7 @@
     <p class="text-muted">为每项服务上传一份 HTML 帮助文档，并选择是否在门厅显示「?」。</p>
     <AdminLoadError :message="loadError" @retry="load" />
     <p v-if="loading" role="status" class="text-muted">正在读取服务配置……</p>
-    <p v-else-if="!loadError && !rows.length" class="text-muted">暂无服务。请先在「服务」中添加服务。</p>
+    <p v-else-if="!loadError && !rows.length" class="text-muted">暂无服务。请先在「服务管理」中添加服务。</p>
     <ul v-if="rows.length" class="help-settings__list">
       <li v-for="item in rows" :key="item.serviceId" class="help-settings__row">
         <div class="help-settings__details">

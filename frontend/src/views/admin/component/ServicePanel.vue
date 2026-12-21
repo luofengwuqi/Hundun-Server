@@ -1,7 +1,7 @@
 <template>
   <div class="admin-surface">
     <div class="panel-header">
-      <h2 class="panel-title">服务</h2>
+      <h2 class="panel-title">服务管理</h2>
       <el-button type="primary" @click="openForm()">新增服务</el-button>
     </div>
 

@@ -961,20 +961,23 @@ onBeforeUnmount(() => {
   opacity: 0.26;
 }
 
-/* 碎碎念屏字少，正文左侧压一层纸色薄雾，让字落在墙上 */
+/* 碎碎念屏：左侧正文区压纸色，右侧留给书桌线稿，避免线稿穿过正文 */
 .rest--journal::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: radial-gradient(
-    78% 88% at 44% 48%,
-    rgba(251, 242, 223, 0.9) 0%,
-    rgba(251, 242, 223, 0.72) 42%,
-    rgba(251, 242, 223, 0.28) 70%,
-    rgba(251, 242, 223, 0) 86%
-  );
+  background:
+    linear-gradient(
+      90deg,
+      rgba(251, 242, 223, 0.96) 0%,
+      rgba(251, 242, 223, 0.94) 60%,
+      rgba(251, 242, 223, 0.86) 72%,
+      rgba(251, 242, 223, 0.45) 84%,
+      rgba(251, 242, 223, 0) 95%
+    ),
+    linear-gradient(180deg, rgba(251, 242, 223, 0.3) 0%, transparent 24%);
 }
 
 /* 关于、碎碎念两屏内容长，大号数字会压住正文，单独收小并挪到右下角外缘 */
@@ -1508,6 +1511,15 @@ onBeforeUnmount(() => {
   .rest--author,
   .rest--journal {
     padding-top: calc(124px + var(--safe-top));
+  }
+
+  .rest--journal::after {
+    background: linear-gradient(
+      180deg,
+      rgba(251, 242, 223, 0.96) 0%,
+      rgba(251, 242, 223, 0.92) 60%,
+      rgba(251, 242, 223, 0.86) 100%
+    );
   }
 
   .services__art {

@@ -300,9 +300,9 @@ function relativeTime(value) {
 
 .note {
   padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-ctl);
-  background: var(--c-card);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(255, 253, 247, 0.42);
   color: var(--c-text-2);
 }
 
@@ -313,42 +313,41 @@ function relativeTime(value) {
 }
 
 .journal .paper-action {
-  background: var(--c-card);
+  background: transparent;
   color: var(--ink);
 }
 
 .entries {
-  --entry-padding: clamp(14px, 2.2vw, 24px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(12px, 2vw, 20px);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.entries > li:only-child {
-  --entry-padding: clamp(16px, 3vw, 28px);
-}
-
-.entries--dense {
-  --entry-padding: clamp(12px, 1.6vw, 20px);
-  gap: clamp(8px, 1.4vw, 12px);
 }
 
 .entry {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-3);
-  padding: var(--entry-padding);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-ctl);
-  background: var(--c-card);
+  padding-block: clamp(20px, 3vh, 28px) clamp(24px, 4vh, 36px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   overflow-wrap: anywhere;
 }
 
-.entry--pinned {
-  border-inline-start: 3px solid var(--c-primary-deep);
+.entries > li:first-child .entry {
+  padding-block-start: 2px;
+}
+
+.entries > li + li .entry {
+  border-block-start: 1px solid var(--line);
+}
+
+.entries--dense .entry {
+  gap: var(--sp-2);
+  padding-block: clamp(14px, 2.2vh, 20px) clamp(16px, 2.6vh, 24px);
 }
 
 .entry__header {
@@ -379,11 +378,13 @@ function relativeTime(value) {
 }
 
 .entry__pin {
-  padding: 2px var(--sp-2);
-  border-radius: var(--r-badge);
-  background: var(--c-primary-soft);
+  padding: 1px 7px;
+  border: 1px solid rgba(158, 31, 34, 0.24);
+  border-radius: 2px;
+  background: rgba(195, 39, 43, 0.06);
   color: var(--c-primary-deep);
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: 0.06em;
 }
 
 .entry__author {
@@ -416,11 +417,12 @@ function relativeTime(value) {
 
 .entry__body {
   min-width: 0;
-  max-inline-size: 64ch;
-  font-family: var(--font-body);
-  font-size: clamp(16px, 1.8vw, 18px);
+  max-inline-size: 39em;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: clamp(16px, 1.35vw, 18px);
   font-weight: 400;
-  line-height: 1.65;
+  line-height: 1.7;
 }
 
 .entry__excerpt,
@@ -432,11 +434,16 @@ function relativeTime(value) {
   margin: 0;
   font-size: 20px;
   font-weight: 600;
-  line-height: 1.35;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
 }
 
 .entry__markdown :deep(h1) {
-  font-size: clamp(20px, 2.2vw, 24px);
+  font-size: 24px;
+}
+
+.entry__markdown :deep(h2) {
+  font-size: 22px;
 }
 
 .entry__markdown :deep(:is(ul, ol, blockquote, pre, hr)) {
@@ -481,13 +488,14 @@ function relativeTime(value) {
 
 .entry__markdown :deep(:is(pre, code)) {
   border-radius: var(--r-badge);
-  background: var(--paper);
+  background: rgba(62, 46, 34, 0.055);
   font-family: var(--font-mono);
   font-size: max(14px, 0.9em);
 }
 
 .entry__markdown :deep(pre) {
   padding: var(--sp-3);
+  border: 1px solid var(--line);
 }
 
 .entry__markdown :deep(code) {
@@ -517,12 +525,12 @@ function relativeTime(value) {
 .entry__markdown :deep(:is(th, td)) {
   min-inline-size: 6em;
   padding: var(--sp-2);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--line);
   text-align: start;
 }
 
 .entry__markdown :deep(th) {
-  background: var(--paper);
+  background: rgba(62, 46, 34, 0.045);
   font-weight: 600;
 }
 
@@ -590,6 +598,10 @@ function relativeTime(value) {
 @media (max-width: 720px) {
   .journal {
     padding-block-start: var(--sp-3);
+  }
+
+  .entries--dense .entry {
+    padding-block: 14px 16px;
   }
 
   .thoughts__avatar {

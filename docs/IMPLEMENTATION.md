@@ -78,18 +78,20 @@ HundunServer/
 | A1 | A | Hermes | EXTERNAL | 占位 | preparing |
 | A2 | A | 后台管理 | INTERNAL | `/admin` | online |
 | A3 | A | 写点什么 | INTERNAL | `/write` | online |
+| A6 | A | 主机监控 | INTERNAL | `/admin/host-monitor` | online |
 | S1 | S | Uptime Kuma | EXTERNAL | 占位 | preparing |
 | O1 | O | HundunLab | EXTERNAL | 占位 | preparing |
 | O2 | O | 博客 | EXTERNAL | 占位 | preparing |
 | F1 | F | 大肥鱼 | EXTERNAL | 占位 | preparing |
 | F2 | F | 文件存档 | EXTERNAL | 占位 | preparing |
 
-- `INTERNAL` 由 Vue Router 在本站打开；当前允许 `/`、`/admin`、`/write`，后两条仅供 A 类服务使用。新增站内落点时同步更新前端路由标记和后端校验。
+- `INTERNAL` 由 Vue Router 在本站打开；当前允许 `/`、`/admin`、`/write`、`/admin/host-monitor`，管理员路由仅供 A 类服务使用。新增站内落点时同步更新前端路由标记和后端校验。
 - `EXTERNAL` 使用浏览器可达的绝对 `http(s)` URL，在新标签打开。真实地址通过管理工作台保存到对应环境的数据库，仓库仅存占位。`.invalid` 入口须在填写真实地址后再上线。
 - 新增时默认筹备中，管理员也可直接选上线。分类和服务编码在创建后固定。服务可在编辑中下线，A2 保留管理入口。
 - `008_service_entries` 回填旧记录的入口类型和内置图标。原有有效外部地址和按用户授权保留，仍使用占位地址的在线条目转为筹备中。
 - A2 与其他 A 类一样仅 Admin 可见；点击进入站内 `/admin` 页。
 - A3 与其他 A 类一样仅 Admin 可见；点击进入站内 `/write` 发布 `THOUGHT`，正文写入 `posts`，最多 9 张配图关联到 `post_images`。
+- A6 由 `010_host_monitor.sql` 幂等加入，保留原独立应用 `A5` 不变；仅 Admin 可见并进入站内 `/admin/host-monitor`。后端只读访问固定回环地址的 Netdata，数据接口为 `GET /api/admin/host-monitor`（需 ADMIN，统一响应、`Cache-Control: no-store`，采集失败返回 503）；不接收前端传入的目标地址或图表名。指标包括 CPU、I/O 等待、可用内存、Swap、根分区容量、磁盘读写、网络收发、系统负载和运行时长；根分区与 NAS 分开，缺失图表不补零。
 
 ## 4. API 契约
 
@@ -122,6 +124,7 @@ HundunServer/
 | PATCH | `/api/admin/services/{id}` | ADMIN | 更新名称、描述、类型、地址、图标、可见范围、状态和排序。省略字段保持当前值，改类型且目标不兼容时同时提交新地址 |
 | GET | `/api/admin/service-help` | ADMIN | 列出所有服务的 `serviceId`、`code`、名称、状态、帮助开关和文件名 |
 | PUT | `/api/admin/service-help/{id}` | ADMIN | multipart `enabled`、可选 `file`。上传即替换该服务的文档，省略 `file` 时使用已保存的文档 |
+| GET | `/api/admin/host-monitor` | ADMIN | 固定读取本机 Netdata 的 CPU、内存、根分区、磁盘 I/O、网络、负载、Swap 与运行时长；返回原始采样值及时间戳，单次采集 3 秒超时、缓存 5 秒，失败 503，不缓存响应 |
 | POST | `/api/admin/invite-codes` | ADMIN | `{presetIdentities,maxUses,expiresAt}` |
 | GET | `/api/admin/invite-codes` | ADMIN | 分页邀请码列表及使用情况 |
 | GET | `/api/admin/logs` | ADMIN | 分页管理审计记录 |
@@ -192,6 +195,7 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 | `/register` | 注册页 | 当前注册请求允许选填手机号；邮箱注册没有验证邮箱所有权。产品规则与验收项需补充或裁决 |
 | `/admin` | 独立管理路由（A2）。包含用户、服务、服务帮助、邀请码、文章、操作记录和关于页七个面板 | 前端路由守卫提供界面拦截，后端接口独立检查管理员身份 |
 | `/admin/gateway` | 管理应用的中转页，展示核验及失败反馈。合法目标在临时会话签发后打开 | 无效目标可返回门厅，核验失败可重试。真实应用的反代与会话仍需部署验收 |
+| `/admin/host-monitor` | 管理员站内服务（A6）的中文主机概览；展示 Netdata 指标，保留原面板通过管理网关在新标签打开，可返回第二屏 | 路由 `adminOnly` 只负责界面拦截；指标接口在服务端 `requireAdmin()`，401 清理页面状态并回登录，403 清空指标并拒绝刷新 |
 | `/services/:code/help` | 从门厅第二屏的「?」打开独立帮助页，可返回服务列表。管理员在 `/admin` 的「服务帮助」面板配置 | 直达请求按服务可见性与帮助开关复核 |
 | `/write` | 独立 ADMIN 路由（A3）；发布无标题 `THOUGHT` 到 `posts` 表，可上传最多 9 张图片并关联到 `post_images`；桌面与手机分别挂载，手机优先 | 图片上传沿用 ADMIN 上传接口（JPEG/PNG/WebP、单张 ≤5MB）；匿名公开范围遵循 D024 |
 | 未匹配路由 | 重定向到 `/` | 当前路由以 `frontend/src/router/index.js` 为准 |

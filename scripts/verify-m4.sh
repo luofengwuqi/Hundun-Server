@@ -139,12 +139,12 @@ check "A07 Guest 只看到 O 类"            "O1,O2"          "$(svc "$TOKEN_GUE
 check "A08 Friend 看到 F 类"             "F1,F2"          "$(svc "$TOKEN_FRIEND")"
 check "Engineer 看到 S 类"               "S1"             "$(svc "$TOKEN_ENGINEER")"
 check "A01 Friend+Engineer 取并集"       "F1,F2,S1"       "$(svc "$TOKEN_MIX")"
-check "Admin 看到 A/S/O/F 全部"          "A1,A2,A3,F1,F2,O1,O2,S1" "$(svc "$TOKEN_ADMIN")"
+check "Admin 看到 A/S/O/F 全部"          "A1,A2,A3,A6,F1,F2,O1,O2,S1" "$(svc "$TOKEN_ADMIN")"
 
 # ---------- 跳转字段与排序（在改动授权前验） ----------
 svc "$TOKEN_ADMIN" >/dev/null
 ORDER=$({ grep -o '"sortOrder":[0-9]*' "$BODY" || true; } | sed 's/.*://' | paste -sd, -)
-check "初始清单先列可用服务，各状态组内按 sortOrder 升序" "20,25,10,30,40,50,60,70" "$ORDER"
+check "初始清单先列可用服务，各状态组内按 sortOrder 升序" "20,25,35,10,30,40,50,60,70" "$ORDER"
 A2URL=$({ grep -o '"code":"A2"[^}]*' "$BODY" || true; } | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')
 check "A2 管理入口是站内路由 /admin"     "/admin"         "$A2URL"
 s=$(req GET /api/services); check "未登录请求服务列表 → 401" "401" "$s"
@@ -157,13 +157,16 @@ check "A11 Friend 单独关闭 F2 后不可见"  "F1"             "$(svc "$TOKEN
 GRANT guest A1 1
 check "非 Admin 个人开通 A 类也不可见"   "F1,O1,O2"       "$(svc "$TOKEN_GUEST")"
 GRANT admin S1 0
-check "Admin 单独关闭 S1 后不可见"       "A1,A2,A3,F1,F2,O1,O2" "$(svc "$TOKEN_ADMIN")"
+check "Admin 单独关闭 S1 后不可见"       "A1,A2,A3,A6,F1,F2,O1,O2" "$(svc "$TOKEN_ADMIN")"
 
 # ---------- entry 接口（D018 / A02 / A18） ----------
 en() { req GET "/api/services/$1/entry" '' "$2"; }
 code=$(en A2 "$TOKEN_ADMIN"); check "D018 Admin 取 A2 入口 → 200" "200" "$code"
 URL=$(json_field "$(body)" url); check "D018 A2 入口地址" "/admin" "$URL"
 TYPE=$(json_field "$(body)" entryType); check "A2 入口类型" "INTERNAL" "$TYPE"
+code=$(en A6 "$TOKEN_ADMIN"); check "A6 管理员取主机监控入口 → 200" "200" "$code"
+URL=$(json_field "$(body)" url); check "A6 主机监控是站内路由" "/admin/host-monitor" "$URL"
+code=$(en A6 "$TOKEN_GUEST"); check "A6 普通用户取主机监控入口 → 403" "403" "$code"
 if grep -q '"name"\|"description"\|"status"\|"category"\|"sortOrder"' "$BODY"; then
   FAIL=$((FAIL + 1)); printf 'FAIL  D018 入口响应泄露服务详情\n        body=%s\n' "$(body)" >>"$OUT"
 else

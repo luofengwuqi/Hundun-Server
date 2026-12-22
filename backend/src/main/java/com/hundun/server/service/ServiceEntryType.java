@@ -16,7 +16,7 @@ public enum ServiceEntryType {
     }
 
     public static boolean isAdminRoute(String url) {
-        return "/admin".equals(url) || "/write".equals(url);
+        return "/admin".equals(url) || "/write".equals(url) || "/admin/host-monitor".equals(url);
     }
 
     public String requireUrl(String value, String category) {
@@ -34,7 +34,7 @@ public enum ServiceEntryType {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "请选择已注册的站内服务路由");
         }
         if (!"A".equals(category)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "管理与发布路由仅适用于 A 类服务");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "管理员路由仅适用于 A 类服务");
         }
         return url;
     }

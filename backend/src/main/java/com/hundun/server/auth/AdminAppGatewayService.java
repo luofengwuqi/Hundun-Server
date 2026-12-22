@@ -39,13 +39,13 @@ public class AdminAppGatewayService {
     public static final String COOKIE_PATH = "/admin/apps";
 
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Duration GATEWAY_TTL = SessionService.SESSION_TTL;
 
     private final StringRedisTemplate redis;
     private final SessionService sessionService;
     private final UserMapper userMapper;
     private final IdentityMapper identityMapper;
     private final AppProperties properties;
+    private final Duration idleTimeout;
 
     public AdminAppGatewayService(StringRedisTemplate redis,
                                   SessionService sessionService,
@@ -57,6 +57,7 @@ public class AdminAppGatewayService {
         this.userMapper = userMapper;
         this.identityMapper = identityMapper;
         this.properties = properties;
+        this.idleTimeout = Duration.ofMinutes(properties.getSession().getAdminAppIdleMinutes());
     }
 
     /**
@@ -78,7 +79,7 @@ public class AdminAppGatewayService {
 
         String cookieValue = randomToken();
         String binding = userId + ":" + sha256(bearerToken);
-        redis.opsForValue().set(keyFor(cookieValue), binding, GATEWAY_TTL);
+        redis.opsForValue().set(keyFor(cookieValue), binding, idleTimeout);
         return cookieValue;
     }
 
@@ -186,7 +187,7 @@ public class AdminAppGatewayService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
-        redis.expire(gatewayKey, GATEWAY_TTL);
+        redis.expire(gatewayKey, idleTimeout);
         return userId;
     }
 

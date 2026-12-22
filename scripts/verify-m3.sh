@@ -7,6 +7,12 @@ cd "$(dirname "$0")/.."   # 仓库根，便于读 .env.local
 set -a && . ./.env.local && set +a
 
 BASE=${BASE:-http://127.0.0.1:5757}
+SESSION_IDLE_MINUTES=${SESSION_IDLE_MINUTES:-10080}
+if [[ ! $SESSION_IDLE_MINUTES =~ ^[0-9]+$ ]] || (( 10#$SESSION_IDLE_MINUTES < 1 )); then
+  printf 'SESSION_IDLE_MINUTES 必须是正整数。\n' >&2
+  exit 1
+fi
+EXPECTED_SESSION_TTL=$((10#$SESSION_IDLE_MINUTES * 60))
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hundun-m3.XXXXXXXX")
 RUN="m3test${WORK_DIR##*.}"
 RUN=${RUN,,}
@@ -82,6 +88,18 @@ check() { # check <描述> <期望状态> <实际状态> <响应体> [须含文�
     FAIL=$((FAIL + 1)); printf 'FAIL  %s\n      响应缺少「%s」；body=%s\n' "$desc" "$needle" "$text" >>"$OUT"; return
   fi
   PASS=$((PASS + 1)); printf 'PASS  %s\n' "$desc" >>"$OUT"
+}
+
+check_session_ttl() {
+  local description=$1 key=$2 ttl
+  ttl=$(redis_cmd ttl "$key")
+  if [[ $ttl =~ ^[0-9]+$ ]] && (( ttl >= EXPECTED_SESSION_TTL - 10 && ttl <= EXPECTED_SESSION_TTL )); then
+    PASS=$((PASS + 1))
+    printf 'PASS  %s（实测 %ss）\n' "$description" "$ttl" >>"$OUT"
+  else
+    FAIL=$((FAIL + 1))
+    printf 'FAIL  %s（期望约 %ss，实测 %ss）\n' "$description" "$EXPECTED_SESSION_TTL" "$ttl" >>"$OUT"
+  fi
 }
 
 note() { printf -- '- %s\n' "$1" >>"$OUT"; }
@@ -184,16 +202,16 @@ sql "UPDATE users SET status = 1 WHERE username = '$U1'"
 s=$(req GET /api/me '' "$TOKEN"); check "禁用即吊销会话：恢复启用后旧 token 仍 → 401" 401 "$s" "$(body)" '未登录'
 check "Redis token:{id} 已删除（实库）" 200 "200" "ttl=$(redis_cmd ttl "token:$(sql "SELECT id FROM users WHERE username = '$U1'")")" 'ttl=-2'
 
-# 会话 30 分钟滑动续期
+# 签发与续期应用同一空闲配置
 s=$(req POST /api/auth/login/username "{\"username\":\"$U1\",\"password\":\"secret6\"}")
 check "重新登录签发新会话" 200 "$s" "$(body)" '"token"'
-TTL=$(redis_cmd ttl "token:$(sql "SELECT id FROM users WHERE username = '$U1'")")
-note "会话 token:{id} TTL=${TTL}s（30 分钟滑动窗口）"
-if [ "$TTL" -ge 1790 ] && [ "$TTL" -le 1800 ]; then
-  PASS=$((PASS + 1)); printf 'PASS  会话 TTL 落在 1800s 滑动窗口内（实测 %s）\n' "$TTL" >>"$OUT"
-else
-  FAIL=$((FAIL + 1)); printf 'FAIL  会话 TTL 落在 1800s 滑动窗口内\n      实测 %s\n' "$TTL" >>"$OUT"
-fi
+TOKEN=$(json_field "$(body)" token)
+SESSION_KEY="token:$(sql "SELECT id FROM users WHERE username = '$U1'")"
+check_session_ttl "登录时设置会话空闲期限" "$SESSION_KEY"
+redis_cmd expire "$SESSION_KEY" 30 >/dev/null
+s=$(req GET /api/me '' "$TOKEN")
+check "到期前仍可访问个人资料" 200 "$s" "$(body)" "$U1"
+check_session_ttl "受保护请求续期至配置的空闲期限" "$SESSION_KEY"
 
 # ---------- 7. 限流 ----------
 note "等待 60 秒，让之前登录的 IP 与账号限流窗口自然到期"

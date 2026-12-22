@@ -45,7 +45,10 @@ app:
   jwt:
     # 至少 32 字节；仅从此处读取，不写默认值
     secret: ${JWT_SECRET}
-    expiration-hours: 24
+    expiration-hours: ${JWT_EXPIRATION_HOURS:720}
+  session:
+    idle-minutes: ${SESSION_IDLE_MINUTES:10080}
+    admin-app-idle-minutes: ${ADMIN_APP_SESSION_IDLE_MINUTES:30}
   # 配图上传：落盘目录、对外前缀、单文件上限（IMPLEMENTATION §4 / D023）
   upload:
     dir: ${UPLOAD_DIR:./data/uploads}

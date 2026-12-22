@@ -153,11 +153,12 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 
 ## 5. 鉴权与会话
 
-1. 登录成功签发 JWT（HS256，载荷含 `id`、用户名 `sub` 与每次签发独立的随机 `jti`，JWT 有效期按当前配置为 24h）。`jti` 避免同一秒重复登录生成相同票据，验签兼容历史无 `jti` 票据。
-2. 同时写 Redis `token:{id}` = 完整 token，TTL 30 分钟。受保护请求以 Lua 原子比对当前票据并续期，实际会话受 Redis TTL 限制。
+1. 登录成功签发 JWT，载荷含 `id`、用户名 `sub` 与独立的随机 `jti`。绝对期限由 `JWT_EXPIRATION_HOURS` 配置，默认 720 小时（30 天）。已签发票据按自己的 `exp` 到期，重新登录后按新配置签发。`jti` 区分同一秒内的重复登录，验签兼容历史无 `jti` 票据。
+2. 同时向 Redis `token:{id}` 写入当前 JWT，空闲期限由 `SESSION_IDLE_MINUTES` 配置，默认 10080 分钟（7 天）。受保护请求以 Lua 原子比对当前票据并续期。每个账号只保留最近一次登录的票据，JWT 和 Redis 任一先到期都结束会话。
 3. 请求进入 Filter：取 `Authorization: Bearer <token>` → 验签 → 比对 Redis → 查库确认用户存在且未禁用 → 身份实时查库写入 ThreadLocal。
 4. 登出 / 禁用 / 删号：删除 `token:{id}`，会话立即失效。
 5. 当前 Filter 在 Redis / 会话校验异常时拒绝所有受保护 API 请求；健康检查、能力查询、认证接口、公开关于页以及公开帖子读取不要求会话。Redis 不可用行为仍须纳入上线验收。
+6. `/admin` 复用主站会话。`/admin/apps` 的网关 Cookie 对应独立的 Redis 绑定，空闲期限由 `ADMIN_APP_SESSION_IDLE_MINUTES` 配置，默认 30 分钟。网关请求继续核验绑定的主站票据和实时管理员身份。
 
 ## 6. 身份与可见性
 

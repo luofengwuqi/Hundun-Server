@@ -28,6 +28,8 @@
 
 生产数据库连接默认要求 MySQL TLS 证书与主机名校验。无 TLS 的本地开发库需显式设置 `DB_SSL_MODE=DISABLED`；生产不得使用此值。根 `.env.example` 列出项目自定义环境变量，框架通用覆盖项及实际默认值以 `application.yml` 为准。
 
+主站会话的空闲期限用 `SESSION_IDLE_MINUTES`（默认 10080 分钟），绝对期限用 `JWT_EXPIRATION_HOURS`（默认 720 小时）。独立管理应用网关的空闲期限用 `ADMIN_APP_SESSION_IDLE_MINUTES`（默认 30 分钟）。配置更改在后端重启时生效。仍有效的旧会话完成一次受保护请求后按新空闲窗口续期，重新登录后取得按新绝对期限签发的票据。
+
 ## 启动
 
 ```sh
@@ -56,7 +58,7 @@ mvn -q -f backend/pom.xml spring-boot:run -DskipTests \
 | `curl -s http://localhost:5577/api/health` | 经 Vite 代理的链路 | 已通过（同上） |
 | `curl -s http://localhost:5757/api/me` | 未带会话请求受保护接口 | 已通过（HTTP 401「未登录或会话已失效」） |
 | `curl -s http://localhost:5757/api/services` | 服务列表接口（未带会话） | 已通过（HTTP 401） |
-| `BASE=http://127.0.0.1:5757 ./scripts/verify-m3.sh` | M3 注册/登录/会话/验证码/限流实测 | 已通过（2026-12-04，PASS=36 FAIL=0，见下） |
+| `BASE=http://127.0.0.1:5757 ./scripts/verify-m3.sh` | M3 注册/登录/会话/验证码/限流实测 | 2026-12-22 在隔离后端、MySQL 和 Redis 上通过，PASS=48 FAIL=0 |
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m4.sh` | M4 服务可见性与 D018 entry 接口实测 | 已通过（2026-12-04，PASS=25 FAIL=0） |
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m7.sh` | 管理端 HTTP 实测 | 历史通过（2026-12-11，PASS=42 FAIL=0）；修订后待真实环境回归 |
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m8.sh` | 内容与上传 HTTP 实测 | 历史通过（2026-12-11，PASS=29 FAIL=0）；修订后待真实环境回归 |

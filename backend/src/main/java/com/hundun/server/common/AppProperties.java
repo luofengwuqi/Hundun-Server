@@ -28,6 +28,9 @@ public class AppProperties {
     private Jwt jwt = new Jwt();
 
     @Valid
+    private Session session = new Session();
+
+    @Valid
     private Mail mail = new Mail();
 
     @Valid
@@ -41,7 +44,16 @@ public class AppProperties {
         private String secret;
 
         @Min(1)
-        private int expirationHours = 24;
+        private int expirationHours;
+    }
+
+    @Data
+    public static class Session {
+        @Min(1)
+        private int idleMinutes;
+
+        @Min(1)
+        private int adminAppIdleMinutes;
     }
 
     /** 邮件验证码为可选能力；SMTP 未配置时 M3 需优雅降级。 */

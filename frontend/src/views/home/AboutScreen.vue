@@ -16,6 +16,12 @@ const socials = ref([
     title: 'bilibili',
     href: 'https://space.bilibili.com/621178064',
   },
+  {
+    src: '/logos/email.svg',
+    alt: '邮箱',
+    title: 'luofengwuqi@gmail.com',
+    href: 'mailto:luofengwuqi@gmail.com',
+  },
 ])
 
 const stack = [
@@ -93,6 +99,10 @@ function useRemoteData(data) {
   }
 }
 
+function isExternalLink(href) {
+  return /^https?:\/\//i.test(href)
+}
+
 async function loadAbout() {
   if (loading.value) return
   loading.value = true
@@ -146,8 +156,8 @@ onMounted(loadAbout)
                 <a
                   class="socials__a"
                   :href="item.href"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  :target="isExternalLink(item.href) ? '_blank' : undefined"
+                  :rel="isExternalLink(item.href) ? 'noopener noreferrer' : undefined"
                   :title="item.title"
                   :aria-label="item.title"
                 >
@@ -416,7 +426,7 @@ onMounted(loadAbout)
   color: rgba(62, 46, 34, 0.72);
 }
 
-/* 三个链接不做滚动：只有三个，滚起来像在转圈 */
+/* 外链数量不多，不做滚动，避免像在转圈 */
 .socials {
   display: flex;
   flex-wrap: wrap;

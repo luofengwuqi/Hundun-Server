@@ -153,7 +153,7 @@ import AdminLoadError from './AdminLoadError.vue'
 const SECTIONS = [
   { kind: 'honors', label: '荣誉', hint: '按年份与内容展示在关于屏左栏' },
   { kind: 'works', label: '做过的事', hint: '作品列表，整条可点击跳转' },
-  { kind: 'socials', label: '在别处找到我', hint: '三个圆形图标链接，图标走本地 /logos/' },
+  { kind: 'socials', label: '在别处找到我', hint: '圆形图标链接，图标走本地 /logos/' },
 ]
 
 const rows = reactive({ honors: [], works: [], socials: [] })

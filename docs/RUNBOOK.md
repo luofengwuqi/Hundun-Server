@@ -83,7 +83,7 @@ cd frontend && npm run build && npm audit
 
 ## 安卓端构建与验证
 
-以下命令用于构建 `1.1.1`。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。
+以下命令用于构建 `1.1.2`。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。
 
 ```sh
 export ANDROID_HOME=/path/to/Android/Sdk
@@ -96,7 +96,7 @@ npm --prefix frontend run build
   android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-- 2026-12-23 在配置了 Android SDK 的本机环境中，36 项 JVM 单测通过，[lint 报告](../android/app/build/reports/lint-results-debug.html) 为 0 错误、31 警告。生成的 [Debug APK](../android/app/build/outputs/apk/debug/app-debug.apk) 通过签名校验，版本为 `1.1.1`（构建 4），`minSdk 29`、`targetSdk 36`。构建产物由 `.gitignore` 排除。
+- 2026-12-23 在配置了 Android SDK 的本机环境中，36 项 JVM 单测通过，[lint 报告](../android/app/build/reports/lint-results-debug.html) 为 0 错误、31 警告。生成的 [Debug APK](../android/app/build/outputs/apk/debug/app-debug.apk) 通过签名校验，版本为 `1.1.2`（构建 5），`minSdk 29`、`targetSdk 36`。构建产物由 `.gitignore` 排除。
 - 默认 Debug 入口是 `https://hundun.fashion/`。联调时先运行隔离站点，再用它的监听端口覆盖入口。本轮真实网页联调使用 `18090`。
 - 主站默认使用包内前端，动态数据走同源服务器。抽屉「刷新主站页面」重新加载当前来源，「切换到在线版」重新从服务器加载整个站点。包内入口缺失时自动走在线版。更新包内前端时提高 `android/version.properties` 的版本号并重新构建 APK。
 

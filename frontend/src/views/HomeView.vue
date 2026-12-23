@@ -1501,8 +1501,10 @@ onBeforeUnmount(() => {
   }
 
   .brand {
-    font-size: clamp(16px, 7vw, 22px);
-    letter-spacing: 0.26em;
+    inset: 42% 0 auto;
+    padding-inline: calc(4.5% + 0.52em) 4.5%;
+    font-size: clamp(8px, calc(var(--w0) * 0.056), 30px);
+    transform: translateY(-50%);
   }
 
   .greet {

@@ -469,14 +469,12 @@ onMounted(loadAbout)
 }
 
 @media (max-width: 900px) {
-  /* 窄屏落成一列：先看作品，再看荣誉与联系方式 */
   .cols {
     grid-template-columns: minmax(0, 1fr);
     gap: 26px;
   }
 
   .col--main {
-    order: -1;
     padding-left: 0;
     border-left: 0;
   }

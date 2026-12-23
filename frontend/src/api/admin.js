@@ -1,4 +1,5 @@
 import { request } from './http'
+import { timeoutSignal } from '@/utils/abort'
 export { uploadImage } from './uploads'
 
 /** 管理端接口（IMPLEMENTATION §4）。全部要求 ADMIN，403 表示没权限。 */
@@ -42,7 +43,7 @@ export function saveServiceHelpSettings(serviceId, enabled, file) {
   const body = new FormData()
   body.append('enabled', String(enabled))
   if (file) body.append('file', file)
-  return request(`/admin/service-help/${serviceId}`, { method: 'PUT', body, signal: AbortSignal.timeout(30000) })
+  return request(`/admin/service-help/${serviceId}`, { method: 'PUT', body, signal: timeoutSignal(30000) })
 }
 
 export function listInviteCodes(params) {
@@ -80,6 +81,6 @@ export function listLogs(params) {
 export function createAdminAppSession() {
   return request('/admin/apps/session', {
     method: 'POST',
-    signal: AbortSignal.timeout(10000),
+    signal: timeoutSignal(10000),
   })
 }

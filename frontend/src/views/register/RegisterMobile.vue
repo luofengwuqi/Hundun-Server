@@ -34,7 +34,10 @@ import SnowFall from '@/components/SnowFall.vue'
 .phone__slot {
   position: relative;
   z-index: 2;
-  padding: max(12svh, var(--safe-top)) max(24px, var(--safe-right)) max(48px, var(--safe-bottom)) max(24px, var(--safe-left));
+  padding: max(12vh, var(--safe-top)) max(24px, var(--safe-right))
+    max(48px, calc(var(--safe-bottom) + 24px)) max(24px, var(--safe-left));
+  padding: max(12svh, var(--safe-top)) max(24px, var(--safe-right))
+    max(48px, calc(var(--safe-bottom) + 24px)) max(24px, var(--safe-left));
 }
 
 </style>

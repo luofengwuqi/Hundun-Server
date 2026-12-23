@@ -520,7 +520,10 @@ onBeforeUnmount(() => {
   --rule: #b8372c;
   width: min(100%, 1180px);
   margin-inline: auto;
-  padding: clamp(18px, 3vw, 40px) clamp(16px, 4vw, 44px) max(40px, var(--safe-bottom));
+  padding: max(clamp(18px, 3vw, 40px), var(--safe-top))
+    max(clamp(16px, 4vw, 44px), var(--safe-right))
+    max(40px, calc(var(--safe-bottom) + 24px))
+    max(clamp(16px, 4vw, 44px), var(--safe-left));
   color: var(--ink);
 }
 
@@ -1126,6 +1129,12 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 620px) {
+  .monitor__back,
+  .monitor__action,
+  .monitor__panel-link {
+    min-height: var(--touch-target);
+  }
+
   .monitor__grid {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -6,6 +6,9 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 // 开发端口 5577、后端 5757，见 docs/IMPLEMENTATION.md 第 1 节。
 export default defineConfig({
+  build: {
+    target: 'chrome88',
+  },
   plugins: [
     vue(),
     // 管理端照搬老项目的 Element Plus 写法（<el-table> 直接用），组件按需引入，不整包注册

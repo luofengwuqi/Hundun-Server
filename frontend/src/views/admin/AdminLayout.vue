@@ -53,6 +53,7 @@ function lazyPanel(loader) {
   display: grid;
   grid-template-columns: clamp(234px, 23vw, 300px) minmax(0, 1fr);
   gap: var(--layout-gap);
+  min-height: 100vh;
   min-height: 100svh;
   padding: max(var(--layout-gap), var(--safe-top)) max(var(--layout-gap), var(--safe-right))
     max(var(--layout-gap), var(--safe-bottom)) max(var(--layout-gap), var(--safe-left));
@@ -67,6 +68,7 @@ function lazyPanel(loader) {
 
 .el-aside {
   width: 100%;
+  height: calc(100vh - 2 * var(--layout-gap));
   height: calc(100svh - 2 * var(--layout-gap));
   position: sticky;
   top: var(--layout-gap);
@@ -102,10 +104,21 @@ function lazyPanel(loader) {
   .el-aside {
     position: static;
     height: auto;
+    overflow: visible;
   }
 
   .el-header {
-    --el-header-height: 48px;
+    --el-header-height: 44px;
+    min-height: 44px;
+    padding-inline: var(--sp-4);
+  }
+
+  .el-header h1 {
+    font-size: 18px;
+  }
+
+  .el-main {
+    padding-bottom: max(var(--sp-6), calc(var(--safe-bottom) + var(--sp-3)));
   }
 }
 

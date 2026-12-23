@@ -78,10 +78,11 @@ onMounted(() => heading.value?.focus())
   grid-template-rows: auto minmax(220px, 1fr);
   gap: var(--sp-4);
   width: min(100%, 1024px);
+  height: 100vh;
   height: 100dvh;
   margin-inline: auto;
   padding: max(var(--sp-3), var(--safe-top)) max(clamp(16px, 4vw, 48px), var(--safe-right))
-    max(var(--sp-4), var(--safe-bottom)) max(clamp(16px, 4vw, 48px), var(--safe-left));
+    max(var(--sp-4), calc(var(--safe-bottom) + var(--sp-3))) max(clamp(16px, 4vw, 48px), var(--safe-left));
 }
 
 .service-help__header {

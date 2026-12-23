@@ -1,4 +1,5 @@
 import { apiBase } from '@/config'
+import { timeoutSignal } from '@/utils/abort'
 import { getToken } from './session'
 
 /** 会话失效事件：带 token 的请求被后端拒绝（401）时发出，由 auth store 统一处理。 */
@@ -52,7 +53,7 @@ export async function request(path, { method = 'GET', body, query, signal } = {}
       method,
       headers,
       body: isForm ? body : JSON.stringify(body),
-      signal: signal ?? (method === 'GET' ? AbortSignal.timeout(15000) : undefined),
+      signal: signal ?? (method === 'GET' ? timeoutSignal(15000) : undefined),
     })
     if (response.headers.get('content-type')?.includes('application/json')) {
       payload = await response.json().catch((error) => {

@@ -396,6 +396,10 @@ onMounted(() => SECTIONS.forEach((s) => load(s.kind)))
   margin-bottom: 14px;
 }
 
+.section-head > div {
+  min-width: 0;
+}
+
 .section-title {
   margin: 0 0 4px;
   font-size: 16px;
@@ -432,5 +436,20 @@ onMounted(() => SECTIONS.forEach((s) => load(s.kind)))
 
 .dialog-hint.inline {
   margin-left: 10px;
+}
+
+@media (max-width: 480px) {
+  .section {
+    padding: 14px 12px 16px;
+  }
+
+  .section-head {
+    gap: 10px;
+  }
+
+  .dialog-hint.inline {
+    display: block;
+    margin: 6px 0 0;
+  }
 }
 </style>

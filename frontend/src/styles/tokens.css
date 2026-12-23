@@ -61,3 +61,9 @@
   --dur-fast: 160ms;
   --dur-base: 260ms;
 }
+
+@media (max-width: 899px), (pointer: coarse) {
+  :root {
+    --touch-target: 48px;
+  }
+}

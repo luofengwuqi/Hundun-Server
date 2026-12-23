@@ -69,7 +69,8 @@ onMounted(open)
   place-items: center;
   min-height: 100vh;
   min-height: 100svh;
-  padding: var(--sp-6);
+  padding: max(var(--sp-6), var(--safe-top)) max(var(--sp-6), var(--safe-right))
+    max(var(--sp-6), calc(var(--safe-bottom) + var(--sp-3))) max(var(--sp-6), var(--safe-left));
   background:
     radial-gradient(circle at 18% 16%, rgba(195, 39, 43, 0.06), transparent 34%),
     var(--c-bg);
@@ -111,6 +112,7 @@ onMounted(open)
 
 .gateway__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: var(--sp-4);

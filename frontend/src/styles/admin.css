@@ -9,6 +9,7 @@
   display: flex;
   flex-direction: column;
   max-width: calc(100% - max(12px, var(--safe-left)) - max(12px, var(--safe-right)));
+  max-height: calc(100vh - max(16px, var(--safe-top)) - max(16px, var(--safe-bottom)));
   max-height: calc(100dvh - max(16px, var(--safe-top)) - max(16px, var(--safe-bottom)));
   margin: max(16px, var(--safe-top)) auto max(16px, var(--safe-bottom));
 }
@@ -24,13 +25,28 @@
   overflow-wrap: anywhere;
 }
 
+.el-message {
+  max-width: calc(100vw - 24px);
+}
+
+.el-message-box.admin-confirm {
+  width: min(420px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
+
 .admin :is(.el-scrollbar__wrap, .el-button, .el-checkbox, .el-radio, .el-switch):focus-visible,
 .admin-dialog :is(.el-button, .el-dialog__headerbtn):focus-visible {
   outline-offset: -2px;
 }
 
 .admin .el-table {
+  width: 100%;
   max-width: 100%;
+}
+
+.admin .el-table .el-scrollbar__wrap {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (max-width: 899px), (pointer: coarse) {
@@ -51,13 +67,35 @@
   }
 
   .admin .el-form--inline {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: var(--sp-3);
+    display: grid;
+    gap: var(--sp-3);
+    width: 100%;
   }
 
   .admin .el-form--inline .el-form-item {
+    display: flex;
+    width: 100%;
     margin-right: 0;
+    margin-bottom: 0;
+    max-width: 100%;
+  }
+
+  .admin .el-form--inline .el-form-item__label {
+    flex: none;
+    height: auto;
+    min-height: var(--touch-target);
+    align-items: center;
+  }
+
+  .admin .el-form--inline .el-form-item__content {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+
+  .admin .el-form--inline :is(.el-input, .el-select, .el-date-editor, .el-input-number) {
+    width: 100% !important;
     max-width: 100%;
   }
 
@@ -78,6 +116,33 @@
   }
 
   .admin-dialog .el-dialog__footer {
-    padding-top: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4) max(var(--sp-4), var(--safe-bottom));
+  }
+
+  .admin-dialog .el-dialog__header {
+    padding: var(--sp-4) var(--sp-6) var(--sp-2) var(--sp-4);
+  }
+
+  .admin-dialog .el-dialog__title {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .admin-dialog .el-dialog__body {
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .admin-dialog .el-form-item {
+    margin-bottom: var(--sp-4);
+  }
+
+  .admin-dialog .el-form-item__label {
+    height: auto;
+    line-height: 1.4;
+  }
+
+  .admin-dialog .el-input-number {
+    width: 100%;
+    max-width: 100%;
   }
 }

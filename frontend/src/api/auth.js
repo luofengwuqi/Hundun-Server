@@ -1,4 +1,5 @@
 import { request } from './http'
+import { timeoutSignal } from '@/utils/abort'
 
 export function register(payload) {
   return request('/auth/register', { method: 'POST', body: payload })
@@ -10,7 +11,7 @@ export function getMe() {
 
 /** 登出：尽力通知后端删除 Redis 会话；即使失败，本地也要清掉 token。 */
 export function logout() {
-  return request('/auth/logout', { method: 'POST', signal: AbortSignal.timeout(8000) })
+  return request('/auth/logout', { method: 'POST', signal: timeoutSignal(8000) })
 }
 
 export function loginWithUsername(payload) {

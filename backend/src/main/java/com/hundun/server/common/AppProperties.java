@@ -36,6 +36,9 @@ public class AppProperties {
     @Valid
     private Upload upload = new Upload();
 
+    @Valid
+    private AndroidUpdate androidUpdate = new AndroidUpdate();
+
     @Data
     public static class Jwt {
 
@@ -78,5 +81,12 @@ public class AppProperties {
         private String publicPrefix = "/uploads";
         @Min(1)
         private int maxMb = 5;
+    }
+
+    /** 安卓端更新发布目录：只读清单与 APK，不经过 UPLOAD_DIR 静态映射。 */
+    @Data
+    public static class AndroidUpdate {
+        @NotBlank(message = "ANDROID_UPDATE_DIR 不能为空")
+        private String dir = "./data/android-releases";
     }
 }

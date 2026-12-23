@@ -54,6 +54,9 @@ app:
     dir: ${UPLOAD_DIR:./data/uploads}
     public-prefix: ${UPLOAD_PUBLIC_PREFIX:/uploads}
     max-mb: ${UPLOAD_MAX_MB:5}
+  # 安卓端发布目录：latest.json + hundun-server-{versionCode}.apk，不对外暴露目录列表
+  android-update:
+    dir: ${ANDROID_UPDATE_DIR:./data/android-releases}
   # 邮件验证码为可选能力；不配置时 M3 需优雅降级（503「暂未开启」）
   mail:
     enabled: ${MAIL_ENABLED:false}

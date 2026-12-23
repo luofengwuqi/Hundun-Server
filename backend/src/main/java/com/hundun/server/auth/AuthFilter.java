@@ -21,6 +21,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * 会话鉴权 Filter（手写，不用 Spring Security 的鉴权链，IMPLEMENTATION §5）。
@@ -30,6 +31,7 @@ import java.util.List;
 public class AuthFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(AuthFilter.class);
+    private static final Pattern APP_DOWNLOAD_PATH = Pattern.compile("^/api/app/download/[1-9][0-9]{0,9}$");
 
     /** 免登录路径：健康检查、注册、三种登录、发验证码，以及碎碎念公开只读 GET。 */
     private static final List<String> PUBLIC_PATHS = List.of(
@@ -65,7 +67,7 @@ public class AuthFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (PUBLIC_PATHS.contains(path) || isPublicPostRead(request, path)) {
+        if (PUBLIC_PATHS.contains(path) || isPublicPostRead(request, path) || isPublicAppRead(request, path)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -99,6 +101,25 @@ public class AuthFilter extends OncePerRequestFilter {
         if (!"GET".equals(request.getMethod())) return false;
         if ("/api/posts".equals(path)) return true;
         return path.startsWith("/api/posts/") && path.length() > "/api/posts/".length();
+    }
+
+    /**
+     * 安卓端更新查询与 APK 下载只公开 GET：
+     * 查询为精确路径；下载仅接受无前导零的正整数版本号，不放宽到整个 /api/app 前缀。
+     */
+    static boolean isPublicAppRead(HttpServletRequest request, String path) {
+        return isPublicAppRead(request.getMethod(), path);
+    }
+
+    static boolean isPublicAppRead(String method, String path) {
+        if (!"GET".equals(method)) return false;
+        if ("/api/app/update".equals(path)) return true;
+        if (!APP_DOWNLOAD_PATH.matcher(path).matches()) return false;
+        try {
+            return Integer.parseInt(path.substring("/api/app/download/".length())) > 0;
+        } catch (NumberFormatException ex) {
+            return false;
+        }
     }
 
     /** 鉴权成功返回上下文；失败抛业务异常或其它异常，由调用方统一转 401。 */

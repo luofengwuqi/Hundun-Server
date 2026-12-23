@@ -18,8 +18,9 @@ MYSQL_DEFAULTS="$WORK_DIR/mysql.cnf"
 ADMIN="${RUN}_admin"
 TEST_USER="${RUN}_user"
 INV_USER="${RUN}_invitee"
+REJECTED_INV_USER="${RUN}_rejected"
 INVITE=''
-USERS="'$ADMIN','$TEST_USER','$INV_USER'"
+USERS="'$ADMIN','$TEST_USER','$INV_USER','$REJECTED_INV_USER'"
 OWNED_USER_IDS=0
 MYSQL_READY=0
 PASS=0
@@ -199,6 +200,23 @@ GOT=$(sql "SELECT type FROM identities WHERE user_id=$INV_ID")
 check_true "注册者拿到 FRIEND 身份" "$([ "$GOT" = "FRIEND" ] && echo 0 || echo 1)" "实际=$GOT"
 check_true "邀请码已用一次" "$([ "$(sql "SELECT used_count FROM invite_codes WHERE code='$INVITE'")" = "1" ] && echo 0 || echo 1)" ""
 
+INVITE_ID=$(sql "SELECT id FROM invite_codes WHERE code='$INVITE'")
+if ! [[ "$INVITE_ID" =~ ^[0-9]+$ ]]; then printf '无法确认邀请码 ID\n' >&2; exit 1; fi
+INVITE_PATH="/api/admin/invite-codes/$INVITE_ID"
+check "未登录删除邀请码 -> 401" 401 "$(req DELETE "$INVITE_PATH")"
+check "普通用户删除邀请码 -> 403" 403 "$(req DELETE "$INVITE_PATH" '' "$USER_TOKEN")"
+check "管理员删除已用邀请码 -> 200" 200 "$(req DELETE "$INVITE_PATH" '' "$ADMIN_TOKEN")"
+check "重复删除邀请码 -> 404" 404 "$(req DELETE "$INVITE_PATH" '' "$ADMIN_TOKEN")"
+check "删除后邀请码列表 -> 200" 200 "$(req GET /api/admin/invite-codes '' "$ADMIN_TOKEN")"
+check_true "已删除邀请码不再出现在列表" "$(if has "\"code\":\"$INVITE\""; then echo 1; else echo 0; fi)"
+check_true "邀请码使用记录仍保留" \
+  "$([ "$(sql "SELECT COUNT(*) FROM invite_uses WHERE invite_id=$INVITE_ID AND user_id=$INV_ID")" = "1" ] && echo 0 || echo 1)"
+check_true "原注册账号及身份仍保留" \
+  "$([ "$(sql "SELECT COUNT(*) FROM users u JOIN identities i ON i.user_id=u.id WHERE u.id=$INV_ID AND i.type='FRIEND'")" = "1" ] && echo 0 || echo 1)"
+register_user "$REJECTED_INV_USER" "$INVITE"
+check "已删除邀请码不能再注册 -> 409" 409 "$REGISTER_STATUS"
+check_true "拒绝理由为邀请码无效" "$(has_status '邀请码无效')"
+
 # ---------- 第五屏内容 ----------
 check "发公告（有标题）-> 200" 200 \
   "$(req POST /api/admin/posts '{"type":"ANNOUNCEMENT","title":"M7 验收公告","content":"测试正文","pinned":1}' "$ADMIN_TOKEN")"
@@ -226,7 +244,7 @@ check "改类型 -> 400" 400 "$(req PATCH "/api/admin/posts/$POST_ID" '{"type":"
 
 # ---------- 管理日志 ----------
 check "日志列表 -> 200" 200 "$(req GET '/api/admin/logs?page=1&size=50' '' "$ADMIN_TOKEN")"
-for action in USER_IDENTITIES SERVICE_GRANT INVITE_CREATE POST_CREATE POST_UPDATE; do
+for action in USER_IDENTITIES SERVICE_GRANT INVITE_CREATE INVITE_DELETE POST_CREATE POST_UPDATE; do
   check_true "日志记录了 $action" "$(has_status "\"$action\"")" ""
 done
 check_true "日志带操作人" "$(has_status "$ADMIN")" ""

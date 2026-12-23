@@ -15,6 +15,7 @@
           <el-option label="服务授权" value="SERVICE_GRANT" />
           <el-option label="服务帮助配置" value="SERVICE_HELP_UPDATE" />
           <el-option label="发邀请码" value="INVITE_CREATE" />
+          <el-option label="删除邀请码" value="INVITE_DELETE" />
           <el-option label="新建内容" value="POST_CREATE" />
           <el-option label="修改内容" value="POST_UPDATE" />
           <el-option label="删除内容" value="POST_DELETE" />

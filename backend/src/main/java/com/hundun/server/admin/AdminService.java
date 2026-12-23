@@ -559,6 +559,18 @@ public class AdminService {
                 expiresAt, actor.id(), invite.getCreatedAt());
     }
 
+    @Transactional
+    public void deleteInviteCode(CurrentUser.Context actor, long inviteId, String ip) {
+        InviteCode invite = inviteCodeMapper.lockById(inviteId);
+        if (invite == null || inviteCodeMapper.deleteById(inviteId) == 0) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "邀请码不存在");
+        }
+        int used = invite.getUsedCount() == null ? 0 : invite.getUsedCount();
+        int max = invite.getMaxUses() == null ? 1 : invite.getMaxUses();
+        writeLog(actor, "INVITE_DELETE", invite.getCode(),
+                "邀请码 #" + inviteId + " · 已用 " + used + "/" + max, ip);
+    }
+
     /* ---------- 管理日志 ---------- */
 
     public PageResult<AdminLogView> listLogs(int page, int size, String action) {

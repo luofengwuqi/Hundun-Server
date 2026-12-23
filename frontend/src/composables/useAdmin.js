@@ -41,6 +41,7 @@ const ACTION_LABELS = {
   SERVICE_GRANT: '服务授权',
   SERVICE_HELP_UPDATE: '服务帮助配置',
   INVITE_CREATE: '发邀请码',
+  INVITE_DELETE: '删除邀请码',
   POST_CREATE: '新建内容',
   POST_UPDATE: '修改内容',
   POST_DELETE: '删除内容',

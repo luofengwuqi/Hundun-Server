@@ -138,6 +138,7 @@ HundunServer/
 | GET | `/api/admin/host-monitor` | ADMIN | 固定读取本机 Netdata 的 CPU、内存、根分区、磁盘 I/O、网络、负载、Swap 与运行时长；返回原始采样值及时间戳，单次采集 3 秒超时、缓存 5 秒，失败 503，不缓存响应 |
 | POST | `/api/admin/invite-codes` | ADMIN | `{presetIdentities,maxUses,expiresAt}` |
 | GET | `/api/admin/invite-codes` | ADMIN | 分页邀请码列表及使用情况 |
+| DELETE | `/api/admin/invite-codes/{id}` | ADMIN | 删除邀请码并记录 `INVITE_DELETE`；码不存在时返回 404。删除后立即失效，保留已注册账号、身份和历史使用记录 |
 | GET | `/api/admin/logs` | ADMIN | 分页管理审计记录 |
 | GET | `/api/admin/posts` | ADMIN | `?type&status&page&size`；含草稿 |
 | POST | `/api/admin/posts` | ADMIN | `{type,title?,content,coverUrl?,imageUrls?,pinned?,status?,publishedAt?}`；碎碎念可纯图片发布，最多 9 张 |

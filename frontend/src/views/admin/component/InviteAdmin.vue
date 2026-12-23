@@ -54,7 +54,7 @@
     <el-card class="code-list" shadow="never">
       <template #header>已发出的邀请码</template>
       <AdminLoadError :message="listError" @retry="loadCodes" />
-      <el-table :data="codes" v-loading="listLoading" empty-text="暂无邀请码" scrollbar-always-on :scrollbar-tabindex="0" size="small" border>
+      <el-table :data="codes.items" row-key="id" v-loading="listLoading" empty-text="暂无邀请码" scrollbar-always-on :scrollbar-tabindex="0" size="small" border>
         <el-table-column prop="code" label="邀请码" width="140" />
         <el-table-column prop="presetIdentities" label="预设身份" min-width="160" />
         <el-table-column label="已用 / 上限" width="120">
@@ -63,18 +63,44 @@
         <el-table-column label="过期" width="130">
           <template #default="{ row }">{{ row.expiresAt ? row.expiresAt.slice(0, 10) : '永久' }}</template>
         </el-table-column>
+        <el-table-column label="操作" width="90" fixed="right" align="center">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="danger"
+              :loading="deletingId === row.id"
+              :disabled="deletingId !== null || listLoading"
+              @click="removeCode(row)"
+            >
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
       </el-table>
+      <el-pagination
+        v-if="codes.total > PAGE_SIZE || page > 1"
+        class="code-pagination"
+        small
+        layout="prev, pager, next"
+        :current-page="page"
+        :page-size="PAGE_SIZE"
+        :total="codes.total"
+        :disabled="listLoading || deletingId !== null"
+        @current-change="loadCodes"
+      />
     </el-card>
   </div>
 </template>
 
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { createInviteCode, listInviteCodes } from '@/api/admin'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { createInviteCode, deleteInviteCode, listInviteCodes } from '@/api/admin'
 import { useAdminQuery } from '@/composables/useAdminQuery'
 import AdminLoadError from './AdminLoadError.vue'
 
 const HOLD_DURATION = 800
+const PAGE_SIZE = 20
 const presetIdentities = ref(['GUEST'])
 const maxUses = ref(1)
 const expiresAt = ref('')
@@ -84,13 +110,20 @@ const chargeProgress = ref(0)
 const generating = ref(false)
 const inviteCode = ref('')
 const generationError = ref('')
+const deletingId = ref(null)
+const page = ref(1)
 let frame = 0
 
-const { data: codes, loading: listLoading, error: listError, load: loadCodes } = useAdminQuery(
-  async () => (await listInviteCodes({ page: 1, size: 20 })).items,
-  [],
+const { data: codes, loading: listLoading, error: listError, load: loadPage } = useAdminQuery(
+  (currentPage) => listInviteCodes({ page: currentPage, size: PAGE_SIZE }),
+  { items: [], total: 0 },
   '暂时取不到邀请码列表。',
 )
+
+function loadCodes(currentPage = page.value) {
+  page.value = currentPage
+  return loadPage(currentPage)
+}
 
 function startCharge(event) {
   if (!event.isPrimary || event.button !== 0 || isPressing.value || generating.value) return
@@ -135,12 +168,38 @@ async function generate() {
     })
     if (!result?.code) throw new Error('没有收到邀请码，请先刷新下方列表核对。')
     inviteCode.value = result.code
-    await loadCodes()
+    await loadCodes(1)
   } catch (error) {
     generationError.value = error.message || '生成失败，请重试。'
   } finally {
     chargeProgress.value = 0
     generating.value = false
+  }
+}
+
+async function removeCode(row) {
+  if (deletingId.value !== null) return
+  deletingId.value = row.id
+  try {
+    await ElMessageBox.confirm(`删除「${row.code}」后，该邀请码立即失效，已注册账号和使用记录会保留。`, '删除邀请码', {
+      customClass: 'admin-confirm',
+      type: 'warning',
+      confirmButtonType: 'danger',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      autofocus: false,
+      showClose: false,
+      closeOnClickModal: false,
+    })
+    await deleteInviteCode(row.id)
+    if (inviteCode.value === row.code) inviteCode.value = ''
+    ElMessage.success('已删除邀请码')
+    const lastPage = Math.max(1, Math.ceil((codes.value.total - 1) / PAGE_SIZE))
+    await loadCodes(Math.min(page.value, lastPage))
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '没能删除邀请码，请重试。')
+  } finally {
+    deletingId.value = null
   }
 }
 
@@ -252,6 +311,11 @@ button.charge-button.pressing {
 .code-list {
   min-width: 0;
   border-radius: var(--r-card);
+}
+
+.code-pagination {
+  justify-content: center;
+  margin-top: var(--sp-3);
 }
 
 @media (max-width: 899px) {

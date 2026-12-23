@@ -147,6 +147,13 @@ public class AdminController {
         return ApiResponse.ok(adminService.createInviteCode(actor, request, requestUtil.clientIp(http)));
     }
 
+    @DeleteMapping("/invite-codes/{id}")
+    public ApiResponse<Void> deleteInviteCode(@PathVariable long id, HttpServletRequest http) {
+        CurrentUser.Context actor = CurrentUser.requireAdmin();
+        adminService.deleteInviteCode(actor, id, requestUtil.clientIp(http));
+        return ApiResponse.ok();
+    }
+
     @GetMapping("/logs")
     public ApiResponse<PageResult<AdminLogView>> logs(@RequestParam(defaultValue = "1") int page,
                                                       @RequestParam(defaultValue = "20") int size,

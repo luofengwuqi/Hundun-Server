@@ -69,6 +69,10 @@ export function createInviteCode(body) {
   return request('/admin/invite-codes', { method: 'POST', body })
 }
 
+export function deleteInviteCode(id) {
+  return request(`/admin/invite-codes/${id}`, { method: 'DELETE' })
+}
+
 export function listPosts(params) {
   return request('/admin/posts', { query: params })
 }

@@ -1,7 +1,7 @@
 # 实施规格（给编码助手）
 
-版本：v0.2
-更新日期：2026-12-18
+版本：v0.3
+更新日期：2026-12-22
 适用基准：开发书 v0.2、决策台账 v0.2、AGENTS.md v0.1（原设计规范已于 2026-12-09 作废，见 D019）
 状态：实现期；本文件区分产品约定、代码现状与未决差异。实际代码及迁移脚本为实现事实，产品行为冲突须回到 `DECISIONS.md` 裁决。
 本文维护：技术栈、现行数据结构入口、API 契约、鉴权与会话行为、前端路由现状、实现进度。
@@ -21,6 +21,7 @@
 | 缓存 | Redis | 运行版本未记录 | 会话、验证码、限流计数 |
 | 前端 | Vue + Vite | 3.5 / 7 | Composition API，JavaScript |
 | 状态/路由 | Pinia / Vue Router | 3 / 4 | |
+| 安卓壳 | Kotlin + Android WebView | Kotlin 2.2.20 / AGP 8.13.2 / Gradle 8.14.3 | 应用 ID `com.hundun.server.android`；`minSdk 29`、`compileSdk/targetSdk 36`；规格与验证见 `ANDROID_APP.md` |
 | 包管理 | Maven / npm | — | 前端使用 `package-lock.json`，不是 pnpm |
 | 端口 | 后端 5757 / 前端 5577 | — | 与设计一致 |
 
@@ -30,18 +31,22 @@
 HundunServer/
 ├── backend/
 │   ├── pom.xml
-│   └── src/main/
-│       ├── java/com/hundun/server/
-│       │   ├── common/         # 统一响应、异常、工具、配置
-│       │   ├── auth/           # 注册、登录、验证码、会话 Filter
-│       │   ├── user/           # 用户与身份
-│       │   ├── service/        # 服务目录与可见性
-│       │   ├── post/           # F06 公告 / 碎碎念 / 日志
-│       │   ├── about/          # 关于页读取与管理接口、数据模型
-│       │   └── admin/          # 用户管理、邀请码、服务、内容、上传
-│       └── resources/
-│           ├── application.yml
-│           └── db/             # schema.sql、seed.sql、旧迁移脚本
+│   └── src/
+│       ├── main/
+│       │   ├── java/com/hundun/server/
+│       │   │   ├── common/     # 统一响应、异常、工具、配置
+│       │   │   ├── auth/       # 注册、登录、验证码、会话 Filter
+│       │   │   ├── user/       # 用户与身份
+│       │   │   ├── service/    # 服务目录与可见性
+│       │   │   ├── post/       # F06 公告 / 碎碎念 / 日志
+│       │   │   ├── about/      # 关于页读取与管理接口、数据模型
+│       │   │   ├── appupdate/  # 安卓端公开更新查询与 APK 下载
+│       │   │   └── admin/      # 用户管理、邀请码、服务、内容、上传
+│       │   └── resources/
+│       │       ├── application.yml
+│       │       └── db/         # schema.sql、seed.sql、旧迁移脚本
+│       └── test/java/com/hundun/server/ # 后端测试（appupdate、auth）
+├── android/                    # Kotlin + WebView 安卓壳工程与测试
 ├── frontend/
 │   ├── package.json
 │   └── src/                    # Vue 应用（门厅、登录注册、A2 管理端）
@@ -101,6 +106,8 @@ HundunServer/
 | --- | --- | --- | --- |
 | GET | `/api/health` | 公开 | 健康检查 |
 | GET | `/api/capabilities` | 公开 | 返回 `smtp` 能力状态 |
+| GET | `/api/app/update` | 公开（仅 GET） | 无发布包返回 `data:null`；合法发布返回 `versionCode`、`versionName`、`minSupportedVersionCode`、`sha256`、`sizeBytes`、`apkUrl`、`notes`；清单/APK 非法返回 503 |
+| GET | `/api/app/download/{versionCode}` | 公开（仅 GET、正整数版本） | 返回 APK 二进制流，`Content-Type: application/vnd.android.package-archive`；缺失版本返回 404；只公开无前导零的正整数路径 |
 | POST | `/api/auth/register` | 公开 | `{username,email,password,inviteCode?}` → `{token,user}` |
 | POST | `/api/auth/login/username` | 公开 | `{username,password}` → `{token,user}` |
 | POST | `/api/auth/login/phone` | 公开 | `{phone,password}` → `{token,user}`；手机号登录已实现，但不是已确认的一期登录产品规则 |
@@ -138,6 +145,8 @@ HundunServer/
 | PUT | `/api/admin/about/{kind}/{id}` | ADMIN | 更新指定记录；当前实现仅更新非空字段 |
 | PATCH | `/api/admin/about/{kind}/{id}` | ADMIN | 当前 DTO 用于调整排序与显示状态 |
 | DELETE | `/api/admin/about/{kind}/{id}` | ADMIN | 删除指定记录 |
+
+安卓更新接口只对 `GET /api/app/update` 与 `GET /api/app/download/{1..2147483647}` 精确放行，其他方法、路径、带前导零或非法版本号不进入公开白名单（未登录时由 `AuthFilter` 返回 401；已登录后由控制器按 404 处理）。`ANDROID_UPDATE_DIR` 默认 `./data/android-releases`，目录内为 `latest.json` 与 `hundun-server-<versionCode>.apk`；`latest.json` 不写 `apkUrl`，由后端生成，文件缺失/大小或哈希不符/符号链接返回 503。该能力不新增数据库迁移、不新增后台发布页面，发布目录不映射到 `/uploads`。
 
 F06 字段校验：`type` 必须在枚举内；公告与日志缺 `title` → 400；碎碎念带 `title` → 400（不接受空标题的"隐形公告"），正文可为空但必须附图；碎碎念最多 9 张图；
 `pinned=1` 只对公告生效，其余类型写入即 400，避免出现散落在别处的置顶。
@@ -230,10 +239,11 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 | M8 | F06 后端 posts / about / 上传 | 接口与迁移代码已存在；HTTP 历史证据见 `ACCEPTANCE.md`，浏览器联调仍需验收 |
 | M9 | F06 前端关于页、内容屏、管理端与 A3 `/write` | 页面代码已存在；真实数据浏览器显示及契约冲突仍需验收 / 裁决 |
 | M10 | 生产部署 | 未完成；未见 Docker / Nginx 配置与生产验收证据 |
+| M11 | 安卓壳、手机前端适配与更新服务 | 2026-12-22 上线生产门厅与更新 API。2026-12-23 构建本地 Debug `1.1.0`（构建 3），默认加载包内 Vue 前端，动态请求走生产站点。36 项安卓单测、断网启动、在线回退和新增交互的模拟器验证见 [安卓开发交接](ANDROID_APP.md) §9.2。正式发布签名、生产 APK 发布、一加十二真机与真实账号生产回归待完成。 |
 
 ## 11. 当前配置入口
 
-配置事实以 `backend/src/main/resources/application.yml`、`AppProperties.java` 与 `.env.example` 为准。根 `.env.example` 已列出数据库 TLS、可信代理、邮件开关及上传变量，Spring 通用覆盖项仍以框架配置规则为准。
+配置事实以 `backend/src/main/resources/application.yml`、`AppProperties.java` 与 `.env.example` 为准。根 `.env.example` 已列出数据库 TLS、可信代理、邮件开关、上传变量与安卓更新目录，Spring 通用覆盖项仍以框架配置规则为准。
 
 | 变量 | 当前代码行为 | 备注 |
 | --- | --- | --- |
@@ -247,6 +257,7 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 | `UPLOAD_DIR` | 默认 `./data/uploads` | 生产必须配置为持久化目录 |
 | `UPLOAD_PUBLIC_PREFIX` | 默认 `/uploads` | 当前通过 Spring 静态资源处理器公开 |
 | `UPLOAD_MAX_MB` | 默认 5 | Servlet multipart 配置另有请求体限制 |
+| `ANDROID_UPDATE_DIR` | 默认 `./data/android-releases` | 只读发布目录，放 `latest.json` 与 `hundun-server-<versionCode>.apk`；生产须持久化，不静态公开 |
 
 前端另用 `frontend/.env.example` 中的 `VITE_API_BASE` 与 SMTP 能力回退开关。后端响应已添加 nosniff、禁止嵌入、Referrer-Policy、限制性 CSP，API 禁止缓存。500 响应使用通用提示及 `X-Error-Id`，日志只记对应标识与异常类型，该选择减少排障细节，需在受控环境复现诊断。SMTP 校验服务器身份，启用 STARTTLS 时要求升级成功。生产前端静态主机 CSP、HTTPS、代理信任、备份与恢复仍须按 `RUNBOOK.md` 部署验收。
 
@@ -256,7 +267,7 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 - 同步 SMTP 会造成已注册 / 未注册邮箱发码耗时差异，完整的时序枚举缓解需要异步发信及上线流量验证。邮箱注册仍未验证邮箱所有权，手机号登录仍缺产品验收定义。
 - 关于页静态约定与动态实现保留 X-02 开放冲突，未据此次安全修复扩大产品范围。
 - Bearer token 保存在 `localStorage`，前端静态主机的 CSP、HTTPS、Redis 网络隔离、MySQL 证书验证、上传持久化与备份恢复仍待生产验收。
-- 依赖扫描与本轮隔离回归结果见 `ACCEPTANCE.md`。仓库未发现后端正式测试集，临时 harness 覆盖安全回归，`mvn test` 的成功状态仅代表测试生命周期执行成功。
+- 依赖扫描与本轮隔离回归结果见 `ACCEPTANCE.md`。2026-12-22 新增了 `appupdate` 与 `AuthFilter` 的 16 项后端测试（`mvn -B -f backend/pom.xml test` 通过），其余模块仍缺完整正式测试集；已有临时 harness 覆盖的安全回归不能因此视为全部转为自动化测试。
 - 当前运行时依赖扫描仍命中 Spring Framework 公告，具体编号、触发条件与处置记录见 `ASSESSMENT.md` 后端安全部分；上线前须复核扫描结果与实际部署条件。
 - 管理分页的大页码偏移、内容更新/删除并发不变量和仅清空碎碎念图片时的最终内容校验已完成修复；隔离回归结果统一记录于 `ACCEPTANCE.md`。
 

@@ -1,9 +1,9 @@
 # 运行说明
 
-版本：v0.2
-更新日期：2026-12-18
+版本：v0.3
+更新日期：2026-12-23
 适用基准：AGENTS.md v0.1、提交手册 v0.1
-状态：本地开发与历史验收命令已有运行记录；仓库当前未见 CI 和生产部署配置，生产环境未验
+状态：本地开发、历史验收、安卓隔离构建/模拟器验证与 2026-12-22 生产上线已有运行记录；仓库不含 CI 和生产部署配置，生产实际配置位于服务器仓库外
 本文维护：**真实存在、跑得通**的命令与环境边界。
 本文不维护：规划中的命令、目标描述、产品范围（见 `PROJECT_PLAN.md`）。
 规划态声明：本文只记录已实际跑通的命令；未填写的入口不代表工具链已建立。
@@ -20,6 +20,7 @@
 | 前端框架 | Vue 3.5 + Vite 7 + Vue Router 4 + Pinia 3 | 已跑通 |
 | 数据库 | MySQL 8.4（本机 127.0.0.1:3306） | 已跑通 |
 | 系统依赖 | Redis（开发机服务） | 历史环境已连通；部署版本及网络配置未验 |
+| Android 构建 | JDK 17、Android SDK 36、Build-Tools 36.0.0、Gradle Wrapper 8.14.3、AGP 8.13.2、Kotlin 2.2.20 | 2026-12-22 已跑通；Android SDK 路径按本机实际设置 |
 
 配置样例见 `.env.example`。开发与测试环境使用隔离数据库；测试账号不得拥有开发或生产库的写权限。
 真实配置、凭据、数据库与用户素材不进入 Git、日志或截图。
@@ -62,6 +63,8 @@ mvn -q -f backend/pom.xml spring-boot:run -DskipTests \
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m4.sh` | M4 服务可见性与 D018 entry 接口实测 | 已通过（2026-12-04，PASS=25 FAIL=0） |
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m7.sh` | 管理端 HTTP 实测 | 历史通过（2026-12-11，PASS=42 FAIL=0）；修订后待真实环境回归 |
 | `BASE=http://127.0.0.1:5757 ./scripts/verify-m8.sh` | 内容与上传 HTTP 实测 | 历史通过（2026-12-11，PASS=29 FAIL=0）；修订后待真实环境回归 |
+| `mvn -B -f backend/pom.xml test` | 后端单元/控制器测试 | 2026-12-22 通过：16 tests，0 failures，0 errors |
+| `cd frontend && npm run build` | 前端生产构建 | 2026-12-22 通过：Vite 7.3.8，1819 modules transformed |
 
 这些历史 HTTP 结果发生日期不同，新版本仍需在隔离的 MySQL、Redis、后端和测试邮箱环境重跑。脚本会读取 `.env.local`，写入测试账号与数据，不应指向共享开发或生产资源。M4/M7/M8 使用随机工作目录和本轮随机前缀，退出前只清理本轮账号及关联数据；测试不得通过删除其他客户端的限流键来获得通过。断言对应 `docs/ACCEPTANCE.md`。
 
@@ -77,6 +80,50 @@ cd frontend && npm run build && npm audit
 2026-12-16 两端构建通过，前端 `npm audit` 为零命中；Maven 显示没有后端正式测试，构建通过不代表正式测试覆盖。安全检查、临时隔离工具及适用范围记在 `ACCEPTANCE.md`。Vite 提示管理页 JS 包超过 500 kB。
 
 当前仓库未发现 `.github/workflows/`、根目录 `check.sh` 或自动化 CI 配置；不要将其描述为现有检查入口。命令存在但没跑过时写「未执行」，不写「通过」。
+
+## 安卓端构建与验证
+
+以下命令于 2026-12-23 构建 `1.1.0` 时执行通过。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。
+
+```sh
+export ANDROID_HOME=/path/to/Android/Sdk
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+npm --prefix frontend ci --no-audit --no-fund
+npm --prefix frontend run build
+./android/gradlew -p android :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
+  android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+- 在配置了 Android SDK 的本机环境中，36 项 JVM 单测通过，[lint 报告](../android/app/build/reports/lint-results-debug.html) 为 0 错误、31 警告。生成的 [Debug APK](../android/app/build/outputs/apk/debug/app-debug.apk) 通过签名校验，版本为 `1.1.0`（构建 3），`minSdk 29`、`targetSdk 36`。构建产物由 `.gitignore` 排除。
+- 默认 Debug 入口是 `https://hundun.fashion/`。联调时先运行隔离站点，再用它的监听端口覆盖入口。本轮真实网页联调使用 `18090`。
+- 主站默认使用包内前端，动态数据走同源服务器。抽屉「刷新主站页面」重新加载当前来源，「切换到在线版」重新从服务器加载整个站点。包内入口缺失时自动走在线版。更新包内前端时提高 `android/version.properties` 的版本号并重新构建 APK。
+
+```sh
+./android/gradlew -p android :app:assembleDebug \
+  -PHUNDUN_SITE_ORIGIN=http://10.0.2.2:18090/
+```
+
+  Android 模拟器通过 `10.0.2.2` 访问宿主机。Debug 仅允许 `localhost`、`127.0.0.1`、`10.0.2.2` 的 HTTP，Release 要求 HTTPS。重新执行无 `-PHUNDUN_SITE_ORIGIN` 的构建命令，即可恢复默认 Debug 入口。
+- Release 签名从仓库外读取 `HUNDUN_RELEASE_STORE_FILE`、`HUNDUN_RELEASE_STORE_PASSWORD`、`HUNDUN_RELEASE_KEY_ALIAS`、`HUNDUN_RELEASE_KEY_PASSWORD`。准备好签名后执行构建，真实签名材料留在仓库外。
+
+```sh
+./android/gradlew -p android :app:assembleRelease \
+  -PHUNDUN_SITE_ORIGIN=https://hundun.fashion/
+```
+
+  临时签名的 Release 在隔离目录构建、验签并安装通过。正式图标已替换为网站 Logo；发布签名和真机验收待补齐。用以下命令复查签名缺失门禁，预期在 `:app:validateReleaseConfig` 以退出码 1 结束。
+
+```sh
+env -u HUNDUN_RELEASE_STORE_FILE -u HUNDUN_RELEASE_STORE_PASSWORD \
+  -u HUNDUN_RELEASE_KEY_ALIAS -u HUNDUN_RELEASE_KEY_PASSWORD \
+  ./android/gradlew -p android :app:assembleRelease \
+  -PHUNDUN_SITE_ORIGIN=https://hundun.fashion/
+```
+
+- 更新包发布目录由后端 `ANDROID_UPDATE_DIR` 指定（默认 `./data/android-releases`）。生产需挂载持久目录，先写入 `hundun-server-<versionCode>.apk` 并核对大小/SHA-256，再原子替换 `latest.json`；目录内不放目录索引，不交给 `/uploads` 静态映射。接口为公开只读 `GET /api/app/update` 与仅正整数版本号的 `GET /api/app/download/{versionCode}`。
+- 隔离站点联调和包内前端的模拟器结果见 [安卓开发交接](ANDROID_APP.md) 第 9 节。首版在 Android 14/WebView 113 上可访问门厅，外站功能需要更新 WebView。正式签名 APK、生产 APK 发布、普通系统镜像上的调试关闭检查与一加十二真机验收按该节执行。
 
 ## 迁移 / 数据
 
@@ -146,6 +193,8 @@ MAIL_ENABLED=true
 
 ## 部署
 
+> 2026-12-22 晚间：`https://hundun.fashion` 已上线，实际版本、验证证据和回滚方式见文末「2026-12-22 生产上线与主域名切换」。下面 2026-12-17 的检查与清单保留为历史盘点，不代表当前状态。
+
 - 生产构建、原生依赖、持久化目录、重启后数据可读 — [未执行]
 - 部署验证以实际运行为准；构建通过不等于已上线。
 - Dockerfile / Compose / Nginx 配置：未见于当前仓库，未执行
@@ -173,3 +222,46 @@ Hermes 运维 Webapp 需要单独启动。运维先核对安装版本的 `hermes
 2. 用管理员登录 `后台管理 → 服务管理`。编辑 `S1`，选择独立应用，保存已从目标用户网络验证的完整地址，状态选上线。`A1` 在 Webapp HTTPS 和认证通过后按同一方式配置。真实地址写入部署库，口令、授权头和值由目标应用保管。
 3. 回第二屏，分别点击「后台管理」与「写点什么」，检查原标签到达 `/admin`、`/write` 且会话有效。点击上线的独立应用，检查新标签到达目标应用及其登录页。浏览器进行顶层页面跳转，认证 API 由目标应用自己的前端访问。
 4. 在工作台分别新增站内和外部条目，设置图标、排序、状态及身份范围。用管理员、范围内和范围外的账号复测清单与点击。对条目停用后再次进入第二屏，确认卡片隐藏且 `/api/services/{code}/entry` 返回 `404`。
+
+### 2026-12-22 生产上线与主域名切换
+
+**生效入口**
+
+- `https://hundun.fashion/` 由服务器 `127.0.0.1:5578` 的 Nginx 提供静态资源，并把 `/api`、`/uploads` 与 Netdata 管理入口转发到 `127.0.0.1:5758` 后端。
+- `https://www.hundun.fashion/` 返回 `308` 到 `https://hundun.fashion/`，保留路径和查询参数。
+- `https://dev.hundun.fashion/` 保留旧发布（`40638f5`，端口 5577/5757）作为回滚入口；Kuma、文件站和 `8080` 施工页均保留原服务。
+
+**部署版本与数据**
+
+- 生产目录在服务器 `~/.local/share/hundun-prod-site`，Compose 项目名 `hundun-prod-site`，发布标识 `20261222-40638f5-38254f72`。
+- 该发布由本地 Git `40638f5c39564fbc5ce2251e699deb049cb9961b` 加未提交的手机适配与安卓更新接口改动构建（工作树快照）；源快照 SHA-256 为 `38254f720b372c37bbb0849b368fd4096e2615a5d02d55e41428a837553172a5`，`backend.jar` SHA-256 为 `ae3de6ea3b45f583ea26fd858809e6a95af3249a0c855b5353c105dbf6a648d1`。发布目录内 `SHA256SUMS` 校验通过。这些改动尚未提交进 Git。
+- 生产实例沿用原 MySQL、Redis、JWT 密钥和邮件配置，服务器本地 `.env` 与 `app.env` 权限为 `600`；设置 `APP_ORIGIN=https://hundun.fashion`，未执行数据库迁移。Dev 与生产仍共用同一数据库和 Redis，账号与已有内容立即可见。
+- 原 `uploads` 已复制到生产目录并核对内容（复制时 1 个文件）；上线后生产与 Dev 的上传目录彼此独立。若从生产回滚到 Dev 且期间有新上传，需先把生产 `uploads` 增量同步回 Dev，再对外回退。
+- 生产 `android-releases` 挂载到后端 `/app/android-releases:ro`，目前为空；`GET /api/app/update` 返回 `{"code":0,"message":"ok","data":null}`。正式发布 APK 尚未写入，后续按 `docs/ANDROID_APP.md` 的发布门禁与 `docs/RUNBOOK.md`「安卓端构建与验证」完成清单/APK 原子发布。
+- Nginx 规则从 Dev 迁移，保留 SPA 深链回退、`/api`、`/uploads`、Netdata 管理登录门禁、HSTS 与 `nosniff`；`www` 主机由单独 server 块归正到主域名。
+
+**实测结果（2026-12-22）**
+
+- 构建与测试：前端 Vite 7.3.8 构建 1819 modules；后端 `mvn verify` 16 项测试全部通过（4 项鉴权公开路径、7 项更新服务、5 项更新控制器）。
+- 切流前隔离验证：主域名 Host 下 `/`、SPA 深链、JS/视频资源、健康检查、公开更新接口、`/api/about`、`/api/posts`、原上传文件均 `200`；`/api/me`、`/api/admin/host-monitor` 匿名 `401`；缺失版本下载 `404`；非法版本、非 GET 更新接口与 `POST` 被拒；Netdata 匿名请求 `302` 到 `/login?redirect=/admin/apps/netdata/v3/`；未知 Host `421`；`www` 与 HTTP 均 `308` 归正到主域名。
+- 公网验证：`https://hundun.fashion/`、`/login`、`/write`、`/admin/host-monitor`、新 JS/视频资源、`/api/health`、`/api/app/update`、`/api/about`、`/api/posts`、原上传文件均 `200`；`/api/me` 匿名 `401`；下载缺失版本 `404`；前导零版本与 `POST` 更新接口 `401`；Netdata 门禁 `302`；`www` 返回 `308` 到 `https://hundun.fashion/`。
+- 回归：`https://dev.hundun.fashion/api/health` 与首页 `200`，旧站更新接口仍为 `401`；`https://kuma.hundun.fashion/` 返回 `302`，`https://files.hundun.fashion/` 返回 `200`；TLS 正常。
+- 运行状态：`hundun-prod-site-backend-1`、`hundun-prod-site-frontend-1` 运行中，后端日志无错误；`cloudflared.service` 与 `hundun-testsite.service` 为 active；Dev 两个容器仍在运行。
+- 未验证项：本次未使用真实用户账号完成登录后的业务回归，也未进行一加十二真机与正式签名 APK 分发。隔离与公网探测不等同于这两项验收。
+
+**Tunnel 修改与回滚**
+
+- 本次只把 `/etc/cloudflared/config.yml` 中 `hundun.fashion` 和 `www.hundun.fashion` 的 service 从 `http://127.0.0.1:8080` 改为 `http://127.0.0.1:5578`；Dev、Kuma、文件站及默认 404 规则未改。候选文件保存在 `~/.local/share/hundun-prod-site/cloudflared-config.candidate.yml`，使用 `cloudflared tunnel ingress validate` 验证通过。
+- 修改前备份在 `/etc/cloudflared/config.yml.before-hundun-cutover-20261222`（root `600`）。重启 `cloudflared.service` 后确认新主进程为 `3353123`、服务 active 且公网复验通过。
+- 回滚必须由具备服务器运维授权的人执行（以下命令通过既有 Docker 权限完成宿主配置恢复，能力等价 root，不应在未授权环境执行）：
+
+```sh
+docker run --rm --entrypoint sh -v /etc/cloudflared:/etc/cloudflared \
+  eclipse-temurin:17-jdk-jammy -c \
+  'install -o root -g root -m 644 /etc/cloudflared/config.yml.before-hundun-cutover-20261222 /etc/cloudflared/config.yml'
+docker run --rm --privileged --pid=host --entrypoint /usr/bin/nsenter \
+  eclipse-temurin:17-jdk-jammy -t 1 -m -u -i -n -p -- \
+  /usr/bin/systemctl restart cloudflared.service
+```
+
+- 若回滚前生产有新上传，在切换前执行 `rsync -a ~/.local/share/hundun-prod-site/uploads/ ~/.local/share/hundun-dev-site/uploads/`，保留数据库共享带来的账号与内容变化。回滚后主域名与 `www` 回到 `8080` 施工页，旧门厅仍在 `dev.hundun.fashion`，主域名更新 API 暂时不可用。确认回滚完成后，可在生产目录执行 `docker compose down` 停掉生产容器（保留发布目录、上传与配置）；这不是删除数据操作，但仍应确认没有流量后再执行。

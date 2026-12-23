@@ -75,8 +75,7 @@ router.beforeEach(async (to) => {
   try {
     const auth = useAuthStore()
 
-    // 刚刷新页面：先确认 token 还有效、拿到身份，再决定放不放行
-    if (getToken() && !auth.user) await auth.ensureUser()
+    if (to.name !== 'home' && getToken() && !auth.user) await auth.ensureUser()
 
     // 需要登录的页面：未登录送回登录页，并记住原地址
     if (to.meta.requiresAuth && !auth.isAuthenticated) {

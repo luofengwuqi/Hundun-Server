@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { POST_TYPE, POST_TYPE_LABEL, listPosts } from '@/api/posts'
 import { formatDateTime } from '@/utils/labels'
 
+const emit = defineEmits(['preview-change'])
 const TABS = [POST_TYPE.ANNOUNCEMENT, POST_TYPE.THOUGHT, POST_TYPE.LOG]
 
 // 碎碎念只有 admin 在写，先当作「芜柒」的朋友圈；没有头像素材，用首字圆形头像占位
@@ -17,6 +18,12 @@ const loading = ref(Object.fromEntries(TABS.map((type) => [type, false])))
 const failed = ref(Object.fromEntries(TABS.map((type) => [type, ''])))
 const expandedPosts = ref(new Set())
 const loaded = new Set()
+const previewDialog = ref(null)
+const previewImages = ref([])
+const previewIndex = ref(0)
+const previewFailed = ref(false)
+const currentImage = computed(() => previewImages.value[previewIndex.value])
+let previewTrigger = null
 
 const isThought = computed(() => active.value === POST_TYPE.THOUGHT)
 const isDense = computed(() => items.value[active.value].length > 3)
@@ -94,6 +101,41 @@ function gridClass(count) {
   return 'thoughts__images--grid'
 }
 
+function openImage(event) {
+  const trigger = event.target.closest('button.image-trigger')
+  if (!trigger || previewDialog.value.open) return
+  const images = Array.from(event.currentTarget.querySelectorAll('button.image-trigger img'))
+  const index = images.indexOf(trigger.querySelector('img'))
+  if (index < 0) return
+  previewImages.value = images.map((image) => ({
+    src: image.currentSrc || image.src,
+    alt: image.alt,
+  }))
+  previewIndex.value = index
+  previewFailed.value = false
+  previewTrigger = trigger
+  previewDialog.value.showModal()
+  emit('preview-change', true)
+}
+
+function stepImage(direction) {
+  const next = previewIndex.value + direction
+  if (next < 0 || next >= previewImages.value.length) return
+  previewIndex.value = next
+  previewFailed.value = false
+}
+
+function closePreview() {
+  previewDialog.value.close()
+}
+
+function onPreviewClosed() {
+  emit('preview-change', false)
+  previewImages.value = []
+  previewTrigger?.focus({ preventScroll: true })
+  previewTrigger = null
+}
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -148,6 +190,7 @@ function relativeTime(value) {
             class="entry"
             :class="{ 'entry--pinned': active === POST_TYPE.ANNOUNCEMENT && post.pinned }"
             :aria-labelledby="post.title ? `journal-title-${post.id}` : undefined"
+            @click="openImage"
           >
             <header v-if="post.title || isThought || time || post.pinned" class="entry__header">
               <span v-if="isThought" class="thoughts__avatar" aria-hidden="true">{{ AUTHOR_NAME.charAt(0) }}</span>
@@ -162,7 +205,9 @@ function relativeTime(value) {
             </header>
 
             <figure v-if="active === POST_TYPE.LOG && (post.coverUrl || post.cover_url)" class="logs__fig">
-              <img :src="post.coverUrl || post.cover_url" :alt="post.title" loading="lazy" decoding="async" />
+              <button type="button" class="image-trigger" aria-haspopup="dialog" :aria-label="`查看大图：${post.title || '日志封面'}`">
+                <img :src="post.coverUrl || post.cover_url" :alt="post.title || '日志封面'" loading="lazy" decoding="async" />
+              </button>
             </figure>
 
             <template v-if="html">
@@ -185,14 +230,16 @@ function relativeTime(value) {
             </template>
 
             <div v-if="images.length" class="thoughts__images" :class="gridClass(images.length)" aria-label="碎碎念配图">
-              <img
+              <button
                 v-for="(imageUrl, index) in images"
                 :key="index"
-                :src="imageUrl"
-                :alt="`碎碎念配图 ${index + 1}`"
-                loading="lazy"
-                decoding="async"
-              />
+                type="button"
+                class="image-trigger"
+                aria-haspopup="dialog"
+                :aria-label="`查看大图：碎碎念配图 ${index + 1}`"
+              >
+                <img :src="imageUrl" :alt="`碎碎念配图 ${index + 1}`" loading="lazy" decoding="async" />
+              </button>
             </div>
           </article>
         </li>
@@ -201,6 +248,41 @@ function relativeTime(value) {
       <p v-else class="note" role="status">还没有写。</p>
     </div>
   </div>
+  <dialog
+    ref="previewDialog"
+    class="image-preview"
+    aria-label="图片预览"
+    @click.self="closePreview"
+    @close="onPreviewClosed"
+    @keydown.left.prevent="stepImage(-1)"
+    @keydown.right.prevent="stepImage(1)"
+    @wheel.stop
+    @touchstart.stop.passive
+    @touchend.stop.passive
+    @touchcancel.stop.passive
+  >
+    <header class="image-preview__bar">
+      <span v-if="previewImages.length > 1" class="image-preview__count" aria-live="polite">
+        {{ previewIndex + 1 }} / {{ previewImages.length }}
+      </span>
+      <button type="button" class="image-preview__close" aria-label="关闭图片预览" autofocus @click="closePreview">×</button>
+    </header>
+    <div class="image-preview__stage" @click.self="closePreview">
+      <p v-if="previewFailed" role="status">图片暂时无法加载</p>
+      <img
+        v-else-if="currentImage"
+        :key="previewIndex"
+        :src="currentImage.src"
+        :alt="currentImage.alt"
+        referrerpolicy="no-referrer"
+        @error="previewFailed = true"
+      />
+    </div>
+    <footer v-if="previewImages.length > 1" class="image-preview__controls">
+      <button type="button" aria-label="上一张" :disabled="previewIndex === 0" @click="stepImage(-1)">‹</button>
+      <button type="button" aria-label="下一张" :disabled="previewIndex === previewImages.length - 1" @click="stepImage(1)">›</button>
+    </footer>
+  </dialog>
 </template>
 
 <style scoped>
@@ -486,6 +568,17 @@ function relativeTime(value) {
   vertical-align: middle;
 }
 
+.image-trigger,
+.entry__markdown :deep(.image-trigger) {
+  display: inline-block;
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+  cursor: zoom-in;
+}
+
 .entry__markdown :deep(:is(pre, code)) {
   border-radius: var(--r-badge);
   background: rgba(62, 46, 34, 0.055);
@@ -593,6 +686,85 @@ function relativeTime(value) {
   height: auto;
   border-radius: 2px;
   filter: saturate(0.86) contrast(0.98);
+}
+
+.image-preview {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100% - 24px), 1100px);
+  height: calc(100% - 24px);
+  margin: auto;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(251, 242, 223, 0.25);
+  border-radius: 6px;
+  background: #29211c;
+  color: var(--paper);
+  cursor: auto;
+}
+
+.image-preview[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.image-preview::backdrop {
+  background: rgba(31, 24, 19, 0.85);
+}
+
+.image-preview__bar,
+.image-preview__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.image-preview__controls {
+  justify-content: center;
+}
+
+.image-preview__count {
+  padding-inline-start: 6px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+.image-preview button {
+  display: grid;
+  place-items: center;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 0;
+  border: 1px solid rgba(251, 242, 223, 0.36);
+  border-radius: 4px;
+  background: transparent;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.image-preview button:focus-visible {
+  outline-color: var(--paper);
+}
+
+.image-preview button:disabled {
+  opacity: 0.4;
+}
+
+.image-preview__close {
+  margin-inline-start: auto;
+}
+
+.image-preview__stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.image-preview__stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
 }
 
 @media (max-width: 720px) {

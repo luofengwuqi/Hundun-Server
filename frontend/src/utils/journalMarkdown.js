@@ -21,10 +21,17 @@ markdown.inline.ruler.before('html_inline', 'small_note', (state, silent) => {
 
 const renderImage = markdown.renderer.rules.image
 markdown.renderer.rules.image = (tokens, index, options, env, renderer) => {
-  tokens[index].attrSet('loading', 'lazy')
-  tokens[index].attrSet('decoding', 'async')
-  tokens[index].attrSet('referrerpolicy', 'no-referrer')
-  return renderImage(tokens, index, options, env, renderer)
+  const token = tokens[index]
+  token.attrSet('loading', 'lazy')
+  token.attrSet('decoding', 'async')
+  token.attrSet('referrerpolicy', 'no-referrer')
+  const image = renderImage(tokens, index, options, env, renderer)
+  for (let previous = index - 1; previous >= 0; previous--) {
+    if (tokens[previous].type === 'link_open') return image
+    if (tokens[previous].type === 'link_close') break
+  }
+  const label = token.attrGet('alt') ? '' : ' aria-label="查看大图"'
+  return `<button type="button" class="image-trigger" aria-haspopup="dialog"${label}>${image}</button>`
 }
 
 markdown.renderer.rules.table_open = () => '<div class="markdown-table" role="region" aria-label="文档表格" tabindex="0"><table>\n'

@@ -190,14 +190,14 @@
         <template v-if="visitedPages.has(3)">
           <div class="screenbg" :style="{ backgroundImage: `url(${journalArt})` }" aria-hidden="true"></div>
           <span class="ghost" aria-hidden="true">04</span>
-          <JournalScreen />
+          <JournalScreen @preview-change="imagePreviewOpen = $event" />
         </template>
       </section>
     </div>
 
     <!-- 第一屏没展开时不下雪；一展开就飘，一直到最后一屏 -->
     <SnowFall :active="page > 0 || progress > 0.12" />
-    <TargetCursor v-model:visible="cursorVisible" :active="page > 0" />
+    <TargetCursor v-model:visible="cursorVisible" :active="page > 0 && !imagePreviewOpen" />
 
     <audio ref="audioEl" :src="bgm" loop preload="none" hidden></audio>
   </main>
@@ -268,6 +268,7 @@ const authOpen = ref(false) // 导航末项的账户面板
 const indexEl = ref(null)
 const accountButton = ref(null)
 const cursorVisible = ref(false)
+const imagePreviewOpen = ref(false)
 const services = ref([])
 const hasServiceHelp = computed(() => services.value.some((service) => service.hasHelp))
 const servicesLoading = ref(false)
@@ -672,7 +673,7 @@ function onGlobalPointerDown(event) {
 }
 
 function onKey(event) {
-  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  if (imagePreviewOpen.value || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
   if (event.key === 'Escape') {
     if (authOpen.value) {
       authOpen.value = false
@@ -722,6 +723,9 @@ onMounted(() => {
   window.addEventListener('pointerdown', onGlobalPointerDown)
   // 整屏翻页不该有原生滚动条：把页面顶回原点，防止刷新后带着旧偏移
   window.scrollTo(0, 0)
+  if (auth.token && !auth.user) {
+    void auth.ensureUser().catch(() => {})
+  }
 })
 
 onBeforeUnmount(() => {
@@ -782,6 +786,7 @@ onBeforeUnmount(() => {
   height: 100%;
   display: grid;
   place-items: center;
+  overflow: hidden;
   overflow: clip;
 }
 
@@ -789,6 +794,7 @@ onBeforeUnmount(() => {
   position: relative;
   margin: 0;
   width: calc(var(--w0) + (100vw - var(--w0)) * var(--p));
+  height: calc(var(--h0) + (100vh - var(--h0)) * var(--p));
   height: calc(var(--h0) + (100svh - var(--h0)) * var(--p));
   border-radius: calc(26px * (1 - var(--p)));
   overflow: hidden;
@@ -822,22 +828,22 @@ onBeforeUnmount(() => {
   opacity: calc(var(--p) * 0.95);
 }
 
-/* 静止时压在画面上的标题；一开滚就抬起来让位 */
 .brand {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
-  padding-bottom: clamp(28px, 9vh, 88px);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  padding-inline: clamp(8px, 3vw, 24px);
   margin: 0;
   font-size: clamp(24px, 1.9vw, 30px);
   font-weight: 300;
+  line-height: 1.35;
   letter-spacing: 0.52em;
-  text-indent: 0.52em;
+  text-align: center;
   text-transform: uppercase;
   color: rgba(62, 46, 34, 0.82);
   opacity: calc(1 - var(--p) * 2.4);
-  transform: translateY(calc(-14px * var(--p)));
 }
 
 .hint {
@@ -1068,6 +1074,7 @@ onBeforeUnmount(() => {
 
 .svc {
   width: 100%;
+  max-height: 56vh;
   max-height: 56dvh;
   margin: 0;
   padding: 0;
@@ -1395,6 +1402,7 @@ onBeforeUnmount(() => {
   width: max-content;
   min-width: 190px;
   max-width: min(72vw, 260px);
+  max-height: min(48vh, 260px);
   max-height: min(48svh, 260px);
   overflow: auto;
   padding: 16px 18px;
@@ -1458,7 +1466,6 @@ onBeforeUnmount(() => {
 @media (min-width: 721px) and (max-width: 850px) {
   .brand {
     letter-spacing: 0.3em;
-    text-indent: 0.3em;
   }
 }
 
@@ -1494,9 +1501,8 @@ onBeforeUnmount(() => {
   }
 
   .brand {
-    font-size: 22px;
+    font-size: clamp(16px, 7vw, 22px);
     letter-spacing: 0.26em;
-    text-indent: 0.26em;
   }
 
   .greet {
@@ -1505,6 +1511,7 @@ onBeforeUnmount(() => {
   }
 
   .rest--services {
+    padding-top: max(14vh, calc(128px + var(--safe-top)));
     padding-top: max(14svh, calc(128px + var(--safe-top)));
   }
 
@@ -1532,7 +1539,15 @@ onBeforeUnmount(() => {
   }
 
   .rest--services .rest__body {
+    flex: 1 1 auto;
     max-width: 100%;
+    width: 100%;
+  }
+
+  .svc {
+    max-height: none;
+    overflow-y: visible;
+    overscroll-behavior-y: auto;
   }
 
   .svc__desc {

@@ -139,12 +139,12 @@ public class AuthFilter extends OncePerRequestFilter {
         User user = userMapper.selectById(userId);
         if (user == null) {
             // 账号已删除：顺手清掉残留会话，避免 token:{id} 成为孤儿键
-            sessionService.revoke(userId);
+            sessionService.revoke(userId, token);
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         if (user.getStatus() == null || user.getStatus() != 1) {
             // 禁用即吊销会话，恢复启用也不得复活旧票据（IMPLEMENTATION §5.4、验收 A03）
-            sessionService.revoke(userId);
+            sessionService.revoke(userId, token);
             throw new BusinessException(ErrorCode.FORBIDDEN, "账号已被禁用");
         }
 

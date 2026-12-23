@@ -14,6 +14,7 @@ import com.hundun.server.common.RedisKeys;
 import com.hundun.server.user.Identity;
 import com.hundun.server.user.IdentityMapper;
 import com.hundun.server.user.IdentityType;
+import com.hundun.server.user.PhoneNumber;
 import com.hundun.server.user.User;
 import com.hundun.server.user.UserMapper;
 import com.hundun.server.user.dto.UserResponse;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -79,7 +81,7 @@ public class AuthService {
         String username = request.username().trim();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         String inviteCode = request.inviteCode() == null ? "" : request.inviteCode().trim();
-        String phone = normalizePhone(request.phone());
+        String phone = PhoneNumber.normalize(request.phone());
 
         checkRegistrationRate(clientIp, email);
         if (userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getUsername, username)) > 0) {
@@ -134,6 +136,7 @@ public class AuthService {
     }
 
     /** 用户名 + 密码登录。 */
+    @Transactional
     public AuthResponse loginByUsername(UsernameLoginRequest request, String clientIp) {
         String username = request.username().trim();
         checkLoginRate(clientIp, username);
@@ -142,8 +145,9 @@ public class AuthService {
     }
 
     /** 手机号 + 密码登录。手机号只是账号标识，不发短信。 */
+    @Transactional
     public AuthResponse loginByPhone(PhoneLoginRequest request, String clientIp) {
-        String phone = normalizePhone(request.phone());
+        String phone = PhoneNumber.normalize(request.phone());
         if (phone == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "请填写正确的手机号");
         }
@@ -153,6 +157,7 @@ public class AuthService {
     }
 
     /** 邮箱 + 密码登录。 */
+    @Transactional
     public AuthResponse loginByEmail(EmailLoginRequest request, String clientIp) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         checkLoginRate(clientIp, email);
@@ -161,6 +166,7 @@ public class AuthService {
     }
 
     /** 邮箱验证码登录（已注册邮箱 + 有效验证码）。 */
+    @Transactional
     public AuthResponse loginByEmailCode(EmailCodeLoginRequest request, String clientIp) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         checkLoginRate(clientIp, email);
@@ -171,30 +177,12 @@ public class AuthService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "邮箱或验证码无效");
         }
         if (user == null) throw new BusinessException(ErrorCode.UNAUTHORIZED, "邮箱或验证码无效");
-        checkUsable(user);
-        return issueFor(user);
+        return issueFor(lockUnchangedAccount(user));
     }
 
     /** 登出：删 Redis 会话，票据立即失效。 */
     public void logout(long userId, String token) {
         sessionService.revoke(userId, token);
-    }
-
-    /** 手机号归一化：去空格与短横、去掉 +86/86 前缀；空串视为未填；格式不对抛 400。 */
-    private String normalizePhone(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        String digits = raw.replaceAll("[\\s-]", "");
-        if (digits.startsWith("+86")) {
-            digits = digits.substring(3);
-        } else if (digits.startsWith("86") && digits.length() == 13) {
-            digits = digits.substring(2);
-        }
-        if (!digits.matches("^1[3-9]\\d{9}$")) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "手机号格式不正确");
-        }
-        return digits;
     }
 
     private AuthResponse authenticate(User user, String rawPassword) {
@@ -204,8 +192,19 @@ public class AuthService {
         if (user == null || !matches) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号或密码不对");
         }
-        checkUsable(user);
-        return issueFor(user);
+        return issueFor(lockUnchangedAccount(user));
+    }
+
+    private User lockUnchangedAccount(User original) {
+        User current = userMapper.lockById(original.getId());
+        if (current == null || !Objects.equals(original.getPasswordHash(), current.getPasswordHash())
+                || !Objects.equals(original.getUsername(), current.getUsername())
+                || !Objects.equals(original.getEmail(), current.getEmail())
+                || !Objects.equals(original.getPhone(), current.getPhone())) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号信息已变更，请重新登录");
+        }
+        checkUsable(current);
+        return current;
     }
 
     private void checkUsable(User user) {

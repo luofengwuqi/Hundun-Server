@@ -71,17 +71,13 @@ public class ServiceCatalogService {
         return grants;
     }
 
-    private boolean isVisible(Service service, CurrentUser.Context user, Integer allow) {
-        if ("offline".equalsIgnoreCase(service.getStatus())) {
-            return false;
-        }
-        if (!user.isAdmin() && ("A".equalsIgnoreCase(service.getCategory())
-                || ServiceEntryType.isAdminRoute(service.getUrl()))) {
-            return false;
-        }
-        if (allow != null) {
-            return allow == 1;
-        }
+    public boolean allowsAccess(Service service, CurrentUser.Context user) {
+        return !"offline".equalsIgnoreCase(service.getStatus())
+                && (user.isAdmin() || (!"A".equalsIgnoreCase(service.getCategory())
+                        && !ServiceEntryType.isAdminRoute(service.getUrl())));
+    }
+
+    public boolean visibleByIdentity(Service service, CurrentUser.Context user) {
         if (user.isAdmin()) {
             return true;
         }
@@ -92,5 +88,10 @@ public class ServiceCatalogService {
                 .anyMatch(identity -> visibleIdentities.isEmpty()
                         ? identity.defaultCategories().contains(service.getCategory())
                         : visibleIdentities.contains(identity.name()));
+    }
+
+    private boolean isVisible(Service service, CurrentUser.Context user, Integer allow) {
+        return allowsAccess(service, user)
+                && (allow == null ? visibleByIdentity(service, user) : allow == 1);
     }
 }

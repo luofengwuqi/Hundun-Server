@@ -12,6 +12,18 @@ export function getUser(id) {
   return request(`/admin/users/${id}`)
 }
 
+export function updateUserProfile(id, body) {
+  return request(`/admin/users/${id}/profile`, { method: 'PATCH', body })
+}
+
+export function setUserStatus(id, enabled) {
+  return request(`/admin/users/${id}/status`, { method: 'PATCH', body: { enabled } })
+}
+
+export function deleteUser(id) {
+  return request(`/admin/users/${id}`, { method: 'DELETE' })
+}
+
 export function setIdentities(id, identities) {
   return request(`/admin/users/${id}/identities`, { method: 'PATCH', body: { identities } })
 }
@@ -23,6 +35,9 @@ export function setServiceGrant(id, serviceId, allow) {
   })
 }
 
+export function clearServiceGrant(id, serviceId) {
+  return request(`/admin/users/${id}/services/${serviceId}`, { method: 'DELETE' })
+}
 export function listServices() {
   return request('/admin/services')
 }

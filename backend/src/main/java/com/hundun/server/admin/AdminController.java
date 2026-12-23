@@ -1,6 +1,7 @@
 package com.hundun.server.admin;
 
 import com.hundun.server.admin.dto.AdminLogView;
+import com.hundun.server.admin.dto.AdminUserDetail;
 import com.hundun.server.admin.dto.AdminUserView;
 import com.hundun.server.admin.dto.IdentitiesRequest;
 import com.hundun.server.admin.dto.InviteCodeCreateRequest;
@@ -10,10 +11,14 @@ import com.hundun.server.admin.dto.ServiceGrantRequest;
 import com.hundun.server.admin.dto.ServiceAdminView;
 import com.hundun.server.admin.dto.ServiceCreateRequest;
 import com.hundun.server.admin.dto.ServiceUpdateRequest;
+import com.hundun.server.admin.dto.UserProfileRequest;
+import com.hundun.server.admin.dto.UserStatusRequest;
 import com.hundun.server.common.ApiResponse;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.RequestUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,9 +55,33 @@ public class AdminController {
     }
 
     @GetMapping("/users/{id}")
-    public ApiResponse<com.hundun.server.admin.dto.AdminUserDetail> userDetail(@PathVariable long id) {
+    public ApiResponse<AdminUserDetail> userDetail(@PathVariable long id) {
         CurrentUser.requireAdmin();
         return ApiResponse.ok(adminService.userDetail(id));
+    }
+
+    @PatchMapping("/users/{id}/profile")
+    public ApiResponse<Boolean> updateUserProfile(@PathVariable long id,
+                                                  @Valid @RequestBody UserProfileRequest request,
+                                                  HttpServletRequest http) {
+        CurrentUser.Context actor = CurrentUser.requireAdmin();
+        return ApiResponse.ok(adminService.updateUserProfile(actor, id, request, requestUtil.clientIp(http)));
+    }
+
+    @PatchMapping("/users/{id}/status")
+    public ApiResponse<Void> setUserStatus(@PathVariable long id,
+                                           @Valid @RequestBody UserStatusRequest request,
+                                           HttpServletRequest http) {
+        CurrentUser.Context actor = CurrentUser.requireAdmin();
+        adminService.setUserStatus(actor, id, request.enabled(), requestUtil.clientIp(http));
+        return ApiResponse.ok();
+    }
+
+    @DeleteMapping("/users/{id}")
+    public ApiResponse<Void> deleteUser(@PathVariable long id, HttpServletRequest http) {
+        CurrentUser.Context actor = CurrentUser.requireAdmin();
+        adminService.deleteUser(actor, id, requestUtil.clientIp(http));
+        return ApiResponse.ok();
     }
 
     @PatchMapping("/users/{id}/identities")
@@ -71,6 +100,14 @@ public class AdminController {
                                              HttpServletRequest http) {
         CurrentUser.Context actor = CurrentUser.requireAdmin();
         adminService.setServiceGrant(actor, id, request, requestUtil.clientIp(http));
+        return ApiResponse.ok();
+    }
+
+    @DeleteMapping("/users/{id}/services/{serviceId}")
+    public ApiResponse<Void> clearServiceGrant(@PathVariable long id, @PathVariable long serviceId,
+                                               HttpServletRequest http) {
+        CurrentUser.Context actor = CurrentUser.requireAdmin();
+        adminService.clearServiceGrant(actor, id, serviceId, requestUtil.clientIp(http));
         return ApiResponse.ok();
     }
 

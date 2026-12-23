@@ -8,6 +8,10 @@
       <el-form-item label="动作">
         <el-select v-model="action" clearable placeholder="全部" style="width: 160px" @change="load">
           <el-option label="改身份" value="USER_IDENTITIES" />
+          <el-option label="修改用户资料" value="USER_PROFILE_UPDATE" />
+          <el-option label="封禁用户" value="USER_BAN" />
+          <el-option label="解除封禁" value="USER_UNBAN" />
+          <el-option label="删除用户" value="USER_DELETE" />
           <el-option label="服务授权" value="SERVICE_GRANT" />
           <el-option label="服务帮助配置" value="SERVICE_HELP_UPDATE" />
           <el-option label="发邀请码" value="INVITE_CREATE" />

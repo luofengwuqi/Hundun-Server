@@ -1,18 +1,21 @@
 import { computed, reactive, ref } from 'vue'
 import { useAdminQuery } from './useAdminQuery'
 import {
+  clearServiceGrant,
   createInviteCode,
   createPost,
   deletePost,
+  deleteUser,
   getUser,
   listInviteCodes,
   listLogs,
   listPosts,
-  listServices,
   listUsers,
   setIdentities,
   setServiceGrant,
+  setUserStatus,
   updatePost,
+  updateUserProfile,
   uploadImage,
 } from '@/api/admin'
 
@@ -31,6 +34,10 @@ export const POST_TYPES = [
 
 const ACTION_LABELS = {
   USER_IDENTITIES: '改身份',
+  USER_PROFILE_UPDATE: '修改用户资料',
+  USER_BAN: '封禁用户',
+  USER_UNBAN: '解除封禁',
+  USER_DELETE: '删除用户',
   SERVICE_GRANT: '服务授权',
   SERVICE_HELP_UPDATE: '服务帮助配置',
   INVITE_CREATE: '发邀请码',
@@ -60,10 +67,6 @@ export function useAdmin() {
   const detailLoading = ref(false)
   const detailError = ref('')
   let detailAttempt = 0
-  const services = ref([])
-  const servicesLoading = ref(false)
-  const servicesError = ref('')
-  let servicesLoaded = false
 
   /* ---- 邀请码 ---- */
   const invites = ref([])
@@ -126,25 +129,10 @@ export function useAdmin() {
       if (current !== detailAttempt) return
       if (!data?.user) throw new Error('没有收到用户详情，请重试。')
       detail.value = data
-      if (!servicesLoaded) void loadGrantServices()
     } catch (cause) {
       if (current === detailAttempt) detailError.value = cause.message || '暂时取不到用户详情。'
     } finally {
       if (current === detailAttempt) detailLoading.value = false
-    }
-  }
-
-  async function loadGrantServices() {
-    if (servicesLoading.value) return
-    servicesLoading.value = true
-    servicesError.value = ''
-    try {
-      services.value = (await listServices()) || []
-      servicesLoaded = true
-    } catch (cause) {
-      servicesError.value = cause.message || '暂时取不到服务列表。'
-    } finally {
-      servicesLoading.value = false
     }
   }
 
@@ -155,26 +143,13 @@ export function useAdmin() {
     detail.value = null
   }
 
-  async function toggleIdentity(type) {
-    if (!detail.value) return
-    const current = new Set(detail.value.user.identities)
-    if (current.has(type)) current.delete(type)
-    else current.add(type)
-    const next = [...current]
-    const data = await run(() => setIdentities(detail.value.user.id, next))
-    if (data) {
-      detail.value = { ...detail.value, user: { ...detail.value.user, identities: data } }
-      await loadUsers(userPage.value)
-    }
-  }
-
   /** 整表覆盖身份：勾选框直接调这个，比逐个 toggle 稳。 */
   async function setUserIdentities(list) {
     if (!detail.value || busy.value) return
     const userId = detail.value.user.id
     const data = await run(() => setIdentities(userId, list))
     if (data && detail.value?.user.id === userId) {
-      detail.value = { ...detail.value, user: { ...detail.value.user, identities: data } }
+      await openUser(userId)
     }
     if (data) await loadUsers(userPage.value)
   }
@@ -182,11 +157,42 @@ export function useAdmin() {
   async function toggleGrant(serviceId, allow) {
     if (!detail.value || busy.value) return
     const userId = detail.value.user.id
-    await run(() => setServiceGrant(userId, serviceId, allow))
+    await run(() => allow === null
+      ? clearServiceGrant(userId, serviceId)
+      : setServiceGrant(userId, serviceId, allow))
     if (!error.value && detail.value?.user.id === userId) {
       const grants = (detail.value.grants || []).filter((grant) => grant.serviceId !== serviceId)
-      detail.value = { ...detail.value, grants: [...grants, { serviceId, allow: Number(allow) }] }
+      if (allow !== null) grants.push({ serviceId, allow: Number(allow) })
+      detail.value = { ...detail.value, grants }
     }
+  }
+
+  async function changeUserStatus(enabled) {
+    const userId = detail.value?.user.id
+    if (userId == null || busy.value) return false
+    return run(async () => {
+      await setUserStatus(userId, enabled)
+      if (detail.value?.user.id === userId) {
+        detail.value = { ...detail.value, user: { ...detail.value.user, status: Number(enabled) } }
+      }
+      await loadUsers(userPage.value)
+      return true
+    })
+  }
+
+  function saveUserProfile(profile) {
+    const userId = detail.value?.user.id
+    if (userId == null || busy.value) return null
+    return run(() => updateUserProfile(userId, profile))
+  }
+
+  function removeUser() {
+    const userId = detail.value?.user.id
+    if (userId == null || busy.value) return null
+    return run(async () => {
+      await deleteUser(userId)
+      return true
+    })
   }
 
   async function loadInvites() {
@@ -318,9 +324,6 @@ export function useAdmin() {
     detail,
     detailLoading,
     detailError,
-    services,
-    servicesLoading,
-    servicesError,
     invites,
     inviteTotal,
     inviteDraft,
@@ -334,11 +337,12 @@ export function useAdmin() {
     grantMap,
     loadUsers,
     openUser,
-    loadGrantServices,
     closeUser,
-    toggleIdentity,
     setUserIdentities,
     toggleGrant,
+    changeUserStatus,
+    saveUserProfile,
+    removeUser,
     loadInvites,
     createInvite,
     loadPosts,

@@ -1,7 +1,9 @@
 package com.hundun.server.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.hundun.server.admin.dto.AdminLogView;
+import com.hundun.server.admin.dto.AdminUserDetail;
 import com.hundun.server.admin.dto.AdminUserView;
 import com.hundun.server.admin.dto.InviteCodeCreateRequest;
 import com.hundun.server.admin.dto.InviteCodeView;
@@ -10,11 +12,14 @@ import com.hundun.server.admin.dto.ServiceAdminView;
 import com.hundun.server.admin.dto.ServiceCreateRequest;
 import com.hundun.server.admin.dto.ServiceUpdateRequest;
 import com.hundun.server.admin.dto.ServiceGrantRequest;
+import com.hundun.server.admin.dto.UserProfileRequest;
 import com.hundun.server.auth.InviteCode;
 import com.hundun.server.auth.InviteCodeMapper;
+import com.hundun.server.auth.SessionService;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
+import com.hundun.server.service.ServiceCatalogService;
 import com.hundun.server.service.ServiceEntryType;
 import com.hundun.server.service.ServiceGrant;
 import com.hundun.server.service.ServiceGrantMapper;
@@ -22,9 +27,11 @@ import com.hundun.server.service.ServiceMapper;
 import com.hundun.server.user.Identity;
 import com.hundun.server.user.IdentityMapper;
 import com.hundun.server.user.IdentityType;
+import com.hundun.server.user.PhoneNumber;
 import com.hundun.server.user.User;
 import com.hundun.server.user.UserMapper;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +43,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -61,6 +69,9 @@ public class AdminService {
     private final InviteCodeMapper inviteCodeMapper;
     private final AdminLogMapper adminLogMapper;
     private final AdminLogWriter logWriter;
+    private final ServiceCatalogService serviceCatalog;
+    private final SessionService sessionService;
+    private final PasswordEncoder passwordEncoder;
     private final SecureRandom random = new SecureRandom();
 
     public AdminService(UserMapper userMapper,
@@ -69,7 +80,10 @@ public class AdminService {
                         ServiceGrantMapper grantMapper,
                         InviteCodeMapper inviteCodeMapper,
                         AdminLogMapper adminLogMapper,
-                        AdminLogWriter logWriter) {
+                        AdminLogWriter logWriter,
+                        ServiceCatalogService serviceCatalog,
+                        SessionService sessionService,
+                        PasswordEncoder passwordEncoder) {
         this.userMapper = userMapper;
         this.identityMapper = identityMapper;
         this.serviceMapper = serviceMapper;
@@ -77,6 +91,9 @@ public class AdminService {
         this.inviteCodeMapper = inviteCodeMapper;
         this.adminLogMapper = adminLogMapper;
         this.logWriter = logWriter;
+        this.serviceCatalog = serviceCatalog;
+        this.sessionService = sessionService;
+        this.passwordEncoder = passwordEncoder;
     }
 
     /* ---------- 用户 ---------- */
@@ -95,35 +112,120 @@ public class AdminService {
         List<User> users = userMapper.selectList(query);
         Map<Long, List<String>> identityMap = identitiesOf(users);
         List<AdminUserView> views = users.stream()
-                .map(u -> new AdminUserView(
-                        u.getId(),
-                        u.getUsername(),
-                        u.getEmail(),
-                        u.getPhone(),
-                        u.getStatus() == null ? 1 : u.getStatus(),
-                        identityMap.getOrDefault(u.getId(), List.of()),
-                        u.getCreatedAt()))
+                .map(user -> userView(user, identityMap.getOrDefault(user.getId(), List.of())))
                 .toList();
         return new PageResult<>(views, total, w.page(), w.size());
     }
 
-    public com.hundun.server.admin.dto.AdminUserDetail userDetail(long userId) {
+    @Transactional(readOnly = true)
+    public AdminUserDetail userDetail(long userId) {
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "用户不存在");
         }
         List<String> identities = currentIdentities(userId);
-        List<com.hundun.server.admin.dto.AdminUserDetail.GrantView> grants =
+        List<AdminUserDetail.GrantView> grants =
                 grantMapper.selectList(new LambdaQueryWrapper<ServiceGrant>()
                                 .eq(ServiceGrant::getUserId, userId))
                         .stream()
-                        .map(g -> new com.hundun.server.admin.dto.AdminUserDetail.GrantView(
-                                g.getServiceId(), g.getAllow() == null ? 1 : g.getAllow()))
+                        .map(grant -> new AdminUserDetail.GrantView(
+                                grant.getServiceId(), Objects.equals(grant.getAllow(), 1) ? 1 : 0))
                         .toList();
-        return new com.hundun.server.admin.dto.AdminUserDetail(
-                new AdminUserView(user.getId(), user.getUsername(), user.getEmail(), user.getPhone(),
-                        user.getStatus() == null ? 1 : user.getStatus(), identities, user.getCreatedAt()),
-                grants);
+        var account = new CurrentUser.Context(userId, user.getUsername(), user.getEmail(), user.getPhone(), identities);
+        List<AdminUserDetail.ServiceAccessView> services = orderedServices().stream()
+                .map(service -> new AdminUserDetail.ServiceAccessView(
+                        service.getId(), service.getCode(), service.getName(), service.getStatus(),
+                        serviceCatalog.allowsAccess(service, account), serviceCatalog.visibleByIdentity(service, account)))
+                .toList();
+        return new AdminUserDetail(userView(user, identities), grants, services);
+    }
+
+    @Transactional
+    public boolean updateUserProfile(CurrentUser.Context actor, long userId, UserProfileRequest request, String ip) {
+        String username = request.username().trim();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        String phone = PhoneNumber.normalize(request.phone());
+        String password = request.password();
+        if (password != null && password.isBlank()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "新密码不能为空白");
+        }
+        String passwordHash = password == null ? null : passwordEncoder.encode(password);
+        User target = lockManagedUser(actor, userId);
+        List<String> changes = new ArrayList<>();
+        var update = new LambdaUpdateWrapper<User>().eq(User::getId, userId);
+        if (!Objects.equals(username, target.getUsername())) {
+            update.set(User::getUsername, username);
+            changes.add("用户名");
+        }
+        if (!Objects.equals(email, target.getEmail())) {
+            update.set(User::getEmail, email);
+            changes.add("邮箱");
+        }
+        if (!Objects.equals(phone, target.getPhone())) {
+            update.set(User::getPhone, phone);
+            changes.add("手机号");
+        }
+        if (passwordHash != null) {
+            update.set(User::getPasswordHash, passwordHash);
+            changes.add("密码");
+        }
+        if (changes.isEmpty()) return false;
+        try {
+            userMapper.update(update);
+        } catch (DuplicateKeyException ex) {
+            throw new BusinessException(ErrorCode.CONFLICT, "用户名、邮箱或手机号已被占用");
+        }
+        writeLog(actor, "USER_PROFILE_UPDATE", target.getUsername(),
+                "用户 #" + userId + " · 修改" + String.join("、", changes), ip);
+        sessionService.revoke(userId);
+        return true;
+    }
+
+    @Transactional
+    public void setUserStatus(CurrentUser.Context actor, long userId, boolean enabled, String ip) {
+        if (!enabled && actor.id() == userId) {
+            throw new BusinessException(ErrorCode.CONFLICT, "不能封禁自己的账号");
+        }
+        User target = lockManagedUser(actor, userId);
+        int status = enabled ? 1 : 0;
+        if (Objects.equals(target.getStatus(), status)) return;
+        userMapper.update(new LambdaUpdateWrapper<User>().eq(User::getId, userId).set(User::getStatus, status));
+        writeLog(actor, enabled ? "USER_UNBAN" : "USER_BAN", target.getUsername(), "用户 #" + userId, ip);
+        sessionService.revoke(userId);
+    }
+
+    @Transactional
+    public void deleteUser(CurrentUser.Context actor, long userId, String ip) {
+        if (actor.id() == userId) {
+            throw new BusinessException(ErrorCode.CONFLICT, "不能删除自己的账号");
+        }
+        User target = lockManagedUser(actor, userId);
+        grantMapper.delete(new LambdaQueryWrapper<ServiceGrant>().eq(ServiceGrant::getUserId, userId));
+        identityMapper.delete(new LambdaQueryWrapper<Identity>().eq(Identity::getUserId, userId));
+        userMapper.deleteById(userId);
+        writeLog(actor, "USER_DELETE", target.getUsername(), "用户 #" + userId, ip);
+        sessionService.revoke(userId);
+    }
+
+    private AdminUserView userView(User user, List<String> identities) {
+        return new AdminUserView(user.getId(), user.getUsername(), user.getEmail(), user.getPhone(),
+                Objects.equals(user.getStatus(), 1) ? 1 : 0, identities, user.getCreatedAt());
+    }
+
+    private User lockManagedUser(CurrentUser.Context actor, long userId) {
+        long actorId = actor.id();
+        User first = userMapper.lockById(Math.min(actorId, userId));
+        User second = actorId == userId ? first : userMapper.lockById(Math.max(actorId, userId));
+        User operator = actorId <= userId ? first : second;
+        if (operator == null || !Objects.equals(operator.getStatus(), 1)
+                || !currentIdentities(actorId).contains(IdentityType.ADMIN.name())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "需要有效的管理员身份");
+        }
+        User target = actorId <= userId ? second : first;
+        if (target == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "用户不存在");
+        }
+        return target;
     }
 
     @Transactional
@@ -133,10 +235,7 @@ public class AdminService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "至少保留一个身份");
         }
 
-        User user = userMapper.selectById(userId);
-        if (user == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "用户不存在");
-        }
+        User user = lockManagedUser(actor, userId);
         if (actor.id() == userId && !types.contains(IdentityType.ADMIN)) {
             // 防自锁：允许改别人，但不许把自己最后一个 ADMIN 摘掉
             throw new BusinessException(ErrorCode.CONFLICT, "不能移除自己的管理员身份");
@@ -161,13 +260,12 @@ public class AdminService {
     /* ---------- 服务与授权 ---------- */
 
     public List<ServiceAdminView> services() {
-        return serviceMapper.selectList(
-                        new LambdaQueryWrapper<com.hundun.server.service.Service>()
-                                .orderByAsc(com.hundun.server.service.Service::getSortOrder,
-                                        com.hundun.server.service.Service::getId))
-                .stream()
-                .map(ServiceAdminView::of)
-                .toList();
+        return orderedServices().stream().map(ServiceAdminView::of).toList();
+    }
+
+    private List<com.hundun.server.service.Service> orderedServices() {
+        return serviceMapper.selectList(new LambdaQueryWrapper<com.hundun.server.service.Service>()
+                .orderByAsc(com.hundun.server.service.Service::getSortOrder, com.hundun.server.service.Service::getId));
     }
 
     /** 新增服务：code 自动生成 = 分类字母 + 该类当前最大序号 +1（不补洞，避免复活旧编号）。 */
@@ -367,10 +465,7 @@ public class AdminService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "serviceId 与 allow 都不能为空");
         }
 
-        User user = userMapper.selectById(userId);
-        if (user == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "用户不存在");
-        }
+        User user = lockManagedUser(actor, userId);
         com.hundun.server.service.Service target = serviceMapper.selectById(serviceId);
         if (target == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "服务不存在");
@@ -392,6 +487,16 @@ public class AdminService {
 
         writeLog(actor, "SERVICE_GRANT", user.getUsername(),
                 target.getName() + (allow ? " 单独开通" : " 单独关闭"), ip);
+    }
+
+    @Transactional
+    public void clearServiceGrant(CurrentUser.Context actor, long userId, long serviceId, String ip) {
+        User user = lockManagedUser(actor, userId);
+        int removed = grantMapper.delete(new LambdaQueryWrapper<ServiceGrant>()
+                .eq(ServiceGrant::getUserId, userId).eq(ServiceGrant::getServiceId, serviceId));
+        if (removed > 0) {
+            writeLog(actor, "SERVICE_GRANT", user.getUsername(), "服务 #" + serviceId + " 恢复身份默认", ip);
+        }
     }
 
     /* ---------- 邀请码 ---------- */

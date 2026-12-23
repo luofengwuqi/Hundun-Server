@@ -123,9 +123,13 @@ HundunServer/
 | GET | `/api/posts` | 公开（D024 历史依据） | `type` 可选 ANNOUNCEMENT、THOUGHT、LOG，`limit=20`；只返回 `published`；结果含 `imageUrls`；公告优先置顶，其余按发布时间倒序；未传 `type` 时三类分别返回 |
 | GET | `/api/posts/{id}` | 公开（D024 历史依据） | 单条已发布内容，含 `imageUrls`；非 `published` 返回 404。公告、碎碎念、日志均开放匿名读取 |
 | GET | `/api/admin/users` | ADMIN | `?page&size&keyword` |
-| GET | `/api/admin/users/{id}` | ADMIN | 用户详情及个人服务覆盖 |
+| GET | `/api/admin/users/{id}` | ADMIN | 用户资料、状态、个人服务覆盖、服务级限制与身份默认授权 |
+| PATCH | `/api/admin/users/{id}/profile` | ADMIN | `{username,email,phone,password?}` 保存登录资料。空手机号清除，省略密码保留原值。返回是否有变更，变更后吊销旧会话 |
+| PATCH | `/api/admin/users/{id}/status` | ADMIN | `{enabled: false}` 封禁，`true` 解封。旧会话被吊销，不能封禁自身 |
+| DELETE | `/api/admin/users/{id}` | ADMIN | 删除账号、身份与服务覆盖并吊销会话，保留历史内容、邀请码用量和操作日志。不能删除自身 |
 | PATCH | `/api/admin/users/{id}/identities` | ADMIN | `{identities:["FRIEND"]}` 覆盖式设置 |
 | PATCH | `/api/admin/users/{id}/services` | ADMIN | `{serviceId, allow}` 个人覆盖 |
+| DELETE | `/api/admin/users/{id}/services/{serviceId}` | ADMIN | 清除单项个人覆盖，恢复身份默认 |
 | GET | `/api/admin/services` | ADMIN | 服务目录管理列表 |
 | POST | `/api/admin/services` | ADMIN | `{category,name,description?,entryType,url,icon?,visibleIdentities?,status?,sortOrder?}`。旧客户端省略 `entryType` 时按地址补全 |
 | PATCH | `/api/admin/services/{id}` | ADMIN | 更新名称、描述、类型、地址、图标、可见范围、状态和排序。省略字段保持当前值，改类型且目标不兼容时同时提交新地址 |

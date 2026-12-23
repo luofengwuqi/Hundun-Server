@@ -74,7 +74,7 @@
 
         <div class="greet">
           <h2 class="greet__h">{{ greetingText }}，{{ username }}</h2>
-          <p class="greet__p">欢迎来到馄炖Server。</p>
+          <p class="greet__p">欢迎来到馄饨Server。</p>
         </div>
       </section>
 
@@ -759,7 +759,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: var(--paper);
   color: var(--ink);
-  font-family: 'Noto Serif CJK SC', 'Songti SC', 'Noto Serif', serif;
+  font-family: var(--font-serif);
   overscroll-behavior: none;
   /* 禁止纵向拖动翻页交给浏览器，但保留双指缩放；屏内滚动区自己写 pan-y */
   touch-action: pan-y pinch-zoom;

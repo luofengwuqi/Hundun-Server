@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
     private var lifecycleResumed = false
     private var activityDestroyed = false
     private var drawerOpen = false
-    private var drawerHandlePosition = 0.5f
+    private var drawerHandlePosition = DEFAULT_DRAWER_HANDLE_POSITION
     private var siteDownloadInFlight = false
 
     private var currentMainUrl = ""
@@ -545,7 +545,9 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("ClickableViewAccessibility")
     private fun setupDrawerHandleDrag() {
         val preferences = getPreferences(MODE_PRIVATE)
-        drawerHandlePosition = preferences.getFloat(KEY_DRAWER_HANDLE_POSITION, 0.5f).coerceIn(0f, 1f)
+        drawerHandlePosition = preferences
+            .getFloat(KEY_DRAWER_HANDLE_POSITION, DEFAULT_DRAWER_HANDLE_POSITION)
+            .coerceIn(0f, 1f)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             positionDrawerHandle()
         }
@@ -2309,6 +2311,7 @@ class MainActivity : ComponentActivity() {
         private const val UPDATE_CACHE_DIR = "updates"
         private const val MAIN_TAB_KEY = 0L
         private const val DRAWER_ANIMATION_MS = 170L
+        private const val DEFAULT_DRAWER_HANDLE_POSITION = 0.07f
         private const val POPUP_TIMEOUT_MS = 20_000L
         private const val PROFILE_DELETE_RETRY_MS = 300L
         private const val KEY_DRAWER_HANDLE_POSITION = "drawer_handle_position"

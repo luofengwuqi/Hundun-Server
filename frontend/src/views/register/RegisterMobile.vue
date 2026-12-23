@@ -28,7 +28,7 @@ import SnowFall from '@/components/SnowFall.vue'
   overflow: hidden;
   background: var(--paper);
   color: var(--ink);
-  font-family: 'Noto Serif CJK SC', 'Songti SC', 'Noto Serif', serif;
+  font-family: var(--font-serif);
 }
 
 .phone__slot {

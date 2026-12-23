@@ -30,6 +30,7 @@
   /* 字体：正文走中文系统栈；手写体只给标题与品牌点缀 */
   --font-body: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-display: 'LXGW WenKai', 'Kaiti SC', 'STKaiti', var(--font-body);
+  --font-serif: 'Noto Serif CJK SC', 'Songti SC', 'Noto Serif', 'Noto Serif SC Variable', serif;
   --font-mono: ui-monospace, 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
 
   /* 间距（基数 4px） */

@@ -122,7 +122,7 @@
 
           <el-divider content-position="left">服务授权</el-divider>
           <p v-if="isBanned" class="hint-text account-warning">账号封禁期间无法登录，解除封禁后恢复以下授权。</p>
-          <el-table :data="services" empty-text="暂无可设置的服务" scrollbar-always-on :scrollbar-tabindex="0" size="small" border>
+          <el-table :data="sortedServices" row-key="id" empty-text="暂无可设置的服务" scrollbar-always-on :scrollbar-tabindex="0" size="small" border>
             <el-table-column prop="code" label="代号" width="70" />
             <el-table-column prop="name" label="服务" min-width="160" />
             <el-table-column label="用户启用状态" min-width="200">
@@ -236,7 +236,10 @@ const {
   grantMap, busy,
 } = admin
 const currentUser = computed(() => admin.detail.value?.user || null)
-const services = computed(() => admin.detail.value?.services || [])
+const sortedServices = computed(() => {
+  const services = admin.detail.value?.services || []
+  return [...services].sort((first, second) => serviceSortRank(first) - serviceSortRank(second))
+})
 const isBanned = computed(() => currentUser.value?.status !== 1)
 const isSelf = computed(() => currentUser.value?.id === auth.user?.id)
 const pagination = reactive({ page: 1, size: 20 })
@@ -310,6 +313,11 @@ function serviceIsEnabled(row) {
   return row.assignable && (grantMap.value[row.id] === undefined
     ? row.defaultVisible
     : grantMap.value[row.id] === 1)
+}
+
+function serviceSortRank(row) {
+  if (row.status === 'offline') return 2
+  return serviceIsEnabled(row) ? 0 : 1
 }
 
 function serviceLabel(row) {

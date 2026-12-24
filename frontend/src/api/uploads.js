@@ -11,13 +11,21 @@ export function checkImage(file) {
   return ''
 }
 
-export async function uploadImage(file) {
+export function uploadImage(file) {
+  return sendImage('/admin/uploads', file)
+}
+
+export function uploadThoughtImage(file) {
+  return sendImage('/write/uploads', file)
+}
+
+async function sendImage(path, file) {
   const invalid = checkImage(file)
   if (invalid) throw new ApiError(invalid, { status: 400 })
 
   const form = new FormData()
   form.append('file', file)
-  const { url } = (await request('/admin/uploads', { method: 'POST', body: form })) || {}
+  const { url } = (await request(path, { method: 'POST', body: form })) || {}
   if (!url) throw new ApiError('上传成功但没拿到地址，请检查后端返回。', { status: 500 })
   return url
 }

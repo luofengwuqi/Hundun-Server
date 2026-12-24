@@ -1,5 +1,6 @@
 package com.hundun.server.service;
 
+import com.hundun.server.auth.FileBrowserSsoTarget;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
@@ -12,9 +13,11 @@ import org.springframework.stereotype.Component;
 public class ServiceEntryService {
 
     private final ServiceCatalogService catalogService;
+    private final FileBrowserSsoTarget fileBrowserSso;
 
-    public ServiceEntryService(ServiceCatalogService catalogService) {
+    public ServiceEntryService(ServiceCatalogService catalogService, FileBrowserSsoTarget fileBrowserSso) {
         this.catalogService = catalogService;
+        this.fileBrowserSso = fileBrowserSso;
     }
 
     public ServiceEntry entry(String code, CurrentUser.Context user) {
@@ -32,9 +35,17 @@ public class ServiceEntryService {
         if (entryType.isPlaceholder(url)) {
             throw new BusinessException(ErrorCode.CONFLICT, "该服务尚未配置有效入口");
         }
-        return new ServiceEntry(service.getCode(), url, entryType);
+        return new ServiceEntry(service.getCode(), url, entryType,
+                entryType == ServiceEntryType.EXTERNAL && fileBrowserSso.matches(service.getCode(), url));
     }
 
-    public record ServiceEntry(String code, String url, ServiceEntryType entryType) {
+    public void requireThoughtAccess(CurrentUser.Context user) {
+        ServiceEntry entry = entry(ServiceCatalogService.THOUGHT_SERVICE_CODE, user);
+        if (entry.entryType() != ServiceEntryType.INTERNAL || !"/write".equals(entry.url())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+    }
+
+    public record ServiceEntry(String code, String url, ServiceEntryType entryType, boolean fileBrowserSso) {
     }
 }

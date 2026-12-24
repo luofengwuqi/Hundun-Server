@@ -18,6 +18,14 @@ public final class RedisKeys {
         return "gateway:admin-app:" + cookieHash;
     }
 
+    public static String fileBrowserLaunch(String codeHash) {
+        return "gateway:file-browser:launch:" + codeHash;
+    }
+
+    public static String fileBrowserSession(String cookieHash) {
+        return "gateway:file-browser:session:" + cookieHash;
+    }
+
     /** 邮箱验证码：email:code:{email} → 6 位码，TTL 5 分钟。 */
     public static String emailCode(String email) {
         return "email:code:" + email.toLowerCase();

@@ -135,7 +135,7 @@ public class AdminService {
         List<AdminUserDetail.ServiceAccessView> services = orderedServices().stream()
                 .map(service -> new AdminUserDetail.ServiceAccessView(
                         service.getId(), service.getCode(), service.getName(), service.getStatus(),
-                        serviceCatalog.allowsAccess(service, account), serviceCatalog.visibleByIdentity(service, account)))
+                        serviceCatalog.allowsAccess(service, account), serviceCatalog.defaultAccess(service, account)))
                 .toList();
         return new AdminUserDetail(userView(user, identities), grants, services);
     }
@@ -209,7 +209,7 @@ public class AdminService {
 
     private AdminUserView userView(User user, List<String> identities) {
         return new AdminUserView(user.getId(), user.getUsername(), user.getEmail(), user.getPhone(),
-                Objects.equals(user.getStatus(), 1) ? 1 : 0, identities, user.getCreatedAt());
+                Objects.equals(user.getStatus(), 1) ? 1 : 0, identities, user.getCreatedAt(), user.getLastLoginAt());
     }
 
     private User lockManagedUser(CurrentUser.Context actor, long userId) {
@@ -470,6 +470,9 @@ public class AdminService {
         if (target == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "服务不存在");
         }
+        if (serviceCatalog.isAdminOnly(target) && !currentIdentities(userId).contains(IdentityType.ADMIN.name())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "该服务仅限管理员");
+        }
 
         ServiceGrant existing = grantMapper.selectOne(new LambdaQueryWrapper<ServiceGrant>()
                 .eq(ServiceGrant::getUserId, userId)
@@ -495,7 +498,7 @@ public class AdminService {
         int removed = grantMapper.delete(new LambdaQueryWrapper<ServiceGrant>()
                 .eq(ServiceGrant::getUserId, userId).eq(ServiceGrant::getServiceId, serviceId));
         if (removed > 0) {
-            writeLog(actor, "SERVICE_GRANT", user.getUsername(), "服务 #" + serviceId + " 恢复身份默认", ip);
+            writeLog(actor, "SERVICE_GRANT", user.getUsername(), "服务 #" + serviceId + " 清除个人授权", ip);
         }
     }
 

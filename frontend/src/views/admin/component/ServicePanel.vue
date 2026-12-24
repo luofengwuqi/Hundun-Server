@@ -23,7 +23,7 @@
           <span class="url">{{ row.url }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="可见范围" min-width="135" show-overflow-tooltip>
+      <el-table-column label="注册开放范围" min-width="135" show-overflow-tooltip>
         <template #default="{ row }">{{ scopeLabel(row) }}</template>
       </el-table-column>
       <el-table-column label="状态" width="94" align="center">
@@ -92,13 +92,15 @@
         <el-form-item label="描述">
           <el-input v-model="form.description" maxlength="255" />
         </el-form-item>
-        <el-form-item label="可见范围">
-          <p v-if="form.category === 'A'" class="field-hint">仅管理员</p>
+        <el-form-item label="注册开放范围">
+          <p v-if="form.category === 'A'" class="field-hint">
+            {{ form.code === 'A3' ? '管理员注册时开放，也可在用户管理中单独授权。' : '仅管理员' }}
+          </p>
           <template v-else>
             <el-select v-model="form.visibleIdentities" multiple clearable :placeholder="CATEGORIES[form.category].scope">
               <el-option v-for="identity in IDENTITY_ORDER" :key="identity" :label="identityLabel(identity)" :value="identity" />
             </el-select>
-            <p class="field-hint">留空使用分类默认范围。管理员默认可见，单账号权限在用户管理中设置。</p>
+            <p class="field-hint">只在注册时发放服务。留空使用分类默认范围。</p>
           </template>
         </el-form-item>
         <el-form-item label="状态">
@@ -165,10 +167,11 @@ const form = reactive({
 
 const fixedRoute = computed(() => ['A2', 'A3'].includes(form.code))
 const internalRoutes = computed(() => router.getRoutes().filter((route) =>
-  route.meta.serviceEntry && (!route.meta.adminOnly || form.category === 'A'),
+  route.meta.serviceEntry && (!(route.meta.adminOnly || route.meta.permissionService) || form.category === 'A'),
 ))
 
 function scopeLabel(row) {
+  if (row.code === 'A3') return '管理员注册时开放，可单独授权'
   if (!row.visibleIdentities?.length) return CATEGORIES[row.category]?.scope
   return [...new Set(['ADMIN', ...row.visibleIdentities])].map(identityLabel).join('、')
 }

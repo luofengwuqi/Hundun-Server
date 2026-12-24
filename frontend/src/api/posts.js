@@ -47,6 +47,10 @@ export function createPost(payload) {
   return request('/admin/posts', { method: 'POST', body: payload })
 }
 
+export function publishThought(body) {
+  return request('/write/posts', { method: 'POST', body })
+}
+
 export function updatePost(id, payload) {
   return request(`/admin/posts/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload })
 }

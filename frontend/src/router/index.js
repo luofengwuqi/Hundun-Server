@@ -3,6 +3,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useNavigationStore } from '@/stores/navigation'
 import { useToastStore } from '@/stores/toast'
 import { getToken } from '@/api/session'
+import { getServiceEntry } from '@/api/services'
 import { isAdminAppPath } from '@/utils/adminApps'
 import HomeView from '@/views/HomeView.vue'
 
@@ -23,7 +24,7 @@ const routes = [
     path: '/write',
     name: 'write',
     component: () => import('@/views/WriteView.vue'),
-    meta: { title: '写点什么', requiresAuth: true, adminOnly: true, page: 'write', serviceEntry: true },
+    meta: { title: '写点什么', requiresAuth: true, permissionService: 'A3', page: 'write', serviceEntry: true },
   },
   {
     path: '/admin/host-monitor',
@@ -95,6 +96,20 @@ router.beforeEach(async (to) => {
     if (to.meta.adminOnly && !auth.isAdmin) {
       useToastStore().push('当前账号没有访问权限，请使用管理员账号。', 'error')
       return { name: 'home' }
+    }
+
+    if (to.meta.permissionService) {
+      try {
+        const entry = await getServiceEntry(to.meta.permissionService)
+        if (entry.entryType !== 'INTERNAL' || entry.url !== to.path) {
+          useToastStore().push('该服务入口当前不可用。', 'error')
+          return { name: 'home' }
+        }
+      } catch (error) {
+        if (![401, 403, 404, 409].includes(error.status)) throw error
+        useToastStore().push(error.message, 'error')
+        return { name: 'home' }
+      }
     }
 
     return true

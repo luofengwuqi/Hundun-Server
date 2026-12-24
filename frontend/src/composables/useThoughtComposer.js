@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { checkPostText, createPost, POST_TYPE } from '@/api/posts'
-import { checkImage, uploadImage } from '@/api/uploads'
+import { checkPostText, publishThought } from '@/api/posts'
+import { checkImage, uploadThoughtImage } from '@/api/uploads'
 import { useToastStore } from '@/stores/toast'
 
 const MAX_IMAGES = 9
@@ -72,7 +72,7 @@ export function useThoughtComposer() {
         image.status = 'uploading'
         image.error = ''
         try {
-          image.url = await uploadImage(image.file)
+          image.url = await uploadThoughtImage(image.file)
           image.file = null
           image.status = 'ready'
         } catch (error) {
@@ -119,14 +119,7 @@ export function useThoughtComposer() {
     publishing.value = true
     publishError.value = ''
     try {
-      await createPost({
-        type: POST_TYPE.THOUGHT,
-        title: null,
-        content: text,
-        imageUrls,
-        pinned: 0,
-        status: 'published',
-      })
+      await publishThought({ content: text, imageUrls })
       content.value = ''
       clearImages()
       toast.push('已发布到碎碎念', 'success')

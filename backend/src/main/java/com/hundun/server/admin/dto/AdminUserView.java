@@ -11,6 +11,7 @@ public record AdminUserView(
         String phone,
         int status,
         List<String> identities,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        LocalDateTime lastLoginAt
 ) {
 }

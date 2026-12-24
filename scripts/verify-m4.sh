@@ -132,7 +132,7 @@ done
 
 svc() { req GET /api/services '' "$1" >/dev/null || return 1; codes; }
 SID() { sql "SELECT id FROM services WHERE code = '$1'"; }
-GRANT() { sql "INSERT INTO service_grants (user_id, service_id, allow) VALUES ((SELECT id FROM users WHERE username='${RUN}_$1'), $(SID "$2"), $3)"; }
+GRANT() { sql "INSERT INTO service_grants (user_id, service_id, allow) VALUES ((SELECT id FROM users WHERE username='${RUN}_$1'), $(SID "$2"), $3) ON DUPLICATE KEY UPDATE allow=$3"; }
 
 # ---------- 基线：各身份默认可见集 ----------
 check "A07 Guest 只看到 O 类"            "O1,O2"          "$(svc "$TOKEN_GUEST")"
@@ -186,9 +186,35 @@ code=$(en F2 "$TOKEN_FRIEND"); check "A18 Friend 关闭 F2 后取入口 → 403"
 code=$(en Z9 "$TOKEN_ADMIN"); check "D018 不存在的服务 → 404" "404" "$code"
 code=$(en A2 ''); check "未登录取 A2 入口 → 401" "401" "$code"
 
-# ---------- 撤销身份即时生效（A03 相邻能力） ----------
+# ---------- 注册后的身份变化不影响服务授权 ----------
 sql "DELETE i FROM identities i JOIN users u ON u.id = i.user_id WHERE u.username = '${RUN}_mix' AND i.type = 'ENGINEER'"
-check "撤销 Engineer 身份后原会话可见集立即缩小" "F1,F2" "$(svc "$TOKEN_MIX")"
+check "撤销 Engineer 预设后保留已发放服务" "F1,F2,S1" "$(svc "$TOKEN_MIX")"
+check "未开通写点什么的普通用户取入口 → 403" "403" "$(en A3 "$TOKEN_GUEST")"
+GRANT guest A3 1
+check "普通用户独立开通写点什么后取入口 → 200" "200" "$(en A3 "$TOKEN_GUEST")"
+check "写作表单在授权后通过校验层，空内容 → 400" "400" "$(req POST /api/write/posts '{}' "$TOKEN_GUEST")"
+check "写作授权不开放后台 → 403" "403" "$(req GET /api/admin/users '' "$TOKEN_GUEST")"
+GRANT guest A3 0
+check "关闭写点什么后接口拒绝访问 → 403" "403" "$(req POST /api/write/posts '{"title":"回归验证","content":"回归验证"}' "$TOKEN_GUEST")"
+
+# ---------- 最后登录时间 ----------
+LAST_LOGIN() { sql "SELECT last_login_at FROM users WHERE username='${RUN}_guest'"; }
+initial_login=$(LAST_LOGIN)
+login_recorded=否
+[[ -n "$initial_login" && "$initial_login" != NULL ]] && login_recorded=是
+check "注册自动登录记录时间" "是" "$login_recorded"
+sleep 2
+check "访问主站会话接口 → 200" "200" "$(req GET /api/me '' "$TOKEN_GUEST")"
+check "访问接口不刷新最后登录" "$initial_login" "$(LAST_LOGIN)"
+check "错误密码登录 → 401" "401" "$(req POST /api/auth/login/username "{\"username\":\"${RUN}_guest\",\"password\":\"invalid-secret\"}")"
+check "失败的登录不刷新时间" "$initial_login" "$(LAST_LOGIN)"
+check "正确密码登录 → 200" "200" "$(req POST /api/auth/login/username "{\"username\":\"${RUN}_guest\",\"password\":\"secret6\"}")"
+updated_login=$(LAST_LOGIN)
+login_advanced=否
+[[ "$updated_login" > "$initial_login" ]] && login_advanced=是
+check "成功登录推进最后登录时间" "是" "$login_advanced"
+check "后台详情可读取最后登录时间" "200" "$(req GET "/api/admin/users/$(sql "SELECT id FROM users WHERE username='${RUN}_guest'")" '' "$TOKEN_ADMIN")"
+check "后台返回的最后登录和数据库一致" "${updated_login/ /T}" "$(json_field "$(body)" lastLoginAt)"
 
 # ---------- 汇总 ----------
 { echo; echo "结果：PASS=$PASS FAIL=$FAIL"; } >>"$OUT"

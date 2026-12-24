@@ -16,3 +16,7 @@ export function getServiceEntry(code, { signal } = {}) {
 export function getServiceHelp(code, { signal } = {}) {
   return request(`/services/${encodeURIComponent(code)}/help`, { signal })
 }
+
+export function getFileBrowserLaunch({ signal } = {}) {
+  return request('/services/F2/launch', { method: 'POST', signal })
+}

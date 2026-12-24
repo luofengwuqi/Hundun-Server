@@ -11,6 +11,7 @@ import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.ErrorCode;
 import com.hundun.server.common.RateLimiter;
 import com.hundun.server.common.RedisKeys;
+import com.hundun.server.service.ServiceCatalogService;
 import com.hundun.server.user.Identity;
 import com.hundun.server.user.IdentityMapper;
 import com.hundun.server.user.IdentityType;
@@ -51,6 +52,7 @@ public class AuthService {
     private final EmailCodeService emailCodeService;
     private final RateLimiter rateLimiter;
     private final PasswordEncoder passwordEncoder;
+    private final ServiceCatalogService serviceCatalog;
     private final String dummyPasswordHash;
 
     public AuthService(UserMapper userMapper,
@@ -60,7 +62,8 @@ public class AuthService {
                        SessionService sessionService,
                        EmailCodeService emailCodeService,
                        RateLimiter rateLimiter,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder,
+                       ServiceCatalogService serviceCatalog) {
         this.userMapper = userMapper;
         this.identityMapper = identityMapper;
         this.inviteCodeMapper = inviteCodeMapper;
@@ -69,6 +72,7 @@ public class AuthService {
         this.emailCodeService = emailCodeService;
         this.rateLimiter = rateLimiter;
         this.passwordEncoder = passwordEncoder;
+        this.serviceCatalog = serviceCatalog;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -124,6 +128,8 @@ public class AuthService {
             identityMapper.insert(identity);
         }
 
+        serviceCatalog.initializeGrants(user.getId(), identityTypes);
+
         if (inviteId != null) {
             InviteUse inviteUse = new InviteUse();
             inviteUse.setInviteId(inviteId);
@@ -131,8 +137,7 @@ public class AuthService {
             inviteUseMapper.insert(inviteUse);
         }
 
-        String token = sessionService.issue(user);
-        return new AuthResponse(token, UserResponse.of(user, identityTypes.stream().map(IdentityType::name).toList()));
+        return issueFor(user, identityTypes.stream().map(IdentityType::name).toList());
     }
 
     /** 用户名 + 密码登录。 */
@@ -214,8 +219,13 @@ public class AuthService {
     }
 
     private AuthResponse issueFor(User user) {
+        return issueFor(user, identityTypesOf(user.getId()));
+    }
+
+    private AuthResponse issueFor(User user, List<String> identities) {
+        userMapper.recordLogin(user.getId());
         String token = sessionService.issue(user);
-        return new AuthResponse(token, UserResponse.of(user, identityTypesOf(user.getId())));
+        return new AuthResponse(token, UserResponse.of(user, identities));
     }
 
     private List<String> identityTypesOf(long userId) {

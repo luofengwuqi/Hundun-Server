@@ -44,7 +44,9 @@ public class AuthFilter extends OncePerRequestFilter {
             "/api/auth/login/email-code",
             "/api/auth/email-code/send",
             "/api/about",
-            "/api/admin/apps/authorize"
+            "/api/admin/apps/authorize",
+            FileBrowserSsoController.REDEEM,
+            FileBrowserSsoController.AUTHORIZE
     );
 
     private final SessionService sessionService;
@@ -124,7 +126,11 @@ public class AuthFilter extends OncePerRequestFilter {
 
     /** 鉴权成功返回上下文；失败抛业务异常或其它异常，由调用方统一转 401。 */
     private CurrentUser.Context authenticate(HttpServletRequest request) {
-        String token = extractBearer(request);
+        return authenticate(extractBearer(request), sessionService, userMapper, identityMapper);
+    }
+
+    static CurrentUser.Context authenticate(String token, SessionService sessionService,
+                                            UserMapper userMapper, IdentityMapper identityMapper) {
         if (token == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }

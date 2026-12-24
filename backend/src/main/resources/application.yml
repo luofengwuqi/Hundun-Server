@@ -49,6 +49,9 @@ app:
   session:
     idle-minutes: ${SESSION_IDLE_MINUTES:10080}
     admin-app-idle-minutes: ${ADMIN_APP_SESSION_IDLE_MINUTES:30}
+  file-browser-sso:
+    origin: ${FILE_BROWSER_SSO_ORIGIN:}
+    upstream: ${FILE_BROWSER_SSO_UPSTREAM:}
   # 配图上传：落盘目录、对外前缀、单文件上限（IMPLEMENTATION §4 / D023）
   upload:
     dir: ${UPLOAD_DIR:./data/uploads}

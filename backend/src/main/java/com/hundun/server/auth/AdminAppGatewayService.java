@@ -201,13 +201,13 @@ public class AdminAppGatewayService {
         return RedisKeys.adminAppGateway(sha256(cookieValue));
     }
 
-    private static String randomToken() {
+    static String randomToken() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static String sha256(String value) {
+    static String sha256(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
@@ -216,7 +216,7 @@ public class AdminAppGatewayService {
         }
     }
 
-    private static boolean constantTimeEquals(String left, String right) {
+    static boolean constantTimeEquals(String left, String right) {
         return MessageDigest.isEqual(left.getBytes(StandardCharsets.UTF_8), right.getBytes(StandardCharsets.UTF_8));
     }
 }

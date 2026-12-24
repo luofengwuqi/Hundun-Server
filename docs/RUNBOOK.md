@@ -205,6 +205,23 @@ MAIL_ENABLED=true
 
 ### 服务入口部署
 
+#### 注册授权和最后登录时间迁移
+
+- 生产和测试站共用库时，先备份 `service_grants`、`identities`、`users`、`schema_migrations`，暂停两个站点的注册与授权写入。执行 `012_registration_service_grants` 和 `013_users_last_login` 后，两个后端一起切到新版本，再恢复写入。迁移 012 补录历史默认允许，保留已有的允许与拒绝，迁移 013 新增可空时间列。
+- 对照升级前后的一名管理员和一名普通用户的可见服务，确认被关掉的服务仍不可见。检查旧账号显示「暂无记录」，成功登录后列表和详情显示时间，访问 `/api/me` 和登录失败后时间都保持原值。
+- 回滚前暂停注册与授权写入，保留新增的时间列。旧后端会重新读取身份默认范围。若已经启用新授权方式，须先核对关闭项与删除项在旧规则下的行为，再恢复流量。
+
+#### FileBrowser 单点登录
+
+- 当前线上 FileBrowser `v2.63.23` 已停止安全更新。下述配置用于隔离验收。生产启用前须选定有安全更新的文件应用并复验其账号和目录隔离，或先将每个私有目录放在独立实例和文件系统访问边界内。
+- 配置默认关闭。`FILE_BROWSER_SSO_ORIGIN` 填现有文件站独立 HTTPS 来源，`FILE_BROWSER_SSO_UPSTREAM` 填私有源站。仅对上线、已授权且地址匹配该来源的 `F2` 服务启用。旧 FileBrowser 实例和数据库保留到正式切换。
+- 准备独立 FileBrowser 数据库和文件根，启用 `--auth.method=proxy --auth.header=X-Hundun-File-User --createUserDir --scope=. --lockPassword --disableExec --signup=false --perm.admin=false --perm.execute=false --perm.share=false --followExternalSymlinks=false`。源站仅允许 Hundun 后端和受信 Nginx 访问。代理账号使用固定的 `hundun-<主站用户ID>`，每个账号有独立目录。上线前逐一核实现有 Private 的归属，只挂载到其对应的目录。需要 Group 的账号单独配置挂载。保留相应读写权限和补充组，按账号验证上传与删除。禁用源站的其他代理路由和端口暴露。
+- 将 [Nginx 示例](../deploy/nginx/file-browser-sso.conf.example) 中的示例域名和端口改为目标设置。现有 HTTPS 隧道转发到该 Nginx 回环监听，HTTP 在入口跳 HTTPS。主站 Nginx 对 `/api/file-browser-sso/redeem` 和 `/api/file-browser-sso/authorize` 返回 `404`，这两条仅从文件站网关进入后端。文件站域名禁止边缘缓存。若主站部署了 `form-action` CSP，允许向精确的文件站 HTTPS 来源提交表单。
+- 主站会话签发 45 秒一次性码，浏览器在新标签用表单提交。文件站返回 30 分钟的 `Secure`、`HttpOnly`、host-only 会话 Cookie。Nginx 每次核验服务授权和主站会话，再覆盖 FileBrowser 的身份和令牌请求头。主站登出、重新登录、账号封禁、删除、服务关闭后，既有文件站会话无法继续通过网关。
+- 候选验收包含匿名请求、未授权用户、两名获授权用户、一次性码重放、私人目录隔离、写入和删除、主站登出。文件站现有用户全部验证后再切 HTTPS 路由。回滚时恢复隧道原上游与 `F2` 原地址，移除两项 SSO 环境变量并恢复旧前后端发布；保留两边数据库和文件，单独核对切换期间的新文件。
+
+#### 历史服务入口盘点
+
 2026-12-17 的检查在本机和服务器进行。本机 Hundun 前端 `127.0.0.1:5577` 和后端 `127.0.0.1:5757` 的 `/api/health` 均返回 `200`，MySQL 与 Redis 均绑定回环。服务器 Hundun 前端监听 `0.0.0.0:5577`，测试站经 `cloudflared` 走 HTTPS，健康接口返回 `200`。后端 `5757`、MySQL `3306` 和 Redis `6379` 均绑定回环。`www.hundun.fashion` 当前转到 `127.0.0.1:8080` 的施工页，TLS 校验通过，`/api` 与 `/api/health` 均返回 `404`。可读取的 Tunnel 入口配置没有指向 Hermes 或 Kuma，Tailscale Serve/Funnel 当前无配置。
 
 | 服务 | 已确认源站和协议 | 浏览器地址与认证 |

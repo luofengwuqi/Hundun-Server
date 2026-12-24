@@ -1,0 +1,82 @@
+package com.hundun.server.auth;
+
+import com.hundun.server.common.ApiResponse;
+import com.hundun.server.common.AppProperties;
+import com.hundun.server.common.BusinessException;
+import com.hundun.server.common.CurrentUser;
+import com.hundun.server.common.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
+
+@RestController
+public class FileBrowserSsoController {
+
+    static final String REDEEM = "/api/file-browser-sso/redeem";
+    static final String AUTHORIZE = "/api/file-browser-sso/authorize";
+
+    private final FileBrowserSsoService sso;
+    private final FileBrowserSsoTarget target;
+    private final String mainOrigin;
+
+    public FileBrowserSsoController(FileBrowserSsoService sso, FileBrowserSsoTarget target, AppProperties properties) {
+        this.sso = sso;
+        this.target = target;
+        this.mainOrigin = properties.getOrigin().replaceFirst("/$", "");
+    }
+
+    @PostMapping("/api/services/F2/launch")
+    public ApiResponse<FileBrowserSsoService.Launch> launch(HttpServletRequest request) {
+        return ApiResponse.ok(sso.issue(CurrentUser.require(), AuthFilter.extractBearer(request)));
+    }
+
+    @PostMapping(value = REDEEM, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<Void> redeem(@RequestParam String code, HttpServletRequest request) {
+        requireFileHost(request);
+        if (request.getQueryString() != null || !mainOrigin.equals(request.getHeader(HttpHeaders.ORIGIN))) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        String handle = sso.redeem(code);
+        ResponseCookie cookie = ResponseCookie.from(FileBrowserSsoService.COOKIE_NAME, handle)
+                .secure(true).httpOnly(true).sameSite("Strict").path("/")
+                .maxAge(FileBrowserSsoService.SESSION_LIFETIME).build();
+        return ResponseEntity.status(HttpStatus.SEE_OTHER)
+                .location(URI.create("/"))
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .build();
+    }
+
+    @GetMapping(AUTHORIZE)
+    public ResponseEntity<Void> authorize(
+            @CookieValue(name = FileBrowserSsoService.COOKIE_NAME, required = false) String cookie,
+            HttpServletRequest request) {
+        requireFileHost(request);
+        try {
+            var credentials = sso.authorize(cookie);
+            return ResponseEntity.noContent()
+                    .header("X-Hundun-File-User", credentials.username())
+                    .header("X-Hundun-File-Token", credentials.token())
+                    .build();
+        } catch (BusinessException ex) {
+            return ResponseEntity.status(ex.getErrorCode() == ErrorCode.UNAUTHORIZED
+                    ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN).build();
+        }
+    }
+
+    private void requireFileHost(HttpServletRequest request) {
+        if (target.browserOrigin() == null || !URI.create(target.browserOrigin()).getHost()
+                .equalsIgnoreCase(request.getServerName())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+    }
+}

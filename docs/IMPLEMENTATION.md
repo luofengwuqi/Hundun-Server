@@ -63,9 +63,9 @@ HundunServer/
 
 | 数据域 | 当前表 | 说明 |
 | --- | --- | --- |
-| 用户与身份 | `users`、`identities` | `users` 有可选 `phone` 字段；多身份存于关联表 |
+| 用户与身份 | `users`、`identities` | `users` 有可选 `phone` 和 `last_login_at` 字段；多身份存于关联表 |
 | 邀请 | `invite_codes`、`invite_uses` | 记录邀请码预设身份与使用 |
-| 服务授权 | `services`、`service_grants` | 目录包含入口类型 `entry_type`、内置图标 `icon`、身份范围 `visible_identities`，保留用户级 allow/deny 覆盖 |
+| 服务授权 | `services`、`service_grants` | `visible_identities` 定义注册时发放范围，`service_grants` 记录逐账号的 allow/deny |
 | 服务帮助 | `service_help` | `service_id` 为主键，每项服务至多一份 HTML 和一个显示开关。`009_service_help.sql` 为已有库建表 |
 | 内容 | `posts`、`post_images` | 公告 / 碎碎念 / 日志共表；碎碎念配图按顺序关联到 `post_images` |
 | 管理审计 | `admin_logs` | 管理操作记录 |
@@ -123,13 +123,13 @@ HundunServer/
 | GET | `/api/posts` | 公开（D024 历史依据） | `type` 可选 ANNOUNCEMENT、THOUGHT、LOG，`limit=20`；只返回 `published`；结果含 `imageUrls`；公告优先置顶，其余按发布时间倒序；未传 `type` 时三类分别返回 |
 | GET | `/api/posts/{id}` | 公开（D024 历史依据） | 单条已发布内容，含 `imageUrls`；非 `published` 返回 404。公告、碎碎念、日志均开放匿名读取 |
 | GET | `/api/admin/users` | ADMIN | `?page&size&keyword` |
-| GET | `/api/admin/users/{id}` | ADMIN | 用户资料、状态、个人服务覆盖、服务级限制与身份默认授权 |
+| GET | `/api/admin/users/{id}` | ADMIN | 用户资料、状态、最后登录时间、个人服务授权与服务级限制 |
 | PATCH | `/api/admin/users/{id}/profile` | ADMIN | `{username,email,phone,password?}` 保存登录资料。空手机号清除，省略密码保留原值。返回是否有变更，变更后吊销旧会话 |
 | PATCH | `/api/admin/users/{id}/status` | ADMIN | `{enabled: false}` 封禁，`true` 解封。旧会话被吊销，不能封禁自身 |
 | DELETE | `/api/admin/users/{id}` | ADMIN | 删除账号、身份与服务覆盖并吊销会话，保留历史内容、邀请码用量和操作日志。不能删除自身 |
 | PATCH | `/api/admin/users/{id}/identities` | ADMIN | `{identities:["FRIEND"]}` 覆盖式设置 |
 | PATCH | `/api/admin/users/{id}/services` | ADMIN | `{serviceId, allow}` 个人覆盖 |
-| DELETE | `/api/admin/users/{id}/services/{serviceId}` | ADMIN | 清除单项个人覆盖，恢复身份默认 |
+| DELETE | `/api/admin/users/{id}/services/{serviceId}` | ADMIN | 清除单项个人授权，受保护服务继续遵循管理员权限 |
 | GET | `/api/admin/services` | ADMIN | 服务目录管理列表 |
 | POST | `/api/admin/services` | ADMIN | `{category,name,description?,entryType,url,icon?,visibleIdentities?,status?,sortOrder?}`。旧客户端省略 `entryType` 时按地址补全 |
 | PATCH | `/api/admin/services/{id}` | ADMIN | 更新名称、描述、类型、地址、图标、可见范围、状态和排序。省略字段保持当前值，改类型且目标不兼容时同时提交新地址 |
@@ -179,7 +179,7 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 
 ## 6. 身份与可见性
 
-身份 → 默认可访问分类：
+注册预设对应初始服务分类：
 
 | 身份 | 默认分类 |
 | --- | --- |
@@ -188,7 +188,9 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 | ENGINEER | S |
 | GUEST | O |
 
-服务可以指定可见身份。`visibleIdentities` 为空数组时使用分类默认，对非管理员取多身份并集。管理员默认可见，个人开通或关闭优先于身份范围。A 类和受保护站内路由仅对管理员生效。下线条目从清单隐藏，重新上线后继续使用原授权。清单和入口复核使用同一规则。
+注册时按 `visibleIdentities` 或分类默认规则写入初始授权。此后的服务开通和关闭以账号授权为准。A 类和受保护站内路由由服务端检查管理员身份，A3「写点什么」允许逐账号授权，发布和配图接口分别为 `POST /api/write/posts` 和 `POST /api/write/uploads`。下线条目从清单隐藏，重新上线后继续使用原授权。清单和入口复核使用同一规则。
+
+注册自动登录或显式登录签发主站会话时更新 `last_login_at`。启用前的账号首次成功登录后才出现记录，刷新或验证会话不更新时间。后台用户列表和详情均显示数据库会话时区（Asia/Shanghai）的时间。
 
 ## 7. 注册与邀请码
 

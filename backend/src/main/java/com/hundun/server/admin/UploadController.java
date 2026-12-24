@@ -5,8 +5,8 @@ import com.hundun.server.common.AppProperties;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
+import com.hundun.server.service.ServiceEntryService;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,22 +26,32 @@ import java.util.UUID;
  * 落盘 {dir}/{yyyy}/{MM}/{uuid}.{ext}，不用原文件名，避免路径穿越与重名覆盖。
  */
 @RestController
-@RequestMapping("/api/admin/uploads")
 public class UploadController {
 
     private static final Map<String, String> FORMATS = Map.of(
             "image/jpeg", "jpeg", "image/png", "png", "image/webp", "webp");
 
     private final AppProperties properties;
+    private final ServiceEntryService entryService;
 
-    public UploadController(AppProperties properties) {
+    public UploadController(AppProperties properties, ServiceEntryService entryService) {
         this.properties = properties;
+        this.entryService = entryService;
     }
 
-    @PostMapping
+    @PostMapping("/api/admin/uploads")
     public ApiResponse<UploadResult> upload(@RequestParam("file") MultipartFile file) {
         CurrentUser.requireAdmin();
+        return storeImage(file);
+    }
 
+    @PostMapping("/api/write/uploads")
+    public ApiResponse<UploadResult> uploadThoughtImage(@RequestParam("file") MultipartFile file) {
+        entryService.requireThoughtAccess(CurrentUser.require());
+        return storeImage(file);
+    }
+
+    private ApiResponse<UploadResult> storeImage(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "没有收到文件");
         }

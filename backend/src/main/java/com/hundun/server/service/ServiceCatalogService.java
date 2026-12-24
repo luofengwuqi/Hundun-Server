@@ -13,15 +13,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 
-/**
- * 服务可见性计算（IMPLEMENTATION §6）：按分类默认身份或服务指定的身份范围筛选。
- * A 类和受保护的站内路由只对 ADMIN 生效。
- * 个人覆盖优先于身份默认；每次请求实时查库，撤销身份或改授权立即生效。
- */
 @Component
 public class ServiceCatalogService {
+
+    public static final String THOUGHT_SERVICE_CODE = "A3";
 
     private final ServiceMapper serviceMapper;
     private final ServiceGrantMapper grantMapper;
@@ -73,25 +69,40 @@ public class ServiceCatalogService {
 
     public boolean allowsAccess(Service service, CurrentUser.Context user) {
         return !"offline".equalsIgnoreCase(service.getStatus())
-                && (user.isAdmin() || (!"A".equalsIgnoreCase(service.getCategory())
-                        && !ServiceEntryType.isAdminRoute(service.getUrl())));
+                && (user.isAdmin() || !isAdminOnly(service));
     }
 
-    public boolean visibleByIdentity(Service service, CurrentUser.Context user) {
-        if (user.isAdmin()) {
-            return true;
+    public boolean isAdminOnly(Service service) {
+        if (THOUGHT_SERVICE_CODE.equals(service.getCode()) && "/write".equals(service.getUrl())) return false;
+        return "A".equalsIgnoreCase(service.getCategory()) || ServiceEntryType.isAdminRoute(service.getUrl());
+    }
+
+    public void initializeGrants(long userId, List<IdentityType> presets) {
+        for (Service service : serviceMapper.selectList(null)) {
+            if (isAdminOnly(service) || !includedInPreset(service, presets)) continue;
+            ServiceGrant grant = new ServiceGrant();
+            grant.setUserId(userId);
+            grant.setServiceId(service.getId());
+            grant.setAllow(1);
+            grantMapper.insert(grant);
         }
+    }
+
+    private boolean includedInPreset(Service service, List<IdentityType> presets) {
+        if (presets.contains(IdentityType.ADMIN)) return true;
         List<String> visibleIdentities = service.visibleIdentityList();
-        return user.identities().stream()
-                .map(IdentityType::fromNameOrNull)
-                .filter(Objects::nonNull)
+        return presets.stream()
                 .anyMatch(identity -> visibleIdentities.isEmpty()
                         ? identity.defaultCategories().contains(service.getCategory())
                         : visibleIdentities.contains(identity.name()));
     }
 
+    public boolean defaultAccess(Service service, CurrentUser.Context user) {
+        return isAdminOnly(service) && user.isAdmin();
+    }
+
     private boolean isVisible(Service service, CurrentUser.Context user, Integer allow) {
         return allowsAccess(service, user)
-                && (allow == null ? visibleByIdentity(service, user) : allow == 1);
+                && (allow == null ? defaultAccess(service, user) : allow == 1);
     }
 }

@@ -32,10 +32,8 @@
         <el-table-column label="手机号" width="140">
           <template #default="{ row }">{{ row.phone || '—' }}</template>
         </el-table-column>
-        <el-table-column label="预设身份" width="200">
-          <template #default="{ row }">
-            <span class="preset-text">{{ presetText(row.identities) }}</span>
-          </template>
+        <el-table-column label="最后登录" width="184" align="center">
+          <template #default="{ row }">{{ fmtLastLogin(row.lastLoginAt) }}</template>
         </el-table-column>
         <el-table-column label="账号状态" width="110" align="center">
           <template #default="{ row }">
@@ -116,9 +114,9 @@
 
           <p class="meta-line">
             注册于 {{ fmtDate(currentUser?.createdAt) }} ·
-            {{ currentUser?.phone || '未填手机号' }} ·
-            当前 {{ currentUser?.identities?.length || 0 }} 个身份
+            {{ currentUser?.phone || '未填手机号' }}
           </p>
+          <p class="meta-line">最后登录 {{ fmtLastLogin(currentUser.lastLoginAt) }}</p>
 
           <el-divider content-position="left">服务授权</el-divider>
           <p v-if="isBanned" class="hint-text account-warning">账号封禁期间无法登录，解除封禁后恢复以下授权。</p>
@@ -137,37 +135,13 @@
                   <span class="service-setting__status">
                     {{ serviceLabel(row) }}
                   </span>
-                  <button
-                    v-if="grantMap[row.id] !== undefined"
-                    class="service-setting__reset"
-                    type="button"
-                    :aria-label="`${row.name}恢复默认`"
-                    :disabled="busy"
-                    @click="setGrant(row.id, null)"
-                  >
-                    恢复默认
-                  </button>
                 </div>
               </template>
             </el-table-column>
           </el-table>
           <p class="hint-text">
-            拨动开关会为该用户单独设置授权。「恢复默认」后随预设身份变化。
+            开关只影响当前用户，保存后立即生效。
           </p>
-
-          <div class="preset-block">
-            <span class="preset-label">预设身份</span>
-            <el-checkbox-group
-              :model-value="currentUser?.identities || []"
-              :disabled="busy"
-              @change="onIdentitiesChange"
-            >
-              <el-checkbox v-for="item in IDENTITIES" :key="item.key" :value="item.key">
-                {{ item.label }}
-              </el-checkbox>
-            </el-checkbox-group>
-            <span class="preset-note">决定该账号默认可访问的服务，勾选即保存</span>
-          </div>
         </div>
       </el-card>
     </div>
@@ -215,7 +189,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { IDENTITIES, useAdmin } from '@/composables/useAdmin'
+import { useAdmin } from '@/composables/useAdmin'
 import { useAuthStore } from '@/stores/auth'
 import AdminLoadError from './AdminLoadError.vue'
 
@@ -249,11 +223,8 @@ const profileError = ref('')
 const profile = reactive({ username: '', email: '', phone: '', password: '', confirmPassword: '' })
 let detailTrigger = null
 
-const identityLabel = (key) => IDENTITIES.find((i) => i.key === key)?.label || key
-// 身份只是预设，用一行淡字带过，不做成标签墙
-const presetText = (list) => (list && list.length ? list.map(identityLabel).join(' · ') : '—')
-// 身份只是预设，用一行淡字带过，不做成标签墙
 const fmtDate = (value) => (value ? String(value).slice(0, 10) : '—')
+const fmtLastLogin = (value) => (value ? String(value).replace('T', ' ').slice(0, 19) : '暂无记录')
 
 function load() {
   return admin.loadUsers(pagination.page, pagination.size)
@@ -295,18 +266,11 @@ async function handleBackToList() {
   detailTrigger?.focus()
 }
 
-async function onIdentitiesChange(list) {
-  if (busy.value) return
-  await admin.setUserIdentities(list)
-  if (admin.error.value) ElMessage.error(admin.error.value)
-  else ElMessage.success('身份已更新')
-}
-
 async function setGrant(serviceId, allow) {
   if (busy.value) return
   await admin.toggleGrant(serviceId, allow)
   if (admin.error.value) ElMessage.error(admin.error.value)
-  else ElMessage.success(allow === null ? '已恢复默认授权' : '服务授权已更新')
+  else ElMessage.success('服务授权已更新')
 }
 
 function serviceIsEnabled(row) {
@@ -743,19 +707,6 @@ watch([() => pagination.page, () => pagination.size, admin.keyword], load, { imm
   --el-switch-off-color: #80756a;
 }
 
-.service-setting__reset {
-  padding: 3px 1px;
-  border: 0;
-  background: transparent;
-  color: var(--c-primary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.service-setting__reset:disabled {
-  opacity: 0.5;
-}
-
 .info-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -857,71 +808,9 @@ watch([() => pagination.page, () => pagination.size, admin.keyword], load, { imm
   font-size: 13px;
   color: #8a7a6a;
 }
-.meta-line {
-  margin: 14px 0 6px;
-  font-size: 13px;
-  color: #8a7a6a;
-}
-.preset-text {
-  font-size: 13px;
-  color: #8a7a6a;
-}
-
 .hint-text {
   margin-top: 8px;
   font-size: 12px;
   color: #a39484;
-}
-
-.preset-block {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px dashed #e6d9c6;
-}
-
-.preset-label {
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: #8a7a6a;
-}
-
-.preset-note {
-  font-size: 11px;
-  color: #b3a596;
-}
-.preset-text {
-  font-size: 13px;
-  color: #8a7a6a;
-}
-
-.hint-text {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #a39484;
-}
-
-.preset-block {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px dashed #e6d9c6;
-}
-
-.preset-label {
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: #8a7a6a;
-}
-
-.preset-note {
-  font-size: 11px;
-  color: #b3a596;
 }
 </style>

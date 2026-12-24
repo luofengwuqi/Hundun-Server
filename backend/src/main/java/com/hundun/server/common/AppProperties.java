@@ -39,6 +39,14 @@ public class AppProperties {
     @Valid
     private AndroidUpdate androidUpdate = new AndroidUpdate();
 
+    private FileBrowserSso fileBrowserSso = new FileBrowserSso();
+
+    @Data
+    public static class FileBrowserSso {
+        private String origin = "";
+        private String upstream = "";
+    }
+
     @Data
     public static class Jwt {
 

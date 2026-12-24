@@ -1,7 +1,6 @@
 import { computed, reactive, ref } from 'vue'
 import { useAdminQuery } from './useAdminQuery'
 import {
-  clearServiceGrant,
   createInviteCode,
   createPost,
   deletePost,
@@ -11,7 +10,6 @@ import {
   listLogs,
   listPosts,
   listUsers,
-  setIdentities,
   setServiceGrant,
   setUserStatus,
   updatePost,
@@ -144,26 +142,13 @@ export function useAdmin() {
     detail.value = null
   }
 
-  /** 整表覆盖身份：勾选框直接调这个，比逐个 toggle 稳。 */
-  async function setUserIdentities(list) {
-    if (!detail.value || busy.value) return
-    const userId = detail.value.user.id
-    const data = await run(() => setIdentities(userId, list))
-    if (data && detail.value?.user.id === userId) {
-      await openUser(userId)
-    }
-    if (data) await loadUsers(userPage.value)
-  }
-
   async function toggleGrant(serviceId, allow) {
     if (!detail.value || busy.value) return
     const userId = detail.value.user.id
-    await run(() => allow === null
-      ? clearServiceGrant(userId, serviceId)
-      : setServiceGrant(userId, serviceId, allow))
+    await run(() => setServiceGrant(userId, serviceId, allow))
     if (!error.value && detail.value?.user.id === userId) {
       const grants = (detail.value.grants || []).filter((grant) => grant.serviceId !== serviceId)
-      if (allow !== null) grants.push({ serviceId, allow: Number(allow) })
+      grants.push({ serviceId, allow: Number(allow) })
       detail.value = { ...detail.value, grants }
     }
   }
@@ -339,7 +324,6 @@ export function useAdmin() {
     loadUsers,
     openUser,
     closeUser,
-    setUserIdentities,
     toggleGrant,
     changeUserStatus,
     saveUserProfile,

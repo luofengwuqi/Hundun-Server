@@ -5,7 +5,6 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
-import com.hundun.server.android.browser.SitePolicy
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -37,7 +36,6 @@ sealed interface PrepareResult {
 
 class UpdatePackagePreparer(
     private val context: Context,
-    private val sitePolicy: SitePolicy,
     private val userAgent: String,
 ) {
     private val updateDir = File(context.cacheDir, UPDATE_DIR_NAME)
@@ -50,16 +48,14 @@ class UpdatePackagePreparer(
     }
 
     fun prepare(
-        manifest: UpdateManifest,
+        download: UpdateDownload,
         onProgress: (downloaded: Long, total: Long) -> Unit,
         isCancelled: () -> Boolean,
     ): PrepareResult {
-        val downloadUrl = sitePolicy.resolveSitePath(manifest.apkPath)
+        val manifest = download.manifest
+        val initialUri = runCatching { URI(download.apkUrl) }.getOrNull()
             ?: return PrepareResult.Failed(UpdateError.NETWORK)
-        val downloadScheme = runCatching { URI(downloadUrl).scheme?.lowercase() }.getOrNull()
-        if (!sitePolicy.isMainOrigin(downloadUrl) ||
-            downloadScheme != sitePolicy.mainOrigin.scheme
-        ) {
+        if (!UpdateDownloadPolicy.isAllowedUrl(download.provider, download.apkUrl)) {
             return PrepareResult.Failed(UpdateError.NETWORK)
         }
 
@@ -77,21 +73,63 @@ class UpdatePackagePreparer(
         var completed = false
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = false
-                useCaches = false
-                setRequestProperty("Accept", APK_MIME_TYPE)
-                setRequestProperty("User-Agent", userAgent)
-            }
-            activeConnection = connection
-            if (isCancelled()) return PrepareResult.Cancelled
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+            var target = initialUri
+            var redirects = 0
+            var response: HttpURLConnection? = null
+            while (true) {
+                if (isCancelled()) return PrepareResult.Cancelled
+                val current = (URL(target.toASCIIString()).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    instanceFollowRedirects = false
+                    useCaches = false
+                    setRequestProperty("Accept", APK_MIME_TYPE)
+                    setRequestProperty("Accept-Encoding", "identity")
+                    setRequestProperty("User-Agent", userAgent)
+                }
+                connection = current
+                activeConnection = current
+                val status = try {
+                    current.responseCode
+                } catch (_: IOException) {
+                    return if (isCancelled()) {
+                        PrepareResult.Cancelled
+                    } else {
+                        PrepareResult.Failed(UpdateError.NETWORK)
+                    }
+                }
+                if (status == HttpURLConnection.HTTP_OK) {
+                    response = current
+                    break
+                }
+                if (status in REDIRECT_STATUSES && redirects < UpdateDownloadPolicy.MAX_REDIRECTS) {
+                    val next = UpdateDownloadPolicy.resolveRedirect(
+                        download.provider,
+                        target,
+                        current.getHeaderField("Location"),
+                    )
+                    current.disconnect()
+                    connection = null
+                    activeConnection = null
+                    if (next == null) return PrepareResult.Failed(UpdateError.NETWORK)
+                    target = next
+                    redirects++
+                    continue
+                }
+                current.disconnect()
+                connection = null
+                activeConnection = null
                 return PrepareResult.Failed(UpdateError.NETWORK)
             }
-            val declaredLength = connection.contentLengthLong
+            val active = response ?: return PrepareResult.Failed(UpdateError.NETWORK)
+            connection = active
+            activeConnection = active
+            if (isCancelled()) return PrepareResult.Cancelled
+            if (active.responseCode != HttpURLConnection.HTTP_OK) {
+                return PrepareResult.Failed(UpdateError.NETWORK)
+            }
+            val declaredLength = active.contentLengthLong
             if (declaredLength != -1L && declaredLength != manifest.sizeBytes) {
                 return PrepareResult.Failed(UpdateError.SIZE_MISMATCH)
             }
@@ -99,7 +137,7 @@ class UpdatePackagePreparer(
             val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
             var lastReported = 0L
-            connection.inputStream.use { input ->
+            active.inputStream.use { input ->
                 FileOutputStream(tempFile).use { output ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     while (true) {
@@ -199,6 +237,7 @@ class UpdatePackagePreparer(
         private const val BUFFER_SIZE = 64 * 1024
         private const val PROGRESS_STEP_BYTES = 256L * 1024L
         private const val SPACE_MARGIN_BYTES = 1024L * 1024L
+        private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
     }
 }
 

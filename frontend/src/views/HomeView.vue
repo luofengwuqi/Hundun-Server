@@ -602,27 +602,34 @@ async function openService(code) {
       }
       const launch = entry.fileBrowserSso ? await getFileBrowserLaunch({ signal: controller.signal }) : null
       if (controller.signal.aborted || entryRequest !== operation || auth.token !== operation.token) return
-      if (!operation.popup || operation.popup.closed) {
+      const nativeLogin = entry.fileBrowserSso && typeof window.HundunFileBrowser?.postMessage === 'function'
+      if (!nativeLogin && (!operation.popup || operation.popup.closed)) {
         throw new Error('新标签页未能打开，请允许本站弹窗后重试。')
       }
-      const popupDocument = operation.popup.document
       if (entry.fileBrowserSso) {
         const action = new URL(launch?.action)
         if (action.href !== `${destination.origin}/_hundun/sso` ||
             !/^[A-Za-z0-9_-]{43}$/.test(launch?.code ?? '')) {
           throw new Error('文件站登录入口暂时不可用。')
         }
-        const form = popupDocument.createElement('form')
-        form.method = 'POST'
-        form.action = action.href
-        const codeInput = popupDocument.createElement('input')
-        codeInput.type = 'hidden'
-        codeInput.name = 'code'
-        codeInput.value = launch.code
-        form.append(codeInput)
-        popupDocument.body.append(form)
-        form.submit()
+        if (nativeLogin) {
+          window.HundunFileBrowser.postMessage(JSON.stringify({ action: action.href, code: launch.code }))
+          operation.popup?.close()
+        } else {
+          const popupDocument = operation.popup.document
+          const form = popupDocument.createElement('form')
+          form.method = 'POST'
+          form.action = action.href
+          const codeInput = popupDocument.createElement('input')
+          codeInput.type = 'hidden'
+          codeInput.name = 'code'
+          codeInput.value = launch.code
+          form.append(codeInput)
+          popupDocument.body.append(form)
+          form.submit()
+        }
       } else {
+        const popupDocument = operation.popup.document
         const link = popupDocument.createElement('a')
         link.href = destination.href
         link.referrerPolicy = 'no-referrer'

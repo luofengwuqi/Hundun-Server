@@ -61,6 +61,7 @@ import androidx.webkit.WebViewFeature
 import com.hundun.server.android.browser.BackAction
 import com.hundun.server.android.browser.BackController
 import com.hundun.server.android.browser.ExternalNavigationDecision
+import com.hundun.server.android.browser.FileBrowserLogin
 import com.hundun.server.android.browser.LocalSiteAssets
 import com.hundun.server.android.browser.MainNavigationDecision
 import com.hundun.server.android.browser.SitePolicy
@@ -72,9 +73,12 @@ import com.hundun.server.android.update.PrepareResult
 import com.hundun.server.android.update.UpdateCheckResult
 import com.hundun.server.android.update.UpdateClient
 import com.hundun.server.android.update.UpdateDecision
+import com.hundun.server.android.update.UpdateDownload
+import com.hundun.server.android.update.UpdateDownloadPolicy
 import com.hundun.server.android.update.UpdateError
 import com.hundun.server.android.update.UpdateManifest
 import com.hundun.server.android.update.UpdatePackagePreparer
+import com.hundun.server.android.update.UpdateProvider
 import com.hundun.server.android.update.UpdateRules
 import java.io.File
 import java.net.URI
@@ -82,6 +86,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
@@ -130,6 +135,7 @@ class MainActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val updateExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val siteDownloadExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val fileBrowserExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var activeExternalTabId: Long? = null
     private var nextExternalTabId = 1L
@@ -139,6 +145,7 @@ class MainActivity : ComponentActivity() {
     private var drawerOpen = false
     private var drawerHandlePosition = DEFAULT_DRAWER_HANDLE_POSITION
     private var siteDownloadInFlight = false
+    private var fileBrowserLoginInFlight = false
 
     private var currentMainUrl = ""
     private var mainLoaded = false
@@ -151,8 +158,8 @@ class MainActivity : ComponentActivity() {
     private var updateCheckGeneration = 0L
     private var downloadInFlight = false
     private var activeDownloadSession: DownloadSession? = null
-    private var deferredManifest: UpdateManifest? = null
-    private var knownRequiredManifest: UpdateManifest? = null
+    private var deferredDownload: UpdateDownload? = null
+    private var knownRequiredDownload: UpdateDownload? = null
     private var updateDialog: AlertDialog? = null
     private var infoDialog: AlertDialog? = null
     private var permissionDialog: AlertDialog? = null
@@ -350,7 +357,7 @@ class MainActivity : ComponentActivity() {
         setupDrawer()
         setupListeners()
         updateDrawerWidth()
-        versionLabel.text = getString(R.string.version_format, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        versionLabel.text = getString(R.string.version_format, BuildConfig.VERSION_NAME)
 
         fileChooser = FileChooserHandler(this)
         restoreState(savedInstanceState)
@@ -365,7 +372,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         sitePolicy = policy
-        updateClient = UpdateClient(sitePolicy, appUserAgent())
+        updateClient = UpdateClient(appUserAgent())
         if (!(BuildConfig.DEBUG && sitePolicy.siteOrigin.startsWith("http://"))) {
             localSiteAssets = LocalSiteAssets(this, sitePolicy)
         }
@@ -401,21 +408,21 @@ class MainActivity : ComponentActivity() {
         }
         if (awaitingInstallerReturn) {
             awaitingInstallerReturn = false
-            val required = knownRequiredManifest
-            if (required != null && BuildConfig.VERSION_CODE < required.minSupportedVersionCode) {
+            val required = knownRequiredDownload
+            if (required != null && BuildConfig.VERSION_CODE < required.manifest.minSupportedVersionCode) {
                 mainHandler.postDelayed({
                     if (!activityDestroyed && lifecycleResumed && !downloadInFlight && !updateCheckInFlight) {
-                        showUpdateDialog(required, required = true, manual = true)
+                        showUpdateDialog(required, required = true)
                     }
                 }, 300L)
             } else {
                 showNotice(R.string.update_installer_return)
             }
         }
-        val deferred = deferredManifest
+        val deferred = deferredDownload
         if (deferred != null) {
-            deferredManifest = null
-            handleManifest(deferred, manual = false)
+            deferredDownload = null
+            handleUpdateDownload(deferred, manual = false)
         }
     }
 
@@ -442,9 +449,9 @@ class MainActivity : ComponentActivity() {
         pendingInstall?.let { pending ->
             outState.putString(KEY_PENDING_APK, pending.file.absolutePath)
             outState.putBoolean(KEY_PENDING_REQUIRED, pending.required)
-            saveManifest(outState, KEY_PENDING_PREFIX, pending.manifest)
+            saveDownload(outState, KEY_PENDING_PREFIX, pending.download)
         }
-        knownRequiredManifest?.let { saveManifest(outState, KEY_REQUIRED_PREFIX, it) }
+        knownRequiredDownload?.let { saveDownload(outState, KEY_REQUIRED_PREFIX, it) }
     }
 
     override fun onDestroy() {
@@ -458,6 +465,7 @@ class MainActivity : ComponentActivity() {
         activeDownloadSession = null
         updateExecutor.shutdownNow()
         siteDownloadExecutor.shutdownNow()
+        fileBrowserExecutor.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
         if (::fileChooser.isInitialized) {
             fileChooser.cancelPending()
@@ -720,6 +728,7 @@ class MainActivity : ComponentActivity() {
         webView.setBackgroundColor(ContextCompat.getColor(this, R.color.hundun_bg))
         configureWebSettings(webView)
         runCatching { CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false) }
+        configureFileBrowserLogin(webView)
         webView.webViewClient = mainWebViewClient
         webView.webChromeClient = mainWebChromeClient
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -729,7 +738,51 @@ class MainActivity : ComponentActivity() {
         return webView
     }
 
-    private fun openExternalTab(rawUrl: String) {
+    private fun configureFileBrowserLogin(webView: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        WebViewCompat.addWebMessageListener(
+            webView,
+            "HundunFileBrowser",
+            setOf(sitePolicy.mainOrigin.formatted),
+        ) { view, message, sourceOrigin, isMainFrame, _ ->
+            if (activityDestroyed || view !== mainWebView || !isMainFrame ||
+                !sitePolicy.isMainOrigin(sourceOrigin.toString()) ||
+                !sitePolicy.isMainRootUrl(view.url) || activeExternalTabId != null
+            ) return@addWebMessageListener
+            if (!multiProfileSupported) {
+                showIsolationUnavailableDialog()
+                return@addWebMessageListener
+            }
+            if (fileBrowserLoginInFlight) return@addWebMessageListener
+            val data = message.data?.takeIf { it.length in 1..2048 } ?: return@addWebMessageListener
+            val login = runCatching {
+                val payload = JSONObject(data)
+                FileBrowserLogin.parse(sitePolicy, payload.getString("action"), payload.getString("code"))
+            }.getOrNull()
+            if (login == null) {
+                showNotice(R.string.notice_file_browser_login_failed)
+                return@addWebMessageListener
+            }
+            fileBrowserLoginInFlight = true
+            showNotice(R.string.notice_file_browser_login_pending)
+            fileBrowserExecutor.execute {
+                val cookie = runCatching { login.redeem(sitePolicy.mainOrigin) }.getOrNull()
+                runOnMain {
+                    fileBrowserLoginInFlight = false
+                    if (view !== mainWebView || !sitePolicy.isMainRootUrl(view.url) ||
+                        activeExternalTabId != null
+                    ) return@runOnMain
+                    if (cookie == null) {
+                        showNotice(R.string.notice_file_browser_login_failed)
+                    } else {
+                        openExternalTab(login.landingUrl, cookie)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openExternalTab(rawUrl: String, fileBrowserCookie: String? = null) {
         if (fatalView != null) return
         if (!sitePolicy.isAllowedExternalUrl(rawUrl)) {
             showNotice(blockedNoticeFor(rawUrl))
@@ -792,8 +845,21 @@ class MainActivity : ComponentActivity() {
             handleDownload(webView, url, userAgent, contentDisposition, mimeType)
         }
         webViewContainer.addView(webView)
-        showExternalTab(tab)
-        webView.loadUrl(normalizedUrl)
+        if (fileBrowserCookie == null) {
+            showExternalTab(tab)
+            webView.loadUrl(normalizedUrl)
+        } else {
+            cookieManager.setCookie(normalizedUrl, fileBrowserCookie) { accepted ->
+                if (tab.closed || activityDestroyed) return@setCookie
+                if (accepted) {
+                    showExternalTab(tab)
+                    webView.loadUrl(normalizedUrl)
+                } else {
+                    closeExternalTab(tab)
+                    showNotice(R.string.notice_file_browser_login_failed)
+                }
+            }
+        }
     }
 
     private fun createExternalWebViewClient(tab: ExternalTab): WebViewClient {
@@ -1690,54 +1756,56 @@ class MainActivity : ComponentActivity() {
                             getString(R.string.update_check_failed),
                         )
                     }
-                    is UpdateCheckResult.Available -> handleManifest(result.manifest, manual)
+                    is UpdateCheckResult.Available -> handleUpdateDownload(result.download, manual)
                 }
             }
         }
     }
 
-    private fun handleManifest(manifest: UpdateManifest, manual: Boolean) {
+    private fun handleUpdateDownload(download: UpdateDownload, manual: Boolean) {
         if (!lifecycleResumed) {
-            deferredManifest = manifest
+            deferredDownload = download
             return
         }
+        val manifest = download.manifest
         when (val decision = UpdateRules.evaluate(BuildConfig.VERSION_CODE, manifest)) {
             UpdateDecision.UpToDate -> {
-                knownRequiredManifest = null
+                knownRequiredDownload = null
                 if (manual) showNotice(R.string.update_latest)
             }
             is UpdateDecision.Available -> {
                 if (decision.required) {
-                    knownRequiredManifest = manifest
-                    showUpdateDialog(manifest, required = true, manual = manual)
+                    knownRequiredDownload = download
+                    showUpdateDialog(download, required = true)
                 } else {
-                    knownRequiredManifest = null
+                    knownRequiredDownload = null
                     val skipped = getSharedPreferences(PREFS_UPDATE, MODE_PRIVATE)
                         .getInt(KEY_SKIPPED_VERSION, 0)
                     if (manual || UpdateRules.shouldNotifyAuto(manifest, skipped)) {
-                        showUpdateDialog(manifest, required = false, manual = manual)
+                        showUpdateDialog(download, required = false)
                     }
                 }
             }
         }
     }
 
-    private fun showUpdateDialog(manifest: UpdateManifest, required: Boolean, manual: Boolean) {
+    private fun showUpdateDialog(download: UpdateDownload, required: Boolean) {
         if (activityDestroyed) return
         dismissInfoDialog()
         dismissUpdateDialog()
+        val manifest = download.manifest
         val notes = manifest.notes.trim().ifEmpty { getString(R.string.update_notes_fallback) }
         val body = getString(
             if (required) R.string.update_required_body else R.string.update_dialog_body,
             manifest.versionName,
-            manifest.versionCode,
+            download.provider.displayName,
             notes,
         )
         val builder = newDialogBuilder()
             .setTitle(if (required) R.string.update_required_title else R.string.update_title)
             .setMessage(body)
             .setPositiveButton(R.string.update_action) { _, _ ->
-                startUpdateDownload(manifest, required)
+                startUpdateDownload(download, required)
             }
         if (required) {
             builder.setNegativeButton(R.string.exit_app) { _, _ -> exitApp() }
@@ -1758,15 +1826,15 @@ class MainActivity : ComponentActivity() {
         dialog.show()
     }
 
-    private fun startUpdateDownload(manifest: UpdateManifest, required: Boolean) {
+    private fun startUpdateDownload(download: UpdateDownload, required: Boolean) {
         if (activityDestroyed) return
         if (downloadInFlight) {
             showNotice(R.string.update_in_progress)
             return
         }
         dismissUpdateDialog()
-        val session = DownloadSession(manifest, required)
-        val preparer = UpdatePackagePreparer(applicationContext, sitePolicy, appUserAgent())
+        val session = DownloadSession(download, required)
+        val preparer = UpdatePackagePreparer(applicationContext, appUserAgent())
         session.preparer = preparer
         activeDownloadSession = session
         downloadInFlight = true
@@ -1775,7 +1843,7 @@ class MainActivity : ComponentActivity() {
         session.dialog = dialog
         updateExecutor.execute {
             val result = preparer.prepare(
-                manifest = manifest,
+                download = download,
                 onProgress = { downloaded, total ->
                     runOnMain {
                         if (session === activeDownloadSession) {
@@ -1793,11 +1861,11 @@ class MainActivity : ComponentActivity() {
                 updateCheckButtonState()
                 if (activityDestroyed) return@runOnMain
                 when (result) {
-                    is PrepareResult.Ready -> handleVerifiedUpdate(result.file, manifest, required)
+                    is PrepareResult.Ready -> handleVerifiedUpdate(result.file, download, required)
                     PrepareResult.Cancelled -> if (session.userCancelled) {
-                        showUpdateDialog(manifest, required = required, manual = true)
+                        showUpdateDialog(download, required = required)
                     }
-                    is PrepareResult.Failed -> showUpdateFailureDialog(manifest, required, result.error)
+                    is PrepareResult.Failed -> showUpdateFailureDialog(download, required, result.error)
                 }
             }
         }
@@ -1816,7 +1884,7 @@ class MainActivity : ComponentActivity() {
             R.string.update_progress_detail,
             0,
             Formatter.formatShortFileSize(this, 0),
-            Formatter.formatShortFileSize(this, session.manifest.sizeBytes),
+            Formatter.formatShortFileSize(this, session.download.manifest.sizeBytes),
         )
         val dialog = newDialogBuilder()
             .setView(content)
@@ -1864,7 +1932,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showUpdateFailureDialog(
-        manifest: UpdateManifest,
+        download: UpdateDownload,
         required: Boolean,
         error: UpdateError,
     ) {
@@ -1875,7 +1943,7 @@ class MainActivity : ComponentActivity() {
             .setTitle(R.string.update_failed_title)
             .setMessage(getString(R.string.update_failed_message, updateErrorText(error)))
             .setPositiveButton(R.string.retry) { _, _ ->
-                startUpdateDownload(manifest, required)
+                startUpdateDownload(download, required)
             }
         if (required) {
             builder.setNegativeButton(R.string.exit_app) { _, _ -> exitApp() }
@@ -1894,8 +1962,8 @@ class MainActivity : ComponentActivity() {
         dialog.show()
     }
 
-    private fun handleVerifiedUpdate(file: File, manifest: UpdateManifest, required: Boolean) {
-        val pending = PendingInstall(file, manifest, required)
+    private fun handleVerifiedUpdate(file: File, download: UpdateDownload, required: Boolean) {
+        val pending = PendingInstall(file, download, required)
         if (canRequestPackageInstalls()) {
             launchSystemInstaller(pending)
         } else {
@@ -1964,14 +2032,14 @@ class MainActivity : ComponentActivity() {
             apkFile.path.startsWith(updateDir.path + File.separator)
         if (apkFile == null || !insideUpdateDir || !apkFile.isFile) {
             pendingInstall = null
-            showUpdateFailureDialog(pending.manifest, pending.required, UpdateError.APK_INVALID)
+            showUpdateFailureDialog(pending.download, pending.required, UpdateError.APK_INVALID)
             return
         }
-        val verificationError = ApkVerifier(applicationContext).verify(apkFile, pending.manifest)
+        val verificationError = ApkVerifier(applicationContext).verify(apkFile, pending.download.manifest)
         if (verificationError != null) {
             pendingInstall = null
             runCatching { apkFile.delete() }
-            showUpdateFailureDialog(pending.manifest, pending.required, verificationError)
+            showUpdateFailureDialog(pending.download, pending.required, verificationError)
             return
         }
         val uri = try {
@@ -2201,19 +2269,35 @@ class MainActivity : ComponentActivity() {
     private fun restoreState(state: Bundle?) {
         if (state == null) return
         awaitingInstallerReturn = state.getBoolean(KEY_AWAITING_INSTALLER, false)
-        knownRequiredManifest = restoreManifest(state, KEY_REQUIRED_PREFIX)
+        knownRequiredDownload = restoreDownload(state, KEY_REQUIRED_PREFIX)
         val apkPath = state.getString(KEY_PENDING_APK)
-        val manifest = restoreManifest(state, KEY_PENDING_PREFIX)
-        if (apkPath != null && manifest != null) {
+        val download = restoreDownload(state, KEY_PENDING_PREFIX)
+        if (apkPath != null && download != null) {
             val file = File(apkPath)
             if (file.isFile) {
                 pendingInstall = PendingInstall(
                     file = file,
-                    manifest = manifest,
+                    download = download,
                     required = state.getBoolean(KEY_PENDING_REQUIRED, false),
                 )
             }
         }
+    }
+
+    private fun saveDownload(outState: Bundle, prefix: String, download: UpdateDownload) {
+        saveManifest(outState, prefix, download.manifest)
+        outState.putString(prefix + "provider", download.provider.name)
+        outState.putString(prefix + "apkUrl", download.apkUrl)
+    }
+
+    private fun restoreDownload(state: Bundle, prefix: String): UpdateDownload? {
+        val manifest = restoreManifest(state, prefix) ?: return null
+        val provider = state.getString(prefix + "provider")
+            ?.let { name -> UpdateProvider.entries.firstOrNull { it.name == name } }
+            ?: return null
+        val apkUrl = state.getString(prefix + "apkUrl") ?: return null
+        if (!UpdateDownloadPolicy.isAllowedUrl(provider, apkUrl)) return null
+        return UpdateDownload(provider = provider, manifest = manifest, apkUrl = apkUrl)
     }
 
     private fun saveManifest(outState: Bundle, prefix: String, manifest: UpdateManifest) {
@@ -2222,7 +2306,7 @@ class MainActivity : ComponentActivity() {
         outState.putInt(prefix + "minSupported", manifest.minSupportedVersionCode)
         outState.putString(prefix + "sha256", manifest.sha256)
         outState.putLong(prefix + "sizeBytes", manifest.sizeBytes)
-        outState.putString(prefix + "apkPath", manifest.apkPath)
+        outState.putString(prefix + "apkAsset", manifest.apkAsset)
         outState.putString(prefix + "notes", manifest.notes)
     }
 
@@ -2234,19 +2318,19 @@ class MainActivity : ComponentActivity() {
             minSupportedVersionCode = state.getInt(prefix + "minSupported"),
             sha256 = state.getString(prefix + "sha256") ?: return null,
             sizeBytes = state.getLong(prefix + "sizeBytes"),
-            apkPath = state.getString(prefix + "apkPath") ?: return null,
+            apkAsset = state.getString(prefix + "apkAsset") ?: return null,
             notes = state.getString(prefix + "notes") ?: return null,
         )
     }
 
     private data class PendingInstall(
         val file: File,
-        val manifest: UpdateManifest,
+        val download: UpdateDownload,
         val required: Boolean,
     )
 
     private class DownloadSession(
-        val manifest: UpdateManifest,
+        val download: UpdateDownload,
         val required: Boolean,
     ) {
         val cancelled = AtomicBoolean(false)

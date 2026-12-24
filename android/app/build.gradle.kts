@@ -22,8 +22,20 @@ val appVersionCode = versionProperties.getProperty("VERSION_CODE")
     ?: throw GradleException("version.properties 的 VERSION_CODE 必须是正整数")
 val appVersionName = versionProperties.getProperty("VERSION_NAME")
     ?.trim()
-    ?.takeIf { it.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")) }
-    ?: throw GradleException("version.properties 的 VERSION_NAME 格式非法")
+    ?.takeIf { it.matches(Regex("^(20\\d{2}|21[0-4]\\d)\\.[1-4]\\.[1-9]\\d{0,3}$")) }
+    ?: throw GradleException("version.properties 的 VERSION_NAME 必须为 YYYY.季度.序号，例如 2026.4.1")
+val expectedVersionCode = Regex("^(20\\d{2}|21[0-4]\\d)\\.([1-4])\\.([1-9]\\d{0,3})$")
+    .matchEntire(appVersionName)!!
+    .let { match ->
+        match.groupValues[1].toLong() * 1_000_000L +
+            match.groupValues[2].toLong() * 10_000L +
+            match.groupValues[3].toLong()
+    }
+if (appVersionCode.toLong() != expectedVersionCode) {
+    throw GradleException(
+        "version.properties 的 VERSION_CODE 必须为 $expectedVersionCode（由 $appVersionName 按季度规则生成）",
+    )
+}
 
 val localHosts = setOf("localhost", "127.0.0.1", "10.0.2.2")
 

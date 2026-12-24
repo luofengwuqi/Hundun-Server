@@ -1,7 +1,7 @@
 # 实施规格（给编码助手）
 
 版本：v0.3
-更新日期：2026-12-22
+更新日期：2026-12-24
 适用基准：开发书 v0.2、决策台账 v0.2、AGENTS.md v0.1（原设计规范已于 2026-12-09 作废，见 D019）
 状态：实现期；本文件区分产品约定、代码现状与未决差异。实际代码及迁移脚本为实现事实，产品行为冲突须回到 `DECISIONS.md` 裁决。
 本文维护：技术栈、现行数据结构入口、API 契约、鉴权与会话行为、前端路由现状、实现进度。
@@ -21,7 +21,7 @@
 | 缓存 | Redis | 运行版本未记录 | 会话、验证码、限流计数 |
 | 前端 | Vue + Vite | 3.5 / 7 | Composition API，JavaScript |
 | 状态/路由 | Pinia / Vue Router | 3 / 4 | |
-| 安卓壳 | Kotlin + Android WebView | Kotlin 2.2.20 / AGP 8.13.2 / Gradle 8.14.3 | 应用 ID `com.hundun.server.android`；`minSdk 29`、`compileSdk/targetSdk 36`；规格与验证见 `ANDROID_APP.md` |
+| 安卓壳 | Kotlin + Android WebView | Kotlin 2.2.20 / AGP 8.13.2 / Gradle 8.14.3 | 应用 ID `com.hundun.server.android`；`minSdk 29`、`compileSdk/targetSdk 36`；包内前端、文件站 SSO 桥接、GitHub/Gitee Release 更新与季度版本号；规格与验证见 `ANDROID_APP.md` |
 | 包管理 | Maven / npm | — | 前端使用 `package-lock.json`，不是 pnpm |
 | 端口 | 后端 5757 / 前端 5577 | — | 与设计一致 |
 
@@ -106,8 +106,8 @@ HundunServer/
 | --- | --- | --- | --- |
 | GET | `/api/health` | 公开 | 健康检查 |
 | GET | `/api/capabilities` | 公开 | 返回 `smtp` 能力状态 |
-| GET | `/api/app/update` | 公开（仅 GET） | 无发布包返回 `data:null`；合法发布返回 `versionCode`、`versionName`、`minSupportedVersionCode`、`sha256`、`sizeBytes`、`apkUrl`、`notes`；清单/APK 非法返回 503 |
-| GET | `/api/app/download/{versionCode}` | 公开（仅 GET、正整数版本） | 返回 APK 二进制流，`Content-Type: application/vnd.android.package-archive`；缺失版本返回 404；只公开无前导零的正整数路径 |
+| GET | `/api/app/update` | 公开（仅 GET；旧版兼容） | 保留旧同域更新清单响应；`2026.4.1` 起新 APK 不再调用 |
+| GET | `/api/app/download/{versionCode}` | 公开（仅 GET；旧版兼容） | 保留旧按整数版本下载 APK 行为；新 APK 改由 GitHub/Gitee Release 下载 |
 | POST | `/api/auth/register` | 公开 | `{username,email,password,inviteCode?}` → `{token,user}` |
 | POST | `/api/auth/login/username` | 公开 | `{username,password}` → `{token,user}` |
 | POST | `/api/auth/login/phone` | 公开 | `{phone,password}` → `{token,user}`；手机号登录已实现，但不是已确认的一期登录产品规则 |
@@ -151,7 +151,7 @@ HundunServer/
 | PATCH | `/api/admin/about/{kind}/{id}` | ADMIN | 当前 DTO 用于调整排序与显示状态 |
 | DELETE | `/api/admin/about/{kind}/{id}` | ADMIN | 删除指定记录 |
 
-安卓更新接口只对 `GET /api/app/update` 与 `GET /api/app/download/{1..2147483647}` 精确放行，其他方法、路径、带前导零或非法版本号不进入公开白名单（未登录时由 `AuthFilter` 返回 401；已登录后由控制器按 404 处理）。`ANDROID_UPDATE_DIR` 默认 `./data/android-releases`，目录内为 `latest.json` 与 `hundun-server-<versionCode>.apk`；`latest.json` 不写 `apkUrl`，由后端生成，文件缺失/大小或哈希不符/符号链接返回 503。该能力不新增数据库迁移、不新增后台发布页面，发布目录不映射到 `/uploads`。
+旧安卓更新接口只对 `GET /api/app/update` 与 `GET /api/app/download/{1..2147483647}` 精确放行，其他方法、路径、带前导零或非法版本号不进入公开白名单（未登录时由 `AuthFilter` 返回 401；已登录后由控制器按 404 处理）。`ANDROID_UPDATE_DIR` 默认 `./data/android-releases`，目录内为 `latest.json` 与 `hundun-server-<versionCode>.apk`；`latest.json` 不写 `apkUrl`，由后端生成，文件缺失/大小或哈希不符/符号链接返回 503。该能力保留作旧安装兼容，新客户端改用 `https://github.com/luofengwuqi/Hundun-Server/releases` 与 `https://gitee.com/luofengwuqi/Hundun-Server/releases`；每个正式 Release 同时附 `hundun-server-<versionName>.apk` 与 `hundun-update.json`，版本规则为 `YYYY.季度.序号`，`versionCode = 年*1000000 + 季度*10000 + 序号`，客户端校验包内 schema、哈希、大小、包名、版本与签名，下载仅允许双端受信 HTTPS 域和有限重定向。
 
 F06 字段校验：`type` 必须在枚举内；公告与日志缺 `title` → 400；碎碎念带 `title` → 400（不接受空标题的"隐形公告"），正文可为空但必须附图；碎碎念最多 9 张图；
 `pinned=1` 只对公告生效，其余类型写入即 400，避免出现散落在别处的置顶。
@@ -246,7 +246,7 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 | M8 | F06 后端 posts / about / 上传 | 接口与迁移代码已存在；HTTP 历史证据见 `ACCEPTANCE.md`，浏览器联调仍需验收 |
 | M9 | F06 前端关于页、内容屏、管理端与 A3 `/write` | 页面代码已存在；真实数据浏览器显示及契约冲突仍需验收 / 裁决 |
 | M10 | 生产部署 | 未完成；未见 Docker / Nginx 配置与生产验收证据 |
-| M11 | 安卓壳、手机前端适配与更新服务 | 2026-12-22 上线生产门厅与更新 API。2026-12-23 构建本地 Debug `1.1.0`（构建 3），默认加载包内 Vue 前端，动态请求走生产站点。36 项安卓单测、断网启动、在线回退和新增交互的模拟器验证见 [安卓开发交接](ANDROID_APP.md) §9.2。正式发布签名、生产 APK 发布、一加十二真机与真实账号生产回归待完成。 |
+| M11 | 安卓壳、手机前端适配与更新服务 | 2026-12-24 生成正式签名密钥与 `2026.4.1`（`2026040001`）正式包；APK 更新迁移到 GitHub/Gitee Releases，新增季度版本规则与 `scripts/android-release.mjs`；文件站登录改由主站受限消息桥在原生层完成 SSO，修复旧包 401；抽屉操作按钮固定在底部。41 项安卓单测通过，详见 [安卓开发交接](ANDROID_APP.md) §9.5。一加十二真机、真实账号文件站登录与 Release 线上回归待完成。 |
 
 ## 11. 当前配置入口
 
@@ -264,7 +264,7 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 | `UPLOAD_DIR` | 默认 `./data/uploads` | 生产必须配置为持久化目录 |
 | `UPLOAD_PUBLIC_PREFIX` | 默认 `/uploads` | 当前通过 Spring 静态资源处理器公开 |
 | `UPLOAD_MAX_MB` | 默认 5 | Servlet multipart 配置另有请求体限制 |
-| `ANDROID_UPDATE_DIR` | 默认 `./data/android-releases` | 只读发布目录，放 `latest.json` 与 `hundun-server-<versionCode>.apk`；生产须持久化，不静态公开 |
+| `ANDROID_UPDATE_DIR` | 默认 `./data/android-releases` | 旧版同域更新接口的只读目录，保留兼容；新 APK 更新源为 GitHub/Gitee Releases，不再向此目录发版 |
 
 前端另用 `frontend/.env.example` 中的 `VITE_API_BASE` 与 SMTP 能力回退开关。后端响应已添加 nosniff、禁止嵌入、Referrer-Policy、限制性 CSP，API 禁止缓存。500 响应使用通用提示及 `X-Error-Id`，日志只记对应标识与异常类型，该选择减少排障细节，需在受控环境复现诊断。SMTP 校验服务器身份，启用 STARTTLS 时要求升级成功。生产前端静态主机 CSP、HTTPS、代理信任、备份与恢复仍须按 `RUNBOOK.md` 部署验收。
 

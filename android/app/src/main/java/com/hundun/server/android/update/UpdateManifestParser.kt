@@ -3,29 +3,32 @@ package com.hundun.server.android.update
 import org.json.JSONObject
 
 object UpdateManifestParser {
-    private const val MAX_BODY_CHARS = 64 * 1024
+    const val SCHEMA_VERSION = 1
+    private const val MAX_BODY_CHARS = 16 * 1024
 
-    fun parse(body: String): UpdateParseResult {
+    fun parse(body: String, expectedVersionName: String? = null): UpdateParseResult {
         if (body.isEmpty() || body.length > MAX_BODY_CHARS) return UpdateParseResult.Invalid
         val root = try {
             JSONObject(body)
         } catch (_: Exception) {
             return UpdateParseResult.Invalid
         }
-        val code = root.opt("code") as? Int ?: return UpdateParseResult.Invalid
-        if (code != 0) return UpdateParseResult.Invalid
-        val data = root.opt("data") ?: return UpdateParseResult.Invalid
-        if (data == JSONObject.NULL) return UpdateParseResult.NoRelease
-        if (data !is JSONObject) return UpdateParseResult.Invalid
-
-        val versionCode = strictInt(data, "versionCode") ?: return UpdateParseResult.Invalid
-        val minSupportedVersionCode = strictInt(data, "minSupportedVersionCode")
+        if (strictInt(root, "schema") != SCHEMA_VERSION) return UpdateParseResult.Invalid
+        val versionCode = strictInt(root, "versionCode") ?: return UpdateParseResult.Invalid
+        val minSupportedVersionCode = strictInt(root, "minSupportedVersionCode")
             ?: return UpdateParseResult.Invalid
-        val sizeBytes = strictLong(data, "sizeBytes") ?: return UpdateParseResult.Invalid
-        val versionName = data.opt("versionName") as? String ?: return UpdateParseResult.Invalid
-        val sha256 = data.opt("sha256") as? String ?: return UpdateParseResult.Invalid
-        val apkUrl = data.opt("apkUrl") as? String ?: return UpdateParseResult.Invalid
-        val notes = data.opt("notes") as? String ?: return UpdateParseResult.Invalid
+        val sizeBytes = strictLong(root, "sizeBytes") ?: return UpdateParseResult.Invalid
+        val versionName = root.opt("versionName") as? String ?: return UpdateParseResult.Invalid
+        if (expectedVersionName != null && versionName != expectedVersionName) {
+            return UpdateParseResult.Invalid
+        }
+        val sha256 = root.opt("sha256") as? String ?: return UpdateParseResult.Invalid
+        val apkAsset = root.opt("apkAsset") as? String ?: return UpdateParseResult.Invalid
+        val notes = if (root.has("notes")) {
+            root.opt("notes") as? String ?: return UpdateParseResult.Invalid
+        } else {
+            ""
+        }
 
         val manifest = UpdateRules.validate(
             versionCode = versionCode,
@@ -33,7 +36,7 @@ object UpdateManifestParser {
             minSupportedVersionCode = minSupportedVersionCode,
             sha256 = sha256,
             sizeBytes = sizeBytes,
-            apkPath = apkUrl,
+            apkAsset = apkAsset,
             notes = notes,
         ) ?: return UpdateParseResult.Invalid
         return UpdateParseResult.Release(manifest)

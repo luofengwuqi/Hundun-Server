@@ -1,7 +1,7 @@
 # 运行说明
 
 版本：v0.3
-更新日期：2026-12-23
+更新日期：2026-12-24
 适用基准：AGENTS.md v0.1、提交手册 v0.1
 状态：本地开发、历史验收、安卓隔离构建/模拟器验证与 2026-12-22 生产上线已有运行记录；仓库不含 CI 和生产部署配置，生产实际配置位于服务器仓库外
 本文维护：**真实存在、跑得通**的命令与环境边界。
@@ -83,7 +83,7 @@ cd frontend && npm run build && npm audit
 
 ## 安卓端构建与验证
 
-以下命令用于构建 `1.1.2`。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。
+以下命令用于构建当前版本 `2026.4.1`（`versionCode=2026040001`）。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。版本号格式固定为 `YYYY.季度.序号`，Gradle 会校验 `version.properties` 中的版本名与构建号公式一致。
 
 ```sh
 export ANDROID_HOME=/path/to/Android/Sdk
@@ -96,9 +96,9 @@ npm --prefix frontend run build
   android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-- 2026-12-23 在配置了 Android SDK 的本机环境中，36 项 JVM 单测通过，[lint 报告](../android/app/build/reports/lint-results-debug.html) 为 0 错误、31 警告。生成的 [Debug APK](../android/app/build/outputs/apk/debug/app-debug.apk) 通过签名校验，版本为 `1.1.2`（构建 5），`minSdk 29`、`targetSdk 36`。构建产物由 `.gitignore` 排除。
+- 2026-12-24 在配置了 Android SDK 的本机环境中，41 项 JVM 单测通过，[lint 报告](../android/app/build/reports/lint-results-debug.html) 为 0 错误、31 警告。生成的 [Debug APK](../android/app/build/outputs/apk/debug/app-debug.apk) 通过签名校验，版本为 `2026.4.1`（构建 `2026040001`），`minSdk 29`、`targetSdk 36`。构建产物由 `.gitignore` 排除。
 - 默认 Debug 入口是 `https://hundun.fashion/`。联调时先运行隔离站点，再用它的监听端口覆盖入口。本轮真实网页联调使用 `18090`。
-- 主站默认使用包内前端，动态数据走同源服务器。抽屉「刷新主站页面」重新加载当前来源，「切换到在线版」重新从服务器加载整个站点。包内入口缺失时自动走在线版。更新包内前端时提高 `android/version.properties` 的版本号并重新构建 APK。
+- 主站默认使用包内前端，动态数据走同源服务器。抽屉「刷新主站页面」重新加载当前来源，「切换到在线版」重新从服务器加载整个站点。包内入口缺失时自动走在线版。更新包内前端时先用 `next-version` 提高版本号再重新构建 APK。
 
 ```sh
 ./android/gradlew -p android :app:assembleDebug \
@@ -106,14 +106,18 @@ npm --prefix frontend run build
 ```
 
   Android 模拟器通过 `10.0.2.2` 访问宿主机。Debug 仅允许 `localhost`、`127.0.0.1`、`10.0.2.2` 的 HTTP，Release 要求 HTTPS。重新执行无 `-PHUNDUN_SITE_ORIGIN` 的构建命令，即可恢复默认 Debug 入口。
-- Release 签名从仓库外读取 `HUNDUN_RELEASE_STORE_FILE`、`HUNDUN_RELEASE_STORE_PASSWORD`、`HUNDUN_RELEASE_KEY_ALIAS`、`HUNDUN_RELEASE_KEY_PASSWORD`。准备好签名后执行构建，真实签名材料留在仓库外。
+- 发布签名从仓库外读取 `HUNDUN_RELEASE_STORE_FILE`、`HUNDUN_RELEASE_STORE_PASSWORD`、`HUNDUN_RELEASE_KEY_ALIAS`、`HUNDUN_RELEASE_KEY_PASSWORD`。本机私有配置为 `~/.config/hundun/android-release.env`，keystore 为 `~/keystores/hundun-server-release.jks`（别名 `hundun-server`，证书 SHA-256 `9ef4ef23d8929307f588917a8333cbeb474afb67cf7579ed06dca7e72f4bce66`）。这两个文件只保留在本机并应备份，禁止入库。
 
 ```sh
-./android/gradlew -p android :app:assembleRelease \
+set -a
+. "$HOME/.config/hundun/android-release.env"
+set +a
+ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk" \
+  ./android/gradlew -p android :app:assembleRelease \
   -PHUNDUN_SITE_ORIGIN=https://hundun.fashion/
 ```
 
-  临时签名的 Release 在隔离目录构建、验签并安装通过。正式图标已替换为网站 Logo；发布签名和真机验收待补齐。用以下命令复查签名缺失门禁，预期在 `:app:validateReleaseConfig` 以退出码 1 结束。
+  2026-12-24 已用正式密钥完成构建与 `apksigner` 验签；正式图标已替换为网站 Logo。用以下命令复查签名缺失门禁，预期在 `:app:validateReleaseConfig` 以退出码 1 结束。
 
 ```sh
 env -u HUNDUN_RELEASE_STORE_FILE -u HUNDUN_RELEASE_STORE_PASSWORD \
@@ -122,8 +126,35 @@ env -u HUNDUN_RELEASE_STORE_FILE -u HUNDUN_RELEASE_STORE_PASSWORD \
   -PHUNDUN_SITE_ORIGIN=https://hundun.fashion/
 ```
 
-- 更新包发布目录由后端 `ANDROID_UPDATE_DIR` 指定（默认 `./data/android-releases`）。生产需挂载持久目录，先写入 `hundun-server-<versionCode>.apk` 并核对大小/SHA-256，再原子替换 `latest.json`；目录内不放目录索引，不交给 `/uploads` 静态映射。接口为公开只读 `GET /api/app/update` 与仅正整数版本号的 `GET /api/app/download/{versionCode}`。
-- 隔离站点联调和包内前端的模拟器结果见 [安卓开发交接](ANDROID_APP.md) 第 9 节。首版在 Android 14/WebView 113 上可访问门厅，外站功能需要更新 WebView。正式签名 APK、生产 APK 发布、普通系统镜像上的调试关闭检查与一加十二真机验收按该节执行。
+- **发版与双端 Release 上传**（2026-12-24 起）：APK 更新读取 GitHub / Gitee Releases。`scripts/android-release.mjs` 负责生成下一季度版本号、校验正式签名 APK、生成 `hundun-update.json`，并把同一 APK 与清单同步上传到两端 Release、回读公开清单核验。`publish` 需要干净工作树；GitHub 使用已登录的 `gh`，Gitee 读取 `GITEE_TOKEN` 或本机 `git credential`（`gitee.com`）。
+
+```sh
+# 1. 按当前日期（Asia/Shanghai）计算并写回下一版本号
+node scripts/android-release.mjs next-version --write
+
+# 2. 重建前端、跑检查并构建正式 Release（需先加载私有签名 env）
+npm --prefix frontend run build
+set -a
+. "$HOME/.config/hundun/android-release.env"
+set +a
+ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk" \
+  ./android/gradlew -p android :app:testDebugUnitTest :app:lintDebug
+ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk" \
+  ./android/gradlew -p android :app:assembleRelease \
+  -PHUNDUN_SITE_ORIGIN=https://hundun.fashion/
+
+# 3. 校验 APK 签名/版本/包名并生成发布清单
+printf '%s\n' '本次更新说明' > /tmp/hundun-release-notes.txt
+node scripts/android-release.mjs prepare --notes-file /tmp/hundun-release-notes.txt
+
+# 4. 预览并发布到 GitHub 与 Gitee Release（部分上传失败可加 --resume 补传）
+node scripts/android-release.mjs publish --dry-run
+node scripts/android-release.mjs publish
+```
+
+  当前签名产物位于 `android/app/build/releases/2026.4.1/`：`hundun-server-2026.4.1.apk`（21,547,129 字节，SHA-256 `5b6b0dfe38166e2520165faf9b67a118d169db27dcaaca4a676962093580ddcc`）、`hundun-update.json` 与 `SHA256SUMS`。版本号一旦发布不得覆盖或回退；再次发版必须递增序号。旧 `1.1.2` Debug 包与正式密钥签名不同，首次切换需卸载旧包再安装正式包。
+- 旧后端更新目录与接口（`ANDROID_UPDATE_DIR`、`/api/app/update`、`/api/app/download/{versionCode}`）保留作历史兼容，新客户端不再使用；不要再向该目录发布新版本。
+- 隔离站点联调、包内前端与 2026-12-24 的模拟器结果见 [安卓开发交接](ANDROID_APP.md) 第 9 节。Android 14/WebView 113 可访问门厅，外站功能需要更新 WebView。真实账号文件站 SSO、GitHub/Gitee 更新链路真机回归与一加十二真机验收仍按该节待执行。
 
 ## 迁移 / 数据
 

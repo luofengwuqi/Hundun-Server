@@ -31,8 +31,8 @@
     <string name="check_update">检查更新</string>
     <string name="checking_update">正在检查更新…</string>
     <string name="updating_app">正在更新…</string>
-    <string name="version_format">v%1$s · 构建 %2$d</string>
-    <string name="update_footer">更新包由当前门厅同域提供</string>
+    <string name="version_format">v%1$s</string>
+    <string name="update_footer">更新来自 GitHub / Gitee Releases</string>
     <string name="error_kicker">暂时无法打开</string>
     <string name="error_main_title">门厅暂时打不开</string>
     <string name="error_external_title">外站页面暂时打不开</string>
@@ -49,6 +49,8 @@
     <string name="notice_download_owner_mismatch">请在对应站点的标签内下载此文件</string>
     <string name="notice_download_empty_name">无法识别下载文件名，已使用默认名称</string>
     <string name="notice_file_picker_unavailable">系统文件选择器不可用</string>
+    <string name="notice_file_browser_login_pending">正在登录文件站…</string>
+    <string name="notice_file_browser_login_failed">文件站登录未完成，请从主站重新打开。</string>
     <string name="load_error_host">找不到服务器，请检查网络连接后重试。</string>
     <string name="load_error_connect">连接服务器失败，请检查网络后重试。</string>
     <string name="load_error_timeout">连接超时，请稍后重试。</string>
@@ -65,8 +67,8 @@
     <string name="later">稍后</string>
     <string name="update_title">发现新版本</string>
     <string name="update_required_title">需要更新后才能继续</string>
-    <string name="update_dialog_body">%1$s（版本 %2$d）\n\n%3$s\n\n更新需经系统安装器确认，不会清除门厅登录状态。</string>
-    <string name="update_required_body">%1$s（版本 %2$d）\n\n%3$s\n\n当前版本已低于最低支持版本。更新需经系统安装器确认，不会清除门厅登录状态。</string>
+    <string name="update_dialog_body">%1$s · %2$s\n\n%3$s\n\n更新需经系统安装器确认，不会清除门厅登录状态。</string>
+    <string name="update_required_body">%1$s · %2$s\n\n%3$s\n\n当前版本已低于最低支持版本。更新需经系统安装器确认，不会清除门厅登录状态。</string>
     <string name="update_notes_fallback">本次更新未提供说明。</string>
     <string name="update_action">更新</string>
     <string name="exit_app">退出应用</string>

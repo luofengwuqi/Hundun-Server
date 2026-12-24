@@ -348,58 +348,68 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginTop="12dp"
-                        android:background="@color/hundun_border" />
-
-                    <Button
-                        android:id="@+id/refreshMainButton"
-                        style="@style/Widget.Hundun.Button.Secondary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="@string/drawer_refresh_main" />
-
-                    <Button
-                        android:id="@+id/switchSiteSourceButton"
-                        style="@style/Widget.Hundun.Button.Secondary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/load_online_site"
-                        android:visibility="gone" />
-
-                    <Button
-                        android:id="@+id/checkUpdateButton"
-                        style="@style/Widget.Hundun.Button.Secondary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/check_update" />
-
-                    <TextView
-                        android:id="@+id/versionLabel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:fontFamily="monospace"
-                        android:gravity="center"
-                        android:textColor="@color/hundun_text_3"
-                        android:textSize="11sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center"
-                        android:text="@string/update_footer"
-                        android:textColor="@color/hundun_text_3"
-                        android:textSize="11sp" />
                 </LinearLayout>
             </ScrollView>
+
+            <LinearLayout
+                android:id="@+id/drawerFooter"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="16dp">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@color/hundun_border" />
+
+                <Button
+                    android:id="@+id/refreshMainButton"
+                    style="@style/Widget.Hundun.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/drawer_refresh_main" />
+
+                <Button
+                    android:id="@+id/switchSiteSourceButton"
+                    style="@style/Widget.Hundun.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/load_online_site"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/checkUpdateButton"
+                    style="@style/Widget.Hundun.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/check_update" />
+
+                <TextView
+                    android:id="@+id/versionLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:textColor="@color/hundun_text_3"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:text="@string/update_footer"
+                    android:textColor="@color/hundun_text_3"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 

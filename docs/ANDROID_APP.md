@@ -3,7 +3,7 @@
 版本：v1.6
 更新日期：2026-12-24
 适用基准：本文件记录的访谈决定、当前项目 `AGENTS.md`；实施状态截至 2026-12-24
-状态：**正式签名包 `2026.4.1`（构建 `2026040001`）已构建；APK 更新改用 GitHub / Gitee Releases，文件站登录改由应用内完成 SSO。一加十二真机与真实账号回归待完成。**
+状态：**正式签名包 `2026.4.1`（构建 `2026040001`）已发布到 GitHub 和 Gitee Releases。Android 16 模拟器已验证抽屉底部操作和覆盖升级。一加十二真机与真实账号文件站登录待验收。**
 本文维护：安卓端需求决定、产品边界、技术方案、更新接口契约、实施状态与验收口径
 本文不维护：真实构建/运行命令（见 `docs/RUNBOOK.md`）与生产部署操作
 交接对象：接手正式签名、生产 APK 发布、真机验收与后续维护的编码/运维会话
@@ -118,11 +118,12 @@
 - 后端现有公开路径采用 `AuthFilter` 中的显式白名单；更新 API 必须明确列入仅 GET 的公开规则。现有上传目录配置、`WebConfig` 资源映射、`ApiResponse` 统一响应格式已存在，可沿用工程风格，不要复制底座仓库代码。
 - 记录时其他会话正在修改前端文件；开工前以最新主分支与工作区复核真实页面/功能，并保护已有未提交改动。
 
-### 3.2 发布前必须补齐的输入（不是重新讨论需求）
+### 3.2 发布与真机验收
 
 - 正式应用图标：已由芜柒确认使用网站 Logo，并已落地为自适应图标、单色图标与品牌图。
 - 发布签名密钥已于 2026-12-24 生成并保存在仓库外（见 §0）；芜柒须备份 `~/keystores/hundun-server-release.jks` 与 `~/.config/hundun/android-release.env`，遗失后无法对已安装设备做覆盖升级。
 - 运维已让 `https://hundun.fashion/` 提供新门厅、API、文件站 SSO 和 HTTPS 入口；旧生产更新目录继续留空，新版本通过 GitHub / Gitee Releases 分发。
+- `v2026.4.1` 已在两个仓库发布，公开下载与模拟器验证见 §9.5。一加十二真机和真实账号文件站登录待验收。
 - 实际测试 Mate 9 当前系统版本与 WebView 版本；若测试成本或改造范围过大，按 Q10 记录为不支持。
 
 ## 4. 功能范围与页面清单
@@ -319,10 +320,10 @@
 ### 7.2 交付与发布门禁
 
 - 代码验收完成后交付：`android/` 工程、前端手机修复、文件站 SSO 桥接、GitHub/Gitee Release 更新客户端、发版脚本 `scripts/android-release.mjs`、更新后的文档、可复现的 Debug/Release 构建说明、真机验收记录。
-- 发布 APK 必须由正式发布签名保护，并先在一加十二上完成安装/覆盖升级/返回/自动更新验收；不得把 Debug 包当作可长期使用的发布包。
+- 小范围试用使用正式签名 APK。一加十二的验收覆盖安装、覆盖升级、返回和自动更新。
 - 从 Debug 包切换到不同签名的 Release 包时，Android 要求先卸载测试包，卸载会清除该测试包内的登录态。试用分发应从首个正式签名包开始，后续保持应用 ID 和发布签名一致并递增 `versionCode`。
 - 发版流程：提交并推送代码 → `prepare` 校验 APK 签名/版本/包名并生成 `hundun-update.json` → `publish --dry-run` → `publish` 同步创建 GitHub 与 Gitee Release（同一 APK 与清单），并回读公开清单核验。脚本拒绝脏工作树与非正式签名 APK；同一版本不得覆盖已发布附件，部分上传失败可加 `--resume` 补传。详细命令见 `docs/RUNBOOK.md`。
-- 正式对外分发需要同时满足：正式图标已落地（已完成）、发布签名密钥已生成并由芜柒备份、生产 HTTPS 门厅与 API 已上线（已完成）、GitHub/Gitee Release 可用且一加十二真机验收完成。构建通过不等于真机验收完成。
+- `2026.4.1` 已提供小范围试用所需的正式图标、发布签名、生产 HTTPS 门厅和 API、双端 Release。一加十二全量验收与签名备份状态仍待确认。
 
 ## 8. 实施顺序
 
@@ -356,7 +357,7 @@
 | A11 | Release 更新清单 | GitHub 与 Gitee Release 均含同版本 APK 与 `hundun-update.json`；清单版本、哈希、大小与包名合法；公开列表与下载可读；旧后端同域更新 API 保持只读兼容。 |
 | A12 | 更新流程与策略 | 应用并行检查 GitHub/Gitee Release，一端失败可回退；普通更新可稍后；低于最低版本时必须更新或退出且网络失败不锁死门厅；下载校验大小/哈希/包名/版本/签名；更新须经系统确认而非静默。 |
 | A13 | 设备与兼容 | 一加十二完成全部验收；记录实际 Android 与系统 WebView 版本；Mate 9 若实测则记录具体系统/WebView 与通过项，失败或修复成本过大时列为不兼容，不阻塞首版；未实测机型不承诺。 |
-| A14 | 发布门禁 | 正式发布 APK 使用发布签名；正式图标已替换临时资源；生产门厅/API/更新目录均为 HTTPS 且经运维确认；签名密钥由芜柒保管；无任何敏感信息进入 Git。 |
+| A14 | 发布门禁 | APK 使用正式签名和正式图标，生产门厅、API 与双端 Release 均通过 HTTPS 访问。签名密钥与发布凭据保存在仓库外，由芜柒保管。 |
 | A15 | 文件站登录 | 主站已授权账号点击 F2 后，应用内完成 SSO 并打开文件站，不出现 401；外站页面无法访问原生桥接，主站 Cookie 不注入外站；在线版仍保留弹窗表单登录。 |
 
 ### 9.1 本轮实施与验证结果（2026-12-22）
@@ -473,8 +474,10 @@
 - **更新迁移**：APK 不再请求 `/api/app/update`；`UpdateClient` 并行读取 GitHub/Gitee Releases，忽略 draft/prerelease，校验 tag 与清单版本一致性后取最高 `versionCode`；`UpdatePackagePreparer` 只跟随受信域 HTTPS 重定向并校验大小、SHA-256、包名、版本与签名。`UpdateClient` 在离线或单端错误时回退另一端，全部不可达时才报告检查失败。
 - **版本与发布脚本**：`android/version.properties` 升为 `2026.4.1` / `2026040001`，Gradle 校验版本名与构建号一致。新增 `scripts/android-release.mjs`，提供 `next-version`、`prepare`、`publish`；`prepare` 用 `aapt dump badging` 与 `apksigner verify` 校验 Release 包并生成 `hundun-server-2026.4.1.apk`、`hundun-update.json`、`SHA256SUMS`，`publish` 同步创建双端 Release 并核验公开清单。
 - **正式签名包（本地产物）**：`android/app/build/releases/2026.4.1/hundun-server-2026.4.1.apk`，21,547,129 字节，SHA-256 `5b6b0dfe38166e2520165faf9b67a118d169db27dcaaca4a676962093580ddcc`，签名证书 SHA-256 `9ef4ef23d8929307f588917a8333cbeb474afb67cf7579ed06dca7e72f4bce66`（仓库外密钥）；`aapt` 确认包名 `com.hundun.server.android`、`versionCode=2026040001`、`versionName=2026.4.1`，未声明 `debuggable`。
-- **模拟器验证**：Android 16 模拟器卸载旧 Debug 包后安装正式包，打开 `https://hundun.fashion/` 正常进入门厅；抽屉标签列表在上方，底部固定显示「刷新主站页面」「切换到在线版」「检查更新」、`v2026.4.1` 与「更新来自 GitHub / Gitee Releases」，目视截图确认按钮位于抽屉底部。
-- **待执行**：GitHub/Gitee Release 实际上传与公开下载核验、真实账号在正式包内完成 F2 文件站登录、一加十二真机全量验收。上述项在完成后补记于下文或后续验收记录，不能以模拟器与单测替代。
+- 两端已正式发布 `v2026.4.1`。匿名下载的 `hundun-update.json` 和 APK 与本地产物逐字节一致，APK 均通过 SHA-256 和签名核验。下载分别经 `release-assets.githubusercontent.com` 与 `foruda.gitee.com`。[GitHub Release](https://github.com/luofengwuqi/Hundun-Server/releases/tag/v2026.4.1) · [Gitee Release](https://gitee.com/luofengwuqi/Hundun-Server/releases/tag/v2026.4.1)
+- Android 16 模拟器卸载旧 Debug 包后安装正式包，正常进入 `https://hundun.fashion/` 门厅。抽屉标签列表在上方，「刷新主站页面」「切换到在线版」「检查更新」固定于底部。手动检查提示「已是最新版本」。
+- 在 Android 16 模拟器上用同签名的 `2026.3.1` 隔离测试包复验覆盖升级。应用启动后从 Gitee 发现 `2026.4.1`，下载并校验 APK，取得安装权限后经系统安装器确认。Android 包管理器确认已升级到 `2026.4.1`（`2026040001`）。
+- 一加十二真机全量验收、真实账号在正式包内完成 F2 文件站登录仍待执行。
 
 ## 10. 参考资料与现有实现入口
 

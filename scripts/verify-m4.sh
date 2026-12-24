@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M4 HTTP 实测：服务目录可见性（身份默认并集 / 个人开通 / 个人关闭 / A 类仅 ADMIN）
+# M4 HTTP 实测：注册发放服务、个人授权与后台权限
 # 对照 docs/IMPLEMENTATION.md §6 与 docs/ACCEPTANCE.md A01、A10、A11。
 # 用法：BASE=http://127.0.0.1:5757 ./scripts/verify-m4.sh   （BASE 缺省为 5757）
 set -euo pipefail
@@ -154,8 +154,13 @@ GRANT guest F1 1
 check "A10 Guest 单独开通 F1 后可见 F1"  "F1,O1,O2"       "$(svc "$TOKEN_GUEST")"
 GRANT friend F2 0
 check "A11 Friend 单独关闭 F2 后不可见"  "F1"             "$(svc "$TOKEN_FRIEND")"
-GRANT guest A1 1
-check "非 Admin 个人开通 A 类也不可见"   "F1,O1,O2"       "$(svc "$TOKEN_GUEST")"
+GUEST_ID=$(sql "SELECT id FROM users WHERE username='${RUN}_guest'")
+set_guest_grant() {
+  req PATCH "/api/admin/users/$GUEST_ID/services" "{\"serviceId\":$(SID "$1"),\"allow\":$2}" "$TOKEN_ADMIN"
+}
+check "管理员可为普通用户开通 A 类独立服务" "200" "$(set_guest_grant A1 true)"
+check "普通用户看到已开通的 A 类独立服务" "A1,F1,O1,O2" "$(svc "$TOKEN_GUEST")"
+check "后台管理入口不能授权给普通用户" "403" "$(set_guest_grant A2 true)"
 GRANT admin S1 0
 check "Admin 单独关闭 S1 后不可见"       "A1,A2,A3,A6,F1,F2,O1,O2" "$(svc "$TOKEN_ADMIN")"
 
@@ -178,7 +183,7 @@ if grep -q '"name"\|"description"\|/admin' "$BODY"; then
 else
   PASS=$((PASS + 1)); printf 'PASS  A02 403 响应不泄露服务详情\n' >>"$OUT"
 fi
-code=$(en A1 "$TOKEN_GUEST"); check "非 Admin 取 A1（A 类）入口 → 403" "403" "$code"
+code=$(en A1 "$TOKEN_GUEST"); check "普通用户取已开通的筹备中服务 → 409" "409" "$code"
 check "已开通的 F1 筹备中，Guest 取入口 → 409" "409" "$(en F1 "$TOKEN_GUEST")"
 code=$(en O1 "$TOKEN_FRIEND"); check "A02 Friend 取 O1（不可见）入口 → 403" "403" "$code"
 code=$(en F1 "$TOKEN_FRIEND"); check "Friend 取筹备中的 F1 入口 → 409" "409" "$code"
@@ -196,6 +201,20 @@ check "写作表单在授权后通过校验层，空内容 → 400" "400" "$(req
 check "写作授权不开放后台 → 403" "403" "$(req GET /api/admin/users '' "$TOKEN_GUEST")"
 GRANT guest A3 0
 check "关闭写点什么后接口拒绝访问 → 403" "403" "$(req POST /api/write/posts '{"title":"回归验证","content":"回归验证"}' "$TOKEN_GUEST")"
+
+# ---------- 主机监控的服务端授权检查 ----------
+check "匿名直访主机指标 → 401" "401" "$(req GET /api/admin/host-monitor)"
+check "普通用户未开通时直访主机指标 → 403" "403" "$(req GET /api/admin/host-monitor '' "$TOKEN_GUEST")"
+check "管理员可为普通用户开通主机监控" "200" "$(set_guest_grant A6 true)"
+check "同一普通用户会话马上能打开主机监控" "200" "$(en A6 "$TOKEN_GUEST")"
+monitor_status=$(req GET /api/admin/host-monitor '' "$TOKEN_ADMIN")
+case "$monitor_status" in
+  200|503) check "获授权用户与管理员通过同一指标接口" "$monitor_status" "$(req GET /api/admin/host-monitor '' "$TOKEN_GUEST")" ;;
+  *) check "管理员通过指标接口或采集端不可用" "200/503" "$monitor_status" ;;
+esac
+check "主机监控授权不开放 Netdata 管理网关" "403" "$(req POST /api/admin/apps/session '' "$TOKEN_GUEST")"
+check "管理员可撤销普通用户的主机监控授权" "200" "$(set_guest_grant A6 false)"
+check "撤销后同一会话查询主机指标 → 403" "403" "$(req GET /api/admin/host-monitor '' "$TOKEN_GUEST")"
 
 # ---------- 最后登录时间 ----------
 LAST_LOGIN() { sql "SELECT last_login_at FROM users WHERE username='${RUN}_guest'"; }

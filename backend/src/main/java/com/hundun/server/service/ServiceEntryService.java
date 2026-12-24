@@ -40,8 +40,16 @@ public class ServiceEntryService {
     }
 
     public void requireThoughtAccess(CurrentUser.Context user) {
-        ServiceEntry entry = entry(ServiceCatalogService.THOUGHT_SERVICE_CODE, user);
-        if (entry.entryType() != ServiceEntryType.INTERNAL || !"/write".equals(entry.url())) {
+        requireInternalEntry(ServiceCatalogService.THOUGHT_SERVICE_CODE, "/write", user);
+    }
+
+    public void requireHostMonitorAccess(CurrentUser.Context user) {
+        requireInternalEntry(ServiceCatalogService.HOST_MONITOR_SERVICE_CODE, "/admin/host-monitor", user);
+    }
+
+    private void requireInternalEntry(String code, String path, CurrentUser.Context user) {
+        ServiceEntry entry = entry(code, user);
+        if (entry.entryType() != ServiceEntryType.INTERNAL || !path.equals(entry.url())) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }

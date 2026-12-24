@@ -25,6 +25,7 @@
             {{ loading ? '采集中…' : '重新采样' }}
           </button>
           <button
+            v-if="auth.isAdmin"
             type="button"
             class="monitor__panel-link"
             :disabled="netdataBusy"
@@ -427,11 +428,14 @@ async function load() {
       await router.replace({ name: 'login', query: { redirect: route.fullPath } })
       return
     }
-    if (error?.status === 403) {
+    if ([403, 404, 409].includes(error?.status)) {
       overview.value = null
       blocked.value = true
       stopAutoRefresh()
-      failure.value = { message: '当前账号没有查看主机监控的权限，请使用管理员账号。', retryable: false }
+      failure.value = {
+        message: error.status === 403 ? '当前账号没有查看主机监控的权限。' : error.message,
+        retryable: false,
+      }
       return
     }
     failure.value = overview.value

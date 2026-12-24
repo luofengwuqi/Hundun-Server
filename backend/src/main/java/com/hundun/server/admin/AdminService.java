@@ -277,7 +277,7 @@ public class AdminService {
         ServiceEntryType entryType = request.entryType() == null ? ServiceEntryType.infer(url) : request.entryType();
         String description = trimToNull(request.description(), 255);
         String icon = normalizeServiceIcon(request.icon());
-        String visibility = normalizeServiceVisibility(category, request.visibleIdentities());
+        String visibility = normalizeServiceVisibility(request.visibleIdentities());
 
         int next = 1;
         List<com.hundun.server.service.Service> sameCategory = serviceMapper.selectList(
@@ -370,7 +370,7 @@ public class AdminService {
             }
         }
         if (request.visibleIdentities() != null) {
-            String visibility = normalizeServiceVisibility(service.getCategory(), request.visibleIdentities());
+            String visibility = normalizeServiceVisibility(request.visibleIdentities());
             if (!visibility.equals(service.getVisibleIdentities())) {
                 changes.add("可见范围有改动");
                 service.setVisibleIdentities(visibility);
@@ -408,11 +408,8 @@ public class AdminService {
         return icon;
     }
 
-    private String normalizeServiceVisibility(String category, List<String> raw) {
+    private String normalizeServiceVisibility(List<String> raw) {
         List<IdentityType> identities = parseIdentities(raw);
-        if ("A".equals(category) && identities.stream().anyMatch(identity -> identity != IdentityType.ADMIN)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "A 类服务仅管理员可见");
-        }
         return String.join(",", identities.stream().map(IdentityType::name).toList());
     }
 
@@ -470,7 +467,7 @@ public class AdminService {
         if (target == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "服务不存在");
         }
-        if (serviceCatalog.isAdminOnly(target) && !currentIdentities(userId).contains(IdentityType.ADMIN.name())) {
+        if (target.isAdminOnly() && !currentIdentities(userId).contains(IdentityType.ADMIN.name())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "该服务仅限管理员");
         }
 

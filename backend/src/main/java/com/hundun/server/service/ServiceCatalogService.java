@@ -18,6 +18,7 @@ import java.util.Map;
 public class ServiceCatalogService {
 
     public static final String THOUGHT_SERVICE_CODE = "A3";
+    public static final String HOST_MONITOR_SERVICE_CODE = "A6";
 
     private final ServiceMapper serviceMapper;
     private final ServiceGrantMapper grantMapper;
@@ -69,17 +70,12 @@ public class ServiceCatalogService {
 
     public boolean allowsAccess(Service service, CurrentUser.Context user) {
         return !"offline".equalsIgnoreCase(service.getStatus())
-                && (user.isAdmin() || !isAdminOnly(service));
-    }
-
-    public boolean isAdminOnly(Service service) {
-        if (THOUGHT_SERVICE_CODE.equals(service.getCode()) && "/write".equals(service.getUrl())) return false;
-        return "A".equalsIgnoreCase(service.getCategory()) || ServiceEntryType.isAdminRoute(service.getUrl());
+                && (user.isAdmin() || !service.isAdminOnly());
     }
 
     public void initializeGrants(long userId, List<IdentityType> presets) {
         for (Service service : serviceMapper.selectList(null)) {
-            if (isAdminOnly(service) || !includedInPreset(service, presets)) continue;
+            if (service.isAdminOnly() || !includedInPreset(service, presets)) continue;
             ServiceGrant grant = new ServiceGrant();
             grant.setUserId(userId);
             grant.setServiceId(service.getId());
@@ -98,7 +94,8 @@ public class ServiceCatalogService {
     }
 
     public boolean defaultAccess(Service service, CurrentUser.Context user) {
-        return isAdminOnly(service) && user.isAdmin();
+        return user.isAdmin() && (service.isAdminOnly()
+                || "A".equalsIgnoreCase(service.getCategory()) && !THOUGHT_SERVICE_CODE.equals(service.getCode()));
     }
 
     private boolean isVisible(Service service, CurrentUser.Context user, Integer allow) {

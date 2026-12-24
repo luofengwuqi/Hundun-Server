@@ -30,7 +30,7 @@ const routes = [
     path: '/admin/host-monitor',
     name: 'host-monitor',
     component: () => import('@/views/HostMonitorView.vue'),
-    meta: { title: '主机监控', requiresAuth: true, adminOnly: true, page: 'admin', serviceEntry: true },
+    meta: { title: '主机监控', requiresAuth: true, permissionService: 'A6', page: 'admin', serviceEntry: true },
   },
   {
     path: '/services/:code/help',

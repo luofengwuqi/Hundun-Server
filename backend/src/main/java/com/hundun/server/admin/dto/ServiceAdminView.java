@@ -15,12 +15,14 @@ public record ServiceAdminView(
         ServiceEntryType entryType,
         String icon,
         List<String> visibleIdentities,
+        boolean adminOnly,
         String status,
         int sortOrder
 ) {
     public static ServiceAdminView of(Service service) {
         return new ServiceAdminView(service.getId(), service.getCode(), service.getCategory(),
                 service.getName(), service.getDescription(), service.getUrl(), service.effectiveEntryType(),
-                service.getIcon(), service.visibleIdentityList(), service.getStatus(), service.getSortOrder());
+                service.getIcon(), service.visibleIdentityList(), service.isAdminOnly(), service.getStatus(),
+                service.getSortOrder());
     }
 }

@@ -170,7 +170,7 @@ node scripts/android-release.mjs publish
 
 发布服务帮助功能前，已有库先用 `./scripts/migrate.sh` 应用 `009_service_help`，新库可由完整 `db/schema.sql` 初始化。前端静态服务须将 `/services/:code/help` 的直达请求回退到 `index.html`，`/api/` 继续转发后端。`deploy/nginx/admin-apps.conf.example` 已示例化 SPA 回退。反向代理若限制请求体，帮助上传路径须允许 2 MiB 文件和 multipart 请求开销。
 
-发布主机监控前，已有库先执行 `./scripts/migrate.sh` 应用 `010_host_monitor`，确认 A6 的 `url` 为 `/admin/host-monitor`、`entry_type` 为 `INTERNAL`；新库导入完整 schema、seed 后会包含 A6。后端主机须在 `127.0.0.1:19999` 提供 Netdata，须把 `/admin/host-monitor` 的直达请求同样回退到 `index.html` 并转发 `/api/`。不需要新增域名、暴露 19999 或改变既有 `/admin/apps/netdata/v3/` 网关；前端调用的是本站 `/api/admin/host-monitor`，仅转发管理员有效会话。验收应覆盖匿名 401、普通用户 403、管理员 200 与页面内跳转；若指标接口返回 503，先核对本机 Netdata 与上述采集端口。
+发布主机监控前，已有库先执行 `./scripts/migrate.sh` 应用 `010_host_monitor`，确认 A6 的 `url` 为 `/admin/host-monitor`、`entry_type` 为 `INTERNAL`。新库导入完整 schema、seed 后会包含 A6。后端主机在 `127.0.0.1:19999` 提供 Netdata，`/admin/host-monitor` 的直达请求回退到 `index.html`，`/api/` 继续转发后端。`/api/admin/host-monitor` 按 A6 授权提供只读指标，验收覆盖匿名 401、未授权与撤权后 403、已授权账号 200 和页面内跳转。Netdata 原面板继续经 `/admin/apps/netdata/v3/` 网关校验管理员身份。若指标接口返回 503，先核对本机 Netdata 与采集端口。
 
 `scripts/migrate.sh` 会读根 `.env.local`，并为 MySQL 客户端创建权限受限的临时凭据文件；不得将数据库密码作为 `-pPASSWORD` 命令行参数传入。为加载初始服务种子，使用本机权限为 600 的 MySQL client option file（不放进仓库），再执行：
 

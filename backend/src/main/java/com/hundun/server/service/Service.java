@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.net.URI;
 import java.util.List;
 
 @Data
@@ -42,6 +43,17 @@ public class Service {
 
     public ServiceEntryType effectiveEntryType() {
         return entryType == null ? ServiceEntryType.infer(url) : entryType;
+    }
+
+    public boolean isAdminOnly() {
+        if ("A2".equalsIgnoreCase(code) || "/admin".equals(url)) return true;
+        if (url == null) return false;
+        try {
+            String path = URI.create(url).normalize().getPath();
+            return "/admin/apps".equals(path) || path != null && path.startsWith("/admin/apps/");
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     public List<String> visibleIdentityList() {

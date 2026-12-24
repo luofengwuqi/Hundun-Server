@@ -93,9 +93,7 @@
           <el-input v-model="form.description" maxlength="255" />
         </el-form-item>
         <el-form-item label="注册开放范围">
-          <p v-if="form.category === 'A'" class="field-hint">
-            {{ form.code === 'A3' ? '管理员注册时开放，也可在用户管理中单独授权。' : '仅管理员' }}
-          </p>
+          <p v-if="form.adminOnly" class="field-hint">仅管理员</p>
           <template v-else>
             <el-select v-model="form.visibleIdentities" multiple clearable :placeholder="CATEGORIES[form.category].scope">
               <el-option v-for="identity in IDENTITY_ORDER" :key="identity" :label="identityLabel(identity)" :value="identity" />
@@ -161,6 +159,7 @@ const form = reactive({
   description: '',
   icon: '',
   visibleIdentities: [],
+  adminOnly: false,
   status: 'preparing',
   sortOrder: 0,
 })
@@ -171,7 +170,7 @@ const internalRoutes = computed(() => router.getRoutes().filter((route) =>
 ))
 
 function scopeLabel(row) {
-  if (row.code === 'A3') return '管理员注册时开放，可单独授权'
+  if (row.adminOnly) return '仅管理员'
   if (!row.visibleIdentities?.length) return CATEGORIES[row.category]?.scope
   return [...new Set(['ADMIN', ...row.visibleIdentities])].map(identityLabel).join('、')
 }
@@ -188,6 +187,7 @@ function openForm(row) {
     description: row?.description ?? '',
     icon: row?.icon ?? '',
     visibleIdentities: [...(row?.visibleIdentities ?? [])],
+    adminOnly: row?.adminOnly ?? false,
     status: row?.status ?? 'preparing',
     sortOrder: row?.sortOrder ?? Math.min(
       9999, rows.value.reduce((max, service) => Math.max(max, service.sortOrder || 0), 0) + 10,
@@ -197,7 +197,6 @@ function openForm(row) {
 }
 
 function changeCategory() {
-  if (form.category === 'A') form.visibleIdentities = []
   if (form.entryType === 'INTERNAL' && !internalRoutes.value.some((route) => route.path === form.url)) {
     form.url = ''
   }

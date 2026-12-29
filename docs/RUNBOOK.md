@@ -83,7 +83,7 @@ cd frontend && npm run build && npm audit
 
 ## 安卓端构建与验证
 
-以下命令用于构建当前版本 `2026.4.1`（`versionCode=2026040001`）。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。版本号格式固定为 `YYYY.季度.序号`，Gradle 会校验 `version.properties` 中的版本名与构建号公式一致。
+当前待发布版本为 `2026.4.2`（`versionCode=2026040002`），双端已发布版本为 `2026.4.1`。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。版本号格式固定为 `YYYY.季度.序号`，Gradle 会校验 `version.properties` 中的版本名与构建号公式一致。
 
 ```sh
 export ANDROID_HOME=/path/to/Android/Sdk
@@ -129,7 +129,7 @@ env -u HUNDUN_RELEASE_STORE_FILE -u HUNDUN_RELEASE_STORE_PASSWORD \
 - **发版与双端 Release 上传**（2026-12-24 起）。APK 更新读取 GitHub 和 Gitee Releases。`scripts/android-release.mjs` 按季度规则计算下一版本号、校验正式签名 APK、生成 `hundun-update.json`，并向两端 Release 上传同一 APK 与清单，回读公开清单核验。`publish` 需要干净工作树。GitHub 使用已登录的 `gh`，Gitee 读取 `GITEE_TOKEN` 或本机 `git credential`（`gitee.com`）。
 
 ```sh
-# 1. 按当前日期（Asia/Shanghai）计算并写回下一版本号
+# 1. 仅在开始新版本时执行。2026.4.2 已写入版本号，续发时直接从第 2 步开始
 node scripts/android-release.mjs next-version --write
 
 # 2. 重建前端、跑检查并构建正式 Release（需先加载私有签名 env）

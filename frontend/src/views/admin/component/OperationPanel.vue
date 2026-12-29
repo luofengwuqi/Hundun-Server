@@ -16,6 +16,9 @@
           <el-option label="服务帮助配置" value="SERVICE_HELP_UPDATE" />
           <el-option label="发邀请码" value="INVITE_CREATE" />
           <el-option label="删除邀请码" value="INVITE_DELETE" />
+          <el-option label="生成激活码" value="software_activation_create" />
+          <el-option label="停用激活码" value="software_activation_disable" />
+          <el-option label="启用激活码" value="software_activation_enable" />
           <el-option label="新建内容" value="POST_CREATE" />
           <el-option label="修改内容" value="POST_UPDATE" />
           <el-option label="删除内容" value="POST_DELETE" />

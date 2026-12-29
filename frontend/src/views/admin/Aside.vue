@@ -170,23 +170,14 @@ async function handleLogout() {
       display: none;
     }
     .choose {
-      display: flex;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: var(--sp-2);
       padding: 2px 2px var(--sp-1);
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
-
-      &::-webkit-scrollbar {
-        display: none;
-      }
 
       .choose-item {
-        flex: 0 0 auto;
         min-height: var(--touch-target);
-        padding: 0 var(--sp-3);
-        white-space: nowrap;
+        padding: var(--sp-1) 2px;
+        overflow-wrap: anywhere;
         font-size: 14px;
         transform: none !important;
 
@@ -226,6 +217,11 @@ async function handleLogout() {
         font-size: 12px;
         white-space: nowrap;
       }
+    }
+  }
+  @media (max-width: 367px) {
+    .choose {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 </style>

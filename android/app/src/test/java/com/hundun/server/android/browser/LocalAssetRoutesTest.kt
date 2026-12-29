@@ -54,6 +54,24 @@ class LocalAssetRoutesTest {
     }
 
     @Test
+    fun adminPanelsUsePackagedViewsAndLiveAccountData() {
+        val panel = "assets/SoftwareActivationAdmin-test.js"
+        assertEquals(panel, serveAsset("GET", true, "/$panel", false))
+        assertEquals("index.html", serveAsset("GET", true, "/admin/host-monitor"))
+        val codes = "/api/admin/software-activation-codes"
+        listOf(
+            "GET" to codes,
+            "POST" to codes,
+            "PATCH" to "$codes/42/status",
+            "PATCH" to "/api/admin/users/42/services",
+            "GET" to "/api/services/A6/entry",
+            "GET" to "/api/admin/host-monitor",
+        ).forEach { (method, path) ->
+            assertEquals("$method $path", LocalAssetDecision.Network, routes.resolve(method, true, path, false))
+        }
+    }
+
+    @Test
     fun unknownRoutesAndSubframeDocumentsGoToNetwork() {
         assertEquals(LocalAssetDecision.Network, routes.resolve("GET", true, "/other-service", true))
         assertEquals(LocalAssetDecision.Network, routes.resolve("GET", true, "/login", false))

@@ -78,11 +78,15 @@ export function listSoftwareActivationCodes(params) {
 }
 
 export function createSoftwareActivationCode() {
-  return request('/admin/software-activation-codes', { method: 'POST' })
+  return request('/admin/software-activation-codes', { method: 'POST', signal: timeoutSignal(15000) })
 }
 
 export function setSoftwareActivationCodeStatus(id, enabled) {
-  return request(`/admin/software-activation-codes/${id}/status`, { method: 'PATCH', body: { enabled } })
+  return request(`/admin/software-activation-codes/${id}/status`, {
+    method: 'PATCH',
+    body: { enabled },
+    signal: timeoutSignal(15000),
+  })
 }
 
 export function listPosts(params) {

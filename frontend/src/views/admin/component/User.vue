@@ -121,9 +121,14 @@
           <el-divider content-position="left">服务授权</el-divider>
           <p v-if="isBanned" class="hint-text account-warning">账号封禁期间无法登录，解除封禁后恢复以下授权。</p>
           <el-table :data="sortedServices" row-key="id" empty-text="暂无可设置的服务" scrollbar-always-on :scrollbar-tabindex="0" size="small" border>
-            <el-table-column prop="code" label="代号" width="70" />
-            <el-table-column prop="name" label="服务" min-width="160" />
-            <el-table-column label="用户启用状态" min-width="200">
+            <el-table-column v-if="!isMobile" prop="code" label="代号" width="70" />
+            <el-table-column label="服务" :min-width="isMobile ? 90 : 160">
+              <template #default="{ row }">
+                <span v-if="isMobile" class="service-code">{{ row.code }}</span>
+                {{ row.name }}
+              </template>
+            </el-table-column>
+            <el-table-column label="用户启用状态" :min-width="isMobile ? 124 : 200">
               <template #default="{ row }">
                 <div class="service-setting">
                   <el-switch
@@ -190,6 +195,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAdmin } from '@/composables/useAdmin'
+import { useViewport } from '@/composables/useViewport'
 import { useAuthStore } from '@/stores/auth'
 import AdminLoadError from './AdminLoadError.vue'
 
@@ -209,6 +215,7 @@ const {
   users: tableData, userTotal, usersLoading, usersError, detailLoading, detailError,
   grantMap, busy,
 } = admin
+const { isMobile } = useViewport()
 const currentUser = computed(() => admin.detail.value?.user || null)
 const sortedServices = computed(() => {
   const services = admin.detail.value?.services || []
@@ -601,6 +608,20 @@ watch([() => pagination.page, () => pagination.size, admin.keyword], load, { imm
 }
 
 @media (max-width: 899px) {
+  .user-detail-container {
+    padding: var(--sp-2) 0;
+  }
+
+  .detail-card {
+    --el-card-padding: var(--sp-3);
+  }
+
+  .service-code {
+    display: block;
+    font-family: var(--font-mono);
+    color: var(--c-text-2);
+  }
+
   .detail-header {
     flex-wrap: wrap;
     gap: var(--sp-3);

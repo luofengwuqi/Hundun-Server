@@ -75,6 +75,21 @@ class AuthFilterPublicPathsTest {
         assertEquals(200, response.getStatus());
     }
 
+    @Test
+    void onlyAllowsExactActivationAndHealthRequests() throws Exception {
+        AuthFilter filter = newFilter();
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(new MockHttpServletRequest("POST", "/api/v1/activate"),
+                new MockHttpServletResponse(), chain);
+        assertNotNull(chain.getRequest());
+
+        assertTrue(AuthFilter.isPublicLicenseRequest("GET", "/api/v1/health"));
+        assertRejected(filter, "GET", "/api/v1/activate");
+        assertRejected(filter, "POST", "/api/v1/activate/");
+        assertRejected(filter, "POST", "/api/v1/health");
+        assertRejected(filter, "POST", "/api/admin/software-activation-codes");
+    }
+
     private static void assertRejected(AuthFilter filter, String method, String path) throws Exception {
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);

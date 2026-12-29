@@ -73,6 +73,18 @@ export function deleteInviteCode(id) {
   return request(`/admin/invite-codes/${id}`, { method: 'DELETE' })
 }
 
+export function listSoftwareActivationCodes(params) {
+  return request('/admin/software-activation-codes', { query: params })
+}
+
+export function createSoftwareActivationCode() {
+  return request('/admin/software-activation-codes', { method: 'POST' })
+}
+
+export function setSoftwareActivationCodeStatus(id, enabled) {
+  return request(`/admin/software-activation-codes/${id}/status`, { method: 'PATCH', body: { enabled } })
+}
+
 export function listPosts(params) {
   return request('/admin/posts', { query: params })
 }

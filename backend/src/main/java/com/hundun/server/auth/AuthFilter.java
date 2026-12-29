@@ -6,6 +6,7 @@ import com.hundun.server.common.ApiResponse;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
+import com.hundun.server.license.ActivationController;
 import com.hundun.server.user.Identity;
 import com.hundun.server.user.IdentityMapper;
 import com.hundun.server.user.User;
@@ -69,7 +70,8 @@ public class AuthFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (PUBLIC_PATHS.contains(path) || isPublicPostRead(request, path) || isPublicAppRead(request, path)) {
+        if (PUBLIC_PATHS.contains(path) || isPublicPostRead(request, path) || isPublicAppRead(request, path)
+                || isPublicLicenseRequest(request.getMethod(), path)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -93,6 +95,11 @@ public class AuthFilter extends OncePerRequestFilter {
         } finally {
             CurrentUser.clear();
         }
+    }
+
+    static boolean isPublicLicenseRequest(String method, String path) {
+        return ("POST".equals(method) && ActivationController.ACTIVATE.equals(path))
+                || ("GET".equals(method) && ActivationController.HEALTH.equals(path));
     }
 
     /**

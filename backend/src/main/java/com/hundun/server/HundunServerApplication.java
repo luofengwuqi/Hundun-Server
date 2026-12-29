@@ -10,6 +10,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
         "com.hundun.server.service",
         "com.hundun.server.auth",
         "com.hundun.server.admin",
+        "com.hundun.server.license",
         "com.hundun.server.post",
         "com.hundun.server.about"
 })

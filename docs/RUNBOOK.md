@@ -1,7 +1,7 @@
 # 运行说明
 
 版本：v0.3
-更新日期：2026-12-24
+更新日期：2026-12-30
 适用基准：AGENTS.md v0.1、提交手册 v0.1
 状态：本地开发、历史验收、安卓隔离构建/模拟器验证与 2026-12-22 生产上线已有运行记录；仓库不含 CI 和生产部署配置，生产实际配置位于服务器仓库外
 本文维护：**真实存在、跑得通**的命令与环境边界。
@@ -83,7 +83,7 @@ cd frontend && npm run build && npm audit
 
 ## 安卓端构建与验证
 
-当前待发布版本为 `2026.4.2`（`versionCode=2026040002`），双端已发布版本为 `2026.4.1`。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。版本号格式固定为 `YYYY.季度.序号`，Gradle 会校验 `version.properties` 中的版本名与构建号公式一致。
+当前双端已发布 `2026.4.2`（`versionCode=2026040002`）。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。版本号格式固定为 `YYYY.季度.序号`，Gradle 会校验 `version.properties` 中的版本名与构建号公式一致。
 
 ```sh
 export ANDROID_HOME=/path/to/Android/Sdk
@@ -106,7 +106,7 @@ npm --prefix frontend run build
 ```
 
   Android 模拟器通过 `10.0.2.2` 访问宿主机。Debug 仅允许 `localhost`、`127.0.0.1`、`10.0.2.2` 的 HTTP，Release 要求 HTTPS。重新执行无 `-PHUNDUN_SITE_ORIGIN` 的构建命令，即可恢复默认 Debug 入口。
-- 发布签名从仓库外读取 `HUNDUN_RELEASE_STORE_FILE`、`HUNDUN_RELEASE_STORE_PASSWORD`、`HUNDUN_RELEASE_KEY_ALIAS`、`HUNDUN_RELEASE_KEY_PASSWORD`。本机私有配置为 `~/.config/hundun/android-release.env`，keystore 为 `~/keystores/hundun-server-release.jks`（别名 `hundun-server`，证书 SHA-256 `9ef4ef23d8929307f588917a8333cbeb474afb67cf7579ed06dca7e72f4bce66`）。这两个文件只保留在本机并应备份，禁止入库。
+- 发布签名从仓库外读取 `HUNDUN_RELEASE_STORE_FILE`、`HUNDUN_RELEASE_STORE_PASSWORD`、`HUNDUN_RELEASE_KEY_ALIAS`、`HUNDUN_RELEASE_KEY_PASSWORD`。本机私有配置为 `~/.config/hundun/android-release.env`，keystore 为 `~/keystores/hundun-server-release.jks`（别名 `hundun-server`，证书 SHA-256 `9ef4ef23d8929307f588917a8333cbeb474afb67cf7579ed06dca7e72f4bce66`）。2026-12-30 已通过 SSH 将 FMB 的原签名文件存入 WuQiServer 的对应私有目录，权限均为 `0600`。签名文件应备份，禁止入库。
 
 ```sh
 set -a
@@ -129,7 +129,7 @@ env -u HUNDUN_RELEASE_STORE_FILE -u HUNDUN_RELEASE_STORE_PASSWORD \
 - **发版与双端 Release 上传**（2026-12-24 起）。APK 更新读取 GitHub 和 Gitee Releases。`scripts/android-release.mjs` 按季度规则计算下一版本号、校验正式签名 APK、生成 `hundun-update.json`，并向两端 Release 上传同一 APK 与清单，回读公开清单核验。`publish` 需要干净工作树。GitHub 使用已登录的 `gh`，Gitee 读取 `GITEE_TOKEN` 或本机 `git credential`（`gitee.com`）。
 
 ```sh
-# 1. 仅在开始新版本时执行。2026.4.2 已写入版本号，续发时直接从第 2 步开始
+# 1. 仅在开始新版本时执行。续发既定版本时从第 2 步开始
 node scripts/android-release.mjs next-version --write
 
 # 2. 重建前端、跑检查并构建正式 Release（需先加载私有签名 env）
@@ -153,6 +153,7 @@ node scripts/android-release.mjs publish
 ```
 
   `v2026.4.1` 已在双端发布，公开下载的 APK 与 `hundun-update.json` 均与本地产物一致。`android/app/build/releases/2026.4.1/` 保存 APK、清单和 `SHA256SUMS`。再次发版时按季度规则递增版本。旧 `1.1.2` Debug 包与正式签名包的签名不同，首次切换需卸载旧包再安装正式包。[GitHub Release](https://github.com/luofengwuqi/Hundun-Server/releases/tag/v2026.4.1) · [Gitee Release](https://gitee.com/luofengwuqi/Hundun-Server/releases/tag/v2026.4.1)
+- `v2026.4.2` 已沿用原签名发布，产物在 `android/app/build/releases/2026.4.2/`。Android 16 模拟器已从 `2026.4.1` 经 Gitee 完成应用内覆盖升级。一加十二和真实账号回归待验。详见 [安卓开发交接](ANDROID_APP.md) 第 9.6 节。
 - 旧后端更新目录与接口（`ANDROID_UPDATE_DIR`、`/api/app/update`、`/api/app/download/{versionCode}`）保留作历史兼容，新客户端不再使用；不要再向该目录发布新版本。
 - Android 16 模拟器已从 Gitee 下载并校验 `2026.4.1`，通过系统安装器完成同签名覆盖升级。Android 14/WebView 113 可访问门厅，外站功能需要更新 WebView。真实账号文件站 SSO 与一加十二真机验收仍待执行。验证记录见 [安卓开发交接](ANDROID_APP.md) 第 9 节。
 

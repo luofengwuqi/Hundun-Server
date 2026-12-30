@@ -40,10 +40,22 @@ class FileBrowserSsoControllerTest {
     }
 
     @Test
-    void redeemAcceptsMainAndConfiguredLanOrigins() throws Exception {
+    void redeemRedirectsMainOriginAndRefreshesConfiguredOrigins() throws Exception {
         MockMvc mockMvc = mockMvc();
-        for (String origin : List.of("https://hundun.fashion", "http://192.168.0.119:5578",
-                "http://192.168.0.120:5578")) {
+        mockMvc.perform(post("/api/file-browser-sso/redeem")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("code", "code-123")
+                        .header("Origin", "https://hundun.fashion")
+                        .with(request -> {
+                            request.setServerName("files.hundun.fashion");
+                            return request;
+                        }))
+                .andExpect(status().isSeeOther())
+                .andExpect(header().string("Location", "/"))
+                .andExpect(header().string("Set-Cookie",
+                        containsString("__Host-HUNDUN_FILES=cookie-handle")));
+
+        for (String origin : List.of("http://192.168.0.119:5578", "http://192.168.0.120:5578")) {
             mockMvc.perform(post("/api/file-browser-sso/redeem")
                             .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                             .param("code", "code-123")
@@ -52,10 +64,15 @@ class FileBrowserSsoControllerTest {
                                 request.setServerName("files.hundun.fashion");
                                 return request;
                             }))
-                    .andExpect(status().isSeeOther())
-                    .andExpect(header().string("Location", "/"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "text/html"))
+                    .andExpect(header().string("Refresh", "0; url=/"))
+                    .andExpect(header().doesNotExist("Location"))
                     .andExpect(header().string("Set-Cookie",
-                            containsString("__Host-HUNDUN_FILES=cookie-handle")));
+                            containsString("__Host-HUNDUN_FILES=cookie-handle")))
+                    .andExpect(header().string("Set-Cookie", containsString("Secure")))
+                    .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
+                    .andExpect(header().string("Set-Cookie", containsString("SameSite=Strict")));
         }
     }
 

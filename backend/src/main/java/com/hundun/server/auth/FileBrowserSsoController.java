@@ -30,12 +30,14 @@ public class FileBrowserSsoController {
 
     private final FileBrowserSsoService sso;
     private final FileBrowserSsoTarget target;
+    private final String mainOrigin;
     private final Set<String> allowedMainOrigins;
 
     public FileBrowserSsoController(FileBrowserSsoService sso, FileBrowserSsoTarget target, AppProperties properties) {
         this.sso = sso;
         this.target = target;
-        this.allowedMainOrigins = allowedOrigins(properties);
+        this.mainOrigin = normalizeOrigin(properties.getOrigin());
+        this.allowedMainOrigins = allowedOrigins(mainOrigin, properties.getAdditionalOrigins());
     }
 
     @PostMapping("/api/services/F2/launch")
@@ -54,6 +56,13 @@ public class FileBrowserSsoController {
         ResponseCookie cookie = ResponseCookie.from(FileBrowserSsoService.COOKIE_NAME, handle)
                 .secure(true).httpOnly(true).sameSite("Strict").path("/")
                 .maxAge(FileBrowserSsoService.SESSION_LIFETIME).build();
+        if (!mainOrigin.equals(origin)) {
+            return ResponseEntity.ok()
+                    .contentType(MediaType.TEXT_HTML)
+                    .header("Refresh", "0; url=/")
+                    .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                    .build();
+        }
         return ResponseEntity.status(HttpStatus.SEE_OTHER)
                 .location(URI.create("/"))
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
@@ -84,10 +93,9 @@ public class FileBrowserSsoController {
         }
     }
 
-    private static Set<String> allowedOrigins(AppProperties properties) {
+    private static Set<String> allowedOrigins(String mainOrigin, String configured) {
         Set<String> origins = new HashSet<>();
-        origins.add(normalizeOrigin(properties.getOrigin()));
-        String configured = properties.getAdditionalOrigins();
+        origins.add(mainOrigin);
         if (configured != null && !configured.isBlank()) {
             for (String value : configured.split(",")) {
                 origins.add(normalizeOrigin(value));

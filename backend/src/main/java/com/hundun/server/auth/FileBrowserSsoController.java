@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 
 @RestController
 public class FileBrowserSsoController {
@@ -27,12 +30,12 @@ public class FileBrowserSsoController {
 
     private final FileBrowserSsoService sso;
     private final FileBrowserSsoTarget target;
-    private final String mainOrigin;
+    private final Set<String> allowedMainOrigins;
 
     public FileBrowserSsoController(FileBrowserSsoService sso, FileBrowserSsoTarget target, AppProperties properties) {
         this.sso = sso;
         this.target = target;
-        this.mainOrigin = properties.getOrigin().replaceFirst("/$", "");
+        this.allowedMainOrigins = allowedOrigins(properties);
     }
 
     @PostMapping("/api/services/F2/launch")
@@ -43,7 +46,8 @@ public class FileBrowserSsoController {
     @PostMapping(value = REDEEM, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     public ResponseEntity<Void> redeem(@RequestParam String code, HttpServletRequest request) {
         requireFileHost(request);
-        if (request.getQueryString() != null || !mainOrigin.equals(request.getHeader(HttpHeaders.ORIGIN))) {
+        String origin = request.getHeader(HttpHeaders.ORIGIN);
+        if (request.getQueryString() != null || origin == null || !allowedMainOrigins.contains(origin)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         String handle = sso.redeem(code);
@@ -78,5 +82,39 @@ public class FileBrowserSsoController {
                 .equalsIgnoreCase(request.getServerName())) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
+    }
+
+    private static Set<String> allowedOrigins(AppProperties properties) {
+        Set<String> origins = new HashSet<>();
+        origins.add(normalizeOrigin(properties.getOrigin()));
+        String configured = properties.getAdditionalOrigins();
+        if (configured != null && !configured.isBlank()) {
+            for (String value : configured.split(",")) {
+                origins.add(normalizeOrigin(value));
+            }
+        }
+        return Set.copyOf(origins);
+    }
+
+    private static String normalizeOrigin(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Invalid main origin");
+        }
+        URI uri = URI.create(value.trim());
+        String scheme = uri.getScheme();
+        if (scheme == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                || uri.getHost() == null || uri.getUserInfo() != null
+                || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || !(uri.getRawPath().isEmpty() || "/".equals(uri.getRawPath()))) {
+            throw new IllegalArgumentException("Invalid main origin: " + value);
+        }
+        String normalizedScheme = scheme.toLowerCase(Locale.ROOT);
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        if ((port == 80 && "http".equals(normalizedScheme))
+                || (port == 443 && "https".equals(normalizedScheme))) {
+            port = -1;
+        }
+        return normalizedScheme + "://" + host + (port == -1 ? "" : ":" + port);
     }
 }

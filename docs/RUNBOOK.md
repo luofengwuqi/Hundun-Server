@@ -256,6 +256,7 @@ MAIL_ENABLED=true
 - 准备独立 FileBrowser 数据库和文件根，启用 `--auth.method=proxy --auth.header=X-Hundun-File-User --createUserDir --scope=. --lockPassword --disableExec --signup=false --perm.admin=false --perm.execute=false --perm.share=false --followExternalSymlinks=false`。源站仅允许 Hundun 后端和受信 Nginx 访问。代理账号使用固定的 `hundun-<主站用户ID>`，每个账号有独立目录。上线前逐一核实现有 Private 的归属，只挂载到其对应的目录。需要 Group 的账号单独配置挂载。保留相应读写权限和补充组，按账号验证上传与删除。禁用源站的其他代理路由和端口暴露。
 - 将 [Nginx 示例](../deploy/nginx/file-browser-sso.conf.example) 中的示例域名和端口改为目标设置。现有 HTTPS 隧道转发到该 Nginx 回环监听，HTTP 在入口跳 HTTPS。主站 Nginx 对 `/api/file-browser-sso/redeem` 和 `/api/file-browser-sso/authorize` 返回 `404`，这两条仅从文件站网关进入后端。文件站域名禁止边缘缓存。若主站部署了 `form-action` CSP，允许向精确的文件站 HTTPS 来源提交表单。
 - 主站会话签发 45 秒一次性码，浏览器在新标签用表单提交。文件站返回 30 分钟的 `Secure`、`HttpOnly`、host-only 会话 Cookie。Nginx 每次核验服务授权和主站会话，再覆盖 FileBrowser 的身份和令牌请求头。主站登出、重新登录、账号封禁、删除、服务关闭后，既有文件站会话无法继续通过网关。
+- 若主站另有内网 HTTP 入口，可在 `APP_ADDITIONAL_ORIGINS` 中填写逗号分隔的精确来源（如 `http://192.168.0.119:5578`）。一次性码兑换按 `APP_ORIGIN` 与这些来源的白名单校验 `Origin`；未列入的来源继续返回 403。
 - 候选验收包含匿名请求、未授权用户、两名获授权用户、一次性码重放、私人目录隔离、写入和删除、主站登出。文件站现有用户全部验证后再切 HTTPS 路由。回滚时恢复隧道原上游与 `F2` 原地址，移除两项 SSO 环境变量并恢复旧前后端发布；保留两边数据库和文件，单独核对切换期间的新文件。
 
 #### 历史服务入口盘点

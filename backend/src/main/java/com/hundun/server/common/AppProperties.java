@@ -22,6 +22,9 @@ public class AppProperties {
     @NotBlank(message = "APP_ORIGIN 必填")
     private String origin;
 
+    /** 额外可信浏览器来源（逗号分隔），用于内网入口等第二个访问来源。 */
+    private String additionalOrigins = "";
+
     private String trustedProxyIps = "";
 
     @Valid

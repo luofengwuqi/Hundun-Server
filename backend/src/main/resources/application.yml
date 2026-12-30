@@ -40,6 +40,8 @@ mybatis-plus:
 app:
   # 对外域名，如 https://www.example.com
   origin: ${APP_ORIGIN}
+  # 额外可信浏览器来源（逗号分隔），用于内网 HTTP 入口等
+  additional-origins: ${APP_ADDITIONAL_ORIGINS:}
   # 仅列出直接连接应用的可信反向代理 IP；空值时忽略 X-Forwarded-For
   trusted-proxy-ips: ${TRUSTED_PROXY_IPS:}
   jwt:

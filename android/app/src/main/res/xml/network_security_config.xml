@@ -5,4 +5,8 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.0.119</domain>
+        <domain includeSubdomains="false">192.168.0.120</domain>
+    </domain-config>
 </network-security-config>

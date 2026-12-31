@@ -61,9 +61,9 @@ import androidx.webkit.WebViewFeature
 import com.hundun.server.android.browser.BackAction
 import com.hundun.server.android.browser.BackController
 import com.hundun.server.android.browser.ExternalNavigationDecision
-import com.hundun.server.android.browser.FileBrowserLogin
 import com.hundun.server.android.browser.LocalSiteAssets
 import com.hundun.server.android.browser.MainNavigationDecision
+import com.hundun.server.android.browser.ServiceSsoLogin
 import com.hundun.server.android.browser.SitePolicy
 import com.hundun.server.android.files.DownloadPolicy
 import com.hundun.server.android.files.FileChooserHandler
@@ -82,6 +82,7 @@ import com.hundun.server.android.update.UpdateProvider
 import com.hundun.server.android.update.UpdateRules
 import java.io.File
 import java.net.URI
+import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var drawerPanel: LinearLayout
     private lateinit var drawerCloseButton: ImageButton
     private lateinit var tabList: LinearLayout
+    private lateinit var connectionRouteButton: Button
     private lateinit var refreshMainButton: Button
     private lateinit var switchSiteSourceButton: Button
     private lateinit var checkUpdateButton: Button
@@ -135,9 +137,10 @@ class MainActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val updateExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val siteDownloadExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val fileBrowserExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val serviceLoginExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var activeExternalTabId: Long? = null
+    private val profileSessionId = UUID.randomUUID().toString()
     private var nextExternalTabId = 1L
     private var multiProfileSupported = false
     private var lifecycleResumed = false
@@ -145,7 +148,7 @@ class MainActivity : ComponentActivity() {
     private var drawerOpen = false
     private var drawerHandlePosition = DEFAULT_DRAWER_HANDLE_POSITION
     private var siteDownloadInFlight = false
-    private var fileBrowserLoginInFlight = false
+    private var serviceLoginInFlight = false
 
     private var currentMainUrl = ""
     private var mainLoaded = false
@@ -162,6 +165,7 @@ class MainActivity : ComponentActivity() {
     private var knownRequiredDownload: UpdateDownload? = null
     private var updateDialog: AlertDialog? = null
     private var infoDialog: AlertDialog? = null
+    private var connectionDialog: AlertDialog? = null
     private var permissionDialog: AlertDialog? = null
     private var isolationDialog: AlertDialog? = null
     private var pendingInstall: PendingInstall? = null
@@ -363,7 +367,11 @@ class MainActivity : ComponentActivity() {
         restoreState(savedInstanceState)
 
         val policy = try {
-            SitePolicy.parse(BuildConfig.SITE_ORIGIN, allowLocalHttp = BuildConfig.DEBUG)
+            SitePolicy.parse(
+                BuildConfig.SITE_ORIGIN,
+                allowLocalHttp = BuildConfig.DEBUG,
+                preferredLanOrigin = getPreferences(MODE_PRIVATE).getString(KEY_CONNECTION_ROUTE, null),
+            )
         } catch (_: Exception) {
             null
         }
@@ -372,8 +380,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         sitePolicy = policy
+        connectionRouteButton.setText(if (policy.isLan) R.string.connection_route_lan else R.string.connection_route_public)
         updateClient = UpdateClient(appUserAgent())
-        if (!(BuildConfig.DEBUG && sitePolicy.siteOrigin.startsWith("http://"))) {
+        if (policy.isLan || !BuildConfig.DEBUG || policy.mainOrigin.scheme == "https") {
             localSiteAssets = LocalSiteAssets(this, sitePolicy)
         }
         if (localSiteAssets?.available == true) {
@@ -458,6 +467,7 @@ class MainActivity : ComponentActivity() {
         activityDestroyed = true
         updateCheckGeneration++
         dismissAllDialogs()
+        connectionDialog?.dismiss()
         activeDownloadSession?.let { session ->
             session.cancelled.set(true)
             session.preparer?.cancelActive()
@@ -465,7 +475,7 @@ class MainActivity : ComponentActivity() {
         activeDownloadSession = null
         updateExecutor.shutdownNow()
         siteDownloadExecutor.shutdownNow()
-        fileBrowserExecutor.shutdownNow()
+        serviceLoginExecutor.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
         if (::fileChooser.isInitialized) {
             fileChooser.cancelPending()
@@ -511,6 +521,7 @@ class MainActivity : ComponentActivity() {
         drawerPanel = findViewById(R.id.drawerPanel)
         drawerCloseButton = findViewById(R.id.drawerCloseButton)
         tabList = findViewById(R.id.tabList)
+        connectionRouteButton = findViewById(R.id.connectionRouteButton)
         refreshMainButton = findViewById(R.id.refreshMainButton)
         switchSiteSourceButton = findViewById(R.id.switchSiteSourceButton)
         checkUpdateButton = findViewById(R.id.checkUpdateButton)
@@ -624,6 +635,7 @@ class MainActivity : ComponentActivity() {
         }
         errorRetryButton.setOnClickListener { retryCurrentPage() }
         errorHomeButton.setOnClickListener { showMain() }
+        connectionRouteButton.setOnClickListener { showConnectionRoutes() }
         refreshMainButton.setOnClickListener { refreshMainPage() }
         switchSiteSourceButton.setOnClickListener {
             preferBundledSite = !preferBundledSite
@@ -633,6 +645,41 @@ class MainActivity : ComponentActivity() {
             refreshMainPage()
         }
         checkUpdateButton.setOnClickListener { checkForUpdates(manual = true) }
+    }
+
+    private fun showConnectionRoutes() {
+        if (!::sitePolicy.isInitialized) return
+        val lanOrigins = SitePolicy.LAN_SITE_ORIGINS
+        val labels = listOf(getString(R.string.connection_option_public)) + lanOrigins.map { origin ->
+            getString(R.string.connection_option_lan, origin.authority)
+        }
+        val current = lanOrigins.indexOf(sitePolicy.mainOrigin) + 1
+        var selected = current
+        connectionDialog?.dismiss()
+        connectionDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.connection_route_title)
+            .setSingleChoiceItems(labels.toTypedArray(), current) { _, index -> selected = index }
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.connection_apply) { _, _ ->
+                if (selected == current) return@setPositiveButton
+                val origin = lanOrigins.getOrNull(selected - 1)?.formatted
+                if (origin == null) {
+                    switchConnectionRoute(null)
+                } else {
+                    connectionDialog = AlertDialog.Builder(this)
+                        .setTitle(R.string.connection_lan_confirm_title)
+                        .setMessage(R.string.connection_lan_confirm_message)
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.connection_apply) { _, _ -> switchConnectionRoute(origin) }
+                        .show()
+                }
+            }
+            .show()
+    }
+
+    private fun switchConnectionRoute(origin: String?) {
+        getPreferences(MODE_PRIVATE).edit { putString(KEY_CONNECTION_ROUTE, origin) }
+        recreate()
     }
 
     private fun setupBackDispatcher() {
@@ -728,7 +775,8 @@ class MainActivity : ComponentActivity() {
         webView.setBackgroundColor(ContextCompat.getColor(this, R.color.hundun_bg))
         configureWebSettings(webView)
         runCatching { CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false) }
-        configureFileBrowserLogin(webView)
+        configureServiceLogin(webView, "HundunServiceLogin")
+        configureServiceLogin(webView, "HundunFileBrowser", "F2")
         webView.webViewClient = mainWebViewClient
         webView.webChromeClient = mainWebChromeClient
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -738,11 +786,11 @@ class MainActivity : ComponentActivity() {
         return webView
     }
 
-    private fun configureFileBrowserLogin(webView: WebView) {
+    private fun configureServiceLogin(webView: WebView, bridgeName: String, fixedService: String? = null) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         WebViewCompat.addWebMessageListener(
             webView,
-            "HundunFileBrowser",
+            bridgeName,
             setOf(sitePolicy.mainOrigin.formatted),
         ) { view, message, sourceOrigin, isMainFrame, _ ->
             if (activityDestroyed || view !== mainWebView || !isMainFrame ||
@@ -753,27 +801,32 @@ class MainActivity : ComponentActivity() {
                 showIsolationUnavailableDialog()
                 return@addWebMessageListener
             }
-            if (fileBrowserLoginInFlight) return@addWebMessageListener
+            if (serviceLoginInFlight) return@addWebMessageListener
             val data = message.data?.takeIf { it.length in 1..2048 } ?: return@addWebMessageListener
             val login = runCatching {
                 val payload = JSONObject(data)
-                FileBrowserLogin.parse(sitePolicy, payload.getString("action"), payload.getString("code"))
+                ServiceSsoLogin.parse(
+                    sitePolicy,
+                    fixedService ?: payload.getString("service"),
+                    payload.getString("action"),
+                    payload.getString("code"),
+                )
             }.getOrNull()
             if (login == null) {
-                showNotice(R.string.notice_file_browser_login_failed)
+                showNotice(R.string.notice_service_login_failed)
                 return@addWebMessageListener
             }
-            fileBrowserLoginInFlight = true
-            showNotice(R.string.notice_file_browser_login_pending)
-            fileBrowserExecutor.execute {
-                val cookie = runCatching { login.redeem(sitePolicy.mainOrigin) }.getOrNull()
+            serviceLoginInFlight = true
+            showNotice(R.string.notice_service_login_pending)
+            serviceLoginExecutor.execute {
+                val cookie = runCatching { login.redeem() }.getOrNull()
                 runOnMain {
-                    fileBrowserLoginInFlight = false
+                    serviceLoginInFlight = false
                     if (view !== mainWebView || !sitePolicy.isMainRootUrl(view.url) ||
                         activeExternalTabId != null
                     ) return@runOnMain
                     if (cookie == null) {
-                        showNotice(R.string.notice_file_browser_login_failed)
+                        showNotice(R.string.notice_service_login_failed)
                     } else {
                         openExternalTab(login.landingUrl, cookie)
                     }
@@ -782,7 +835,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openExternalTab(rawUrl: String, fileBrowserCookie: String? = null) {
+    private fun openExternalTab(rawUrl: String, sessionCookie: String? = null) {
         if (fatalView != null) return
         if (!sitePolicy.isAllowedExternalUrl(rawUrl)) {
             showNotice(blockedNoticeFor(rawUrl))
@@ -799,7 +852,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val id = nextExternalTabId++
-        val profileName = PROFILE_PREFIX + id
+        val profileName = "$PROFILE_PREFIX$profileSessionId-$id"
         val webView = try {
             WebView(this)
         } catch (_: Exception) {
@@ -845,18 +898,18 @@ class MainActivity : ComponentActivity() {
             handleDownload(webView, url, userAgent, contentDisposition, mimeType)
         }
         webViewContainer.addView(webView)
-        if (fileBrowserCookie == null) {
+        if (sessionCookie == null) {
             showExternalTab(tab)
             webView.loadUrl(normalizedUrl)
         } else {
-            cookieManager.setCookie(normalizedUrl, fileBrowserCookie) { accepted ->
+            cookieManager.setCookie(normalizedUrl, sessionCookie) { accepted ->
                 if (tab.closed || activityDestroyed) return@setCookie
                 if (accepted) {
                     showExternalTab(tab)
                     webView.loadUrl(normalizedUrl)
                 } else {
                     closeExternalTab(tab)
-                    showNotice(R.string.notice_file_browser_login_failed)
+                    showNotice(R.string.notice_service_login_failed)
                 }
             }
         }
@@ -2399,6 +2452,7 @@ class MainActivity : ComponentActivity() {
         private const val POPUP_TIMEOUT_MS = 20_000L
         private const val PROFILE_DELETE_RETRY_MS = 300L
         private const val KEY_DRAWER_HANDLE_POSITION = "drawer_handle_position"
+        private const val KEY_CONNECTION_ROUTE = "connection_route"
         private const val PREFS_UPDATE = "update_state"
         private const val KEY_SKIPPED_VERSION = "skipped_version_code"
         private const val KEY_AWAITING_INSTALLER = "awaiting_installer_return"

@@ -367,11 +367,19 @@
                     android:background="@color/hundun_border" />
 
                 <Button
-                    android:id="@+id/refreshMainButton"
+                    android:id="@+id/connectionRouteButton"
                     style="@style/Widget.Hundun.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
+                    android:text="@string/connection_route_public" />
+
+                <Button
+                    android:id="@+id/refreshMainButton"
+                    style="@style/Widget.Hundun.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
                     android:text="@string/drawer_refresh_main" />
 
                 <Button

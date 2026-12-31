@@ -99,6 +99,7 @@ npm --prefix frontend run build
 - 2026-12-24 在配置了 Android SDK 的本机环境中，41 项 JVM 单测通过，[lint 报告](../android/app/build/reports/lint-results-debug.html) 为 0 错误、31 警告。生成的 [Debug APK](../android/app/build/outputs/apk/debug/app-debug.apk) 通过签名校验，版本为 `2026.4.1`（构建 `2026040001`），`minSdk 29`、`targetSdk 36`。构建产物由 `.gitignore` 排除。
 - 默认 Debug 入口是 `https://hundun.fashion/`。联调时先运行隔离站点，再用它的监听端口覆盖入口。本轮真实网页联调使用 `18090`。
 - 主站默认使用包内前端，动态数据走同源服务器。抽屉「刷新主站页面」重新加载当前来源，「切换到在线版」重新从服务器加载整个站点。包内入口缺失时自动走在线版。更新包内前端时先用 `next-version` 提高版本号再重新构建 APK。
+- `2027.1.1` 起，左侧抽屉「访问线路」可选公网或两个固定内网门厅。两种内网地址均使用 HTTP，只在可信局域网启用。若内网改网段或主机地址，同步更新安卓 `SitePolicy`、两个 `network_security_config.xml` 和服务端的来源白名单后再验收。包内版的验证见 [安卓开发交接](ANDROID_APP.md) 第 9.7 节。
 
 ```sh
 ./android/gradlew -p android :app:assembleDebug \

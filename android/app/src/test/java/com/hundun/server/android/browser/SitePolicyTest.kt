@@ -35,6 +35,45 @@ class SitePolicyTest {
     }
 
     @Test
+    fun lanPortalRequiresAnExactConfiguredSelection() {
+        val publicOrigin = "https://hundun.fashion/"
+        val wired = "http://192.168.0.119:5578"
+        val wireless = "http://192.168.0.120:5578"
+        val defaultPolicy = SitePolicy.parse(publicOrigin, allowLocalHttp = false)
+
+        assertFalse(defaultPolicy.isLan)
+        assertEquals(MainNavigationDecision.Block, defaultPolicy.routeFromMain("$wired/"))
+        assertFalse(defaultPolicy.isAllowedExternalUrl("http://192.168.0.119:5579/"))
+        assertEquals(publicOrigin, SitePolicy.parse(publicOrigin, false, "http://192.168.0.121:5578").siteHomeUrl)
+        assertEquals(publicOrigin, SitePolicy.parse(publicOrigin, false, "$wired/api").siteHomeUrl)
+        assertEquals("$wireless/", SitePolicy.parse(publicOrigin, false, wireless).siteHomeUrl)
+
+        val lan = SitePolicy.parse(publicOrigin, false, wired)
+        assertTrue(lan.isLan)
+        assertEquals(MainNavigationDecision.Allow, lan.routeFromMain("$wired/admin"))
+        assertEquals("$wired/api/services", lan.resolveSitePath("/api/services"))
+        assertEquals(MainNavigationDecision.Block, lan.routeFromMain(publicOrigin))
+        assertEquals(ExternalNavigationDecision.Block, lan.routeFromExternal("$wireless/"))
+        assertEquals(ExternalNavigationDecision.Block, lan.routeFromExternal(publicOrigin))
+    }
+
+    @Test
+    fun lanServicesAndDownloadsStayOnApprovedHosts() {
+        val policy = SitePolicy.parse("https://hundun.fashion/", false, "http://192.168.0.119:5578")
+        val service = "http://192.168.0.119:3426/"
+        val files = "http://192.168.0.120:5579"
+
+        assertEquals(MainNavigationDecision.OpenExternal(service), policy.routeFromMain(service))
+        assertTrue(policy.isDownloadAllowed("$files/file.zip", fromMainWebView = false))
+        assertFalse(policy.isDownloadAllowed("$files/file.zip", fromMainWebView = true))
+        assertNull(policy.resolveDownloadRedirect(URI("$files/download"), service))
+        assertEquals(MainNavigationDecision.Block, policy.routeFromMain("http://192.168.0.121:3426/"))
+        assertEquals(ExternalNavigationDecision.Block, policy.routeFromExternal("http://example.com/"))
+        assertEquals(ExternalNavigationDecision.Block, policy.routeFromExternal("http://127.0.0.1:3426/"))
+        assertEquals(ExternalNavigationDecision.Block, policy.routeFromExternal("http://192.168.0.119@evil.example/"))
+    }
+
+    @Test
     fun rejectsInvalidSiteOrigins() {
         val invalid = listOf(
             "",

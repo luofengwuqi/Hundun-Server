@@ -1,9 +1,9 @@
 # Hundun-Server 安卓端开发交接
 
-版本：v1.8
+版本：v1.9
 更新日期：2027-01-01
 适用基准：本文件记录的访谈决定、当前项目 `AGENTS.md`，实施状态截至 2027-01-01
-状态：**`2027.1.1`（构建 `2027010001`）已接入内网线路，并沿用原签名发布到 GitHub 和 Gitee。真机验收见 §9.7。**
+状态：**`2027.1.1`（构建 `2027010001`）已发布到 GitHub 和 Gitee。当前源码已改为 Gitee 优先，尚未发版。验证见 §9.7、§9.8。**
 本文维护：安卓端需求决定、产品边界、技术方案、更新接口契约、实施状态与验收口径
 本文不维护：真实构建/运行命令（见 `docs/RUNBOOK.md`）与生产部署操作
 交接对象：接手正式签名、生产 APK 发布、真机验收与后续维护的编码/运维会话
@@ -16,7 +16,7 @@
 - `2027.1.1` 起可从左侧抽屉的「访问线路」手动切换公网或已配置的内网门厅，两种线路都支持包内前端和同源 API。内网使用 HTTP，只应在可信局域网内启用。
 - 采用 Kotlin + Android WebView。主站与站内页面留在主站标签；跨域独立服务也在同一个 App 内打开，放在外站标签里。标签放在可收起的抽屉中，边缘小把手常驻应用内所有页面之上。
 - 本轮不是只做首页：现有用户端、管理端、写作页、主机监控（当前主分支存在）和独立管理应用入口均需完成手机端可用性验证与修复。
-- 自动更新改由 GitHub / Gitee Releases 提供（2026-12-24）：两仓库同一版本各自发布同一签名 APK 与 `hundun-update.json`，应用启动时读取双端 Release 列表，取最高合法版本，下载校验后经 Android 系统安装器确认安装。旧后端 `/api/app/update` 与 `/api/app/download/{versionCode}` 保留作历史兼容，`2026.4.1` 起不再由新客户端调用。
+- 自动更新由 Gitee / GitHub Releases 提供：两仓库同一版本各自发布同一签名 APK 与 `hundun-update.json`。当前源码先查 Gitee，仅在 Gitee 无法提供有效发布时检查 GitHub，下载校验后经 Android 系统安装器确认安装。旧后端 `/api/app/update` 与 `/api/app/download/{versionCode}` 保留作历史兼容，`2026.4.1` 起不再由新客户端调用。
 - 版本号采用季度规则 `YYYY.季度.序号`（季度按 Asia/Shanghai，序号从 1 起），如 `2026.4.1` 对应 `versionCode=2026040001`；后续同季度递增为 `2026.4.2`，跨季度重置为下一季度 `.1`。
 - 公网／内网文件站与公网 Magpie 登录使用受限的原生 SSO 桥：客户端向对应网关兑换一次性码，把服务 Cookie 写入新建的外站 Profile，再打开服务。没有把主站票据复制到服务标签。
 - 最低 Android 10（API 29）；一加十二做完整验收；Mate 9 只做条件性验证，不为单台旧机扩大范围。
@@ -103,6 +103,10 @@
 - APK 检查更新改走 GitHub / Gitee Release；之后每次发版同一 APK 同时发布到两个仓库的 Release。
 - 版本规则：`YYYY.季度.发布序号`，季度指自然季度，序号从 1 起。例如 2026 年第四季度第一次发布为 `2026.4.1`；`versionCode` 由同一规则计算，不手工自增。
 - 抽屉中「刷新主站页面」「切换到在线版」「检查更新」三项操作固定在抽屉底部，标签列表在上方剩余区域滚动。
+
+### 2027-01-01 补充确认
+
+- 芜柒：「应该优先走gitee 这个很重要 得对国内用户友好」。Gitee 成为更新检查和正常下载的首选，GitHub 保留作检查兜底；继续双端发布。
 
 ## 3. 当前事实与待补输入
 
@@ -225,10 +229,10 @@
 
 ### 5.9 自动更新与域名取舍
 
-- **更新来源**：客户端并行读取 `https://api.github.com/repos/luofengwuqi/Hundun-Server/releases?per_page=10` 与 `https://gitee.com/api/v5/repos/luofengwuqi/Hundun-Server/releases?per_page=10`；忽略 draft/prerelease，仅接受 `vYYYY.Q.N`（或无 `v` 前缀）的正式 Release。每个 Release 必须同时含 `hundun-update.json` 与 `hundun-server-<versionName>.apk`；解析清单后取 `versionCode` 最高者，一端失败或暂无 Release 时由另一端兜底。
+- **更新来源**：客户端先读取 `https://gitee.com/api/v5/repos/luofengwuqi/Hundun-Server/releases?per_page=10`。Gitee 返回合法发布时以它为准，哪怕已是最新版，也不请求 GitHub；超时、不可达或没有合法发布才请求 `https://api.github.com/repos/luofengwuqi/Hundun-Server/releases?per_page=10`。每个源检查最多等待 12 秒，忽略 draft/prerelease，仅接受 `vYYYY.Q.N`（或无 `v` 前缀）的正式 Release；按版本从高到低读取清单，每个 Release 必须同时含 `hundun-update.json` 与 `hundun-server-<versionName>.apk`。
 - **版本规则**：`YYYY.季度.序号`，季度取自然季度（Asia/Shanghai），序号每季度从 1 起。`versionCode = 年 * 1,000,000 + 季度 * 10,000 + 序号`，例如 `2026.4.1 → 2026040001`、`2026.4.2 → 2026040002`、`2027.1.1 → 2027010001`。Gradle 构建与客户端的 `UpdateRules` 都强制校验版本名与 `versionCode` 对应关系，禁止手工跳号或回退。
 - **清单格式**（`hundun-update.json`，schema 1）：`versionCode`、`versionName`、`minSupportedVersionCode`、`sha256`、`sizeBytes`、`apkAsset`、`notes`。`apkAsset` 必须严格等于 `hundun-server-<versionName>.apk`；`sha256` 为 64 位小写十六进制；`notes` 纯文本 ≤2000 字符。当前 `minSupportedVersionCode` 基线为 `2026040001`（即 `2026.4.1`）。
-- **下载校验**：仅允许 HTTPS 与受信主机——GitHub 为 `github.com`、`api.github.com`、`*.githubusercontent.com`；Gitee 为 `gitee.com`、`*.gitee.com`。最多跟随 5 次重定向且每跳重新校验；下载后仍校验 `sizeBytes`、`sha256`、包名、`versionCode`/`versionName` 与签名证书，写入临时文件并清理，再由 Android 系统安装器确认安装，不做静默安装。
+- **下载校验**：从返回有效发布的源下载，下载失败不自动切源。仅允许 HTTPS 与受信主机——GitHub 为 `github.com`、`api.github.com`、`*.githubusercontent.com`；Gitee 为 `gitee.com`、`*.gitee.com`。最多跟随 5 次重定向且每跳重新校验；下载后仍校验 `sizeBytes`、`sha256`、包名、`versionCode`/`versionName` 与签名证书，写入临时文件并清理，再由 Android 系统安装器确认安装，不做静默安装。
 - **更新策略**：每次冷启动自动检查一次，并支持抽屉内手动检查；最新版本高于当前版本时展示版本号、来源、更新说明和“稍后/更新”。选择稍后只记住跳过的版本号，同版本不再自动弹窗，手动检查仍可打开。低于 `minSupportedVersionCode` 时只允许更新或退出，但网络失败不把用户锁在门外。
 - **域名变化**：门厅换域时更新源（GitHub/Gitee Releases）不变，新 APK 重新编译为新门厅源；旧安装会先经 Releases 发现新版本，安装后在新源重新登录。若旧安装签名或门厅源不兼容，则仍需手动安装一次指向新域的 APK。
 - 旧后端 `/api/app/update` 与 `/api/app/download/{versionCode}` 仅保留兼容旧版本；`2026.4.1` 起客户端不再依赖它，换域也不再导致自动更新失联。旧 `1.1.2` Debug 包没有 Release 更新逻辑且签名不同，需卸载并手动安装一次 `2026.4.1`。
@@ -356,7 +360,7 @@
 | A09 | 文件上传 | 写作和管理端能通过系统文件选择器选取并要求图片/HTML；多选、取消、超限、格式错误和上传失败都有正确反馈；服务端校验仍生效；没有拍摄、存储读取等额外权限弹窗。 |
 | A10 | 下载与动态页面 | 至少对实际可用的外站验证下载流程（若存在下载入口）及 WebView 必要行为（如 Kuma 的 WebSocket）；成功下载可找到、失败有提示；未能验证的服务/能力列入限制，不冒称通过。 |
 | A11 | Release 更新清单 | GitHub 与 Gitee Release 均含同版本 APK 与 `hundun-update.json`；清单版本、哈希、大小与包名合法；公开列表与下载可读；旧后端同域更新 API 保持只读兼容。 |
-| A12 | 更新流程与策略 | 应用并行检查 GitHub/Gitee Release，一端失败可回退；普通更新可稍后；低于最低版本时必须更新或退出且网络失败不锁死门厅；下载校验大小/哈希/包名/版本/签名；更新须经系统确认而非静默。 |
+| A12 | 更新流程与策略 | 应用优先检查 Gitee，有有效发布则不请求 GitHub，Gitee 不可用或无有效发布才回退 GitHub；普通更新可稍后；低于最低版本时必须更新或退出且网络失败不锁死门厅；下载校验大小/哈希/包名/版本/签名；更新须经系统确认而非静默。 |
 | A13 | 设备与兼容 | 一加十二完成全部验收；记录实际 Android 与系统 WebView 版本；Mate 9 若实测则记录具体系统/WebView 与通过项，失败或修复成本过大时列为不兼容，不阻塞首版；未实测机型不承诺。 |
 | A14 | 发布门禁 | APK 使用正式签名和正式图标，生产门厅、API 与双端 Release 均通过 HTTPS 访问。签名密钥与发布凭据保存在仓库外，由芜柒保管。 |
 | A15 | 文件站登录 | 主站已授权账号点击 F2 后，应用内完成 SSO 并打开文件站，不出现 401；外站页面无法访问原生桥接，主站 Cookie 不注入外站；在线版仍保留弹窗表单登录。 |
@@ -500,6 +504,11 @@
 - **正式包**：`2027.1.1`（`2027010001`），21,562,668 字节，SHA-256 `af193fabd0e96f2970ed71d32e3aa91f2446129479135c4a7932cc80219e8c2d`。签名证书与 `2026.4.2` 一致，最低支持构建仍为 `2026040001`。
 - **发布**：双端 `v2027.1.1` 均指向 `4d7ec47`，公开 APK 与更新清单均已下载并与本地产物逐字节核对。[GitHub Release](https://github.com/luofengwuqi/Hundun-Server/releases/tag/v2027.1.1) · [Gitee Release](https://gitee.com/luofengwuqi/Hundun-Server/releases/tag/v2027.1.1)
 - **待验**：本轮未在 Android 模拟器或一加十二上安装；真实账号的内网 F2、Magpie 和覆盖升级待验。未部署生产站点。
+
+### 9.8 Gitee 优先更新（2027-01-01）
+
+- **已验证**：新增 6 项更新客户端单测，覆盖 Gitee 正常时不请求 GitHub，以及超时、空列表、无效清单和双端不可达等情况。全量安卓 JVM 单测 53 项通过，Lint 0 错误、30 警告，Debug APK 构建及签名校验通过。
+- **未发布**：未在真机上验证国内网络更新。已安装的 `2027.1.1` 仍走旧策略，需安装含此变更的后续正式 APK 才生效。
 
 ## 10. 参考资料与现有实现入口
 

@@ -26,6 +26,14 @@ public final class RedisKeys {
         return "gateway:file-browser:session:" + cookieHash;
     }
 
+    public static String magpieLaunch(String codeHash) {
+        return "gateway:magpie:launch:" + codeHash;
+    }
+
+    public static String magpieSession(String cookieHash) {
+        return "gateway:magpie:session:" + cookieHash;
+    }
+
     /** 邮箱验证码：email:code:{email} → 6 位码，TTL 5 分钟。 */
     public static String emailCode(String email) {
         return "email:code:" + email.toLowerCase();

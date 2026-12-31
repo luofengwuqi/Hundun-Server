@@ -20,3 +20,7 @@ export function getServiceHelp(code, { signal } = {}) {
 export function getFileBrowserLaunch({ signal } = {}) {
   return request('/services/F2/launch', { method: 'POST', signal })
 }
+
+export function getMagpieLaunch({ signal } = {}) {
+  return request('/services/A7/magpie-launch', { method: 'POST', signal })
+}

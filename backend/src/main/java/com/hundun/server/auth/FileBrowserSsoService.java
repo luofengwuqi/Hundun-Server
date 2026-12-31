@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 public class FileBrowserSsoService {
 
     static final String COOKIE_NAME = "__Host-HUNDUN_FILES";
+    static final String LAN_COOKIE_NAME = "HUNDUN_FILES_LAN";
     static final Duration SESSION_LIFETIME = Duration.ofMinutes(30);
 
     private static final Duration LAUNCH_LIFETIME = Duration.ofSeconds(45);
@@ -51,16 +52,33 @@ public class FileBrowserSsoService {
     }
 
     public Launch issue(CurrentUser.Context user, String bearer) {
+        return issue(user, bearer, null);
+    }
+
+    public Launch issue(CurrentUser.Context user, String bearer, String lanMainOrigin) {
         requireEntitlement(user);
         String code = AdminAppGatewayService.randomToken();
         String binding = user.id() + ":" + AdminAppGatewayService.sha256(bearer);
-        redis.opsForValue().set(RedisKeys.fileBrowserLaunch(hashHandle(code)), binding, LAUNCH_LIFETIME);
-        return new Launch(target.redeemUrl().toString(), code);
+        java.net.URI lanRedeem = target.lanRedeemUrl(lanMainOrigin);
+        String action = lanRedeem != null ? lanRedeem.toString() : null;
+        String scope = action != null ? "lan" : "pub";
+        if (action == null) {
+            action = target.redeemUrl().toString();
+        }
+        redis.opsForValue().set(RedisKeys.fileBrowserLaunch(hashHandle(code)), scope + ":" + binding, LAUNCH_LIFETIME);
+        return new Launch(action, code);
     }
 
     public String redeem(String code) {
+        return redeem(code, false);
+    }
+
+    public String redeem(String code, boolean lanGateway) {
         String launchKey = RedisKeys.fileBrowserLaunch(hashHandle(code));
-        String binding = redis.opsForValue().getAndDelete(launchKey);
+        String stored = redis.opsForValue().getAndDelete(launchKey);
+        String expectedScope = lanGateway ? "lan" : "pub";
+        String binding = stored != null && stored.startsWith(expectedScope + ":")
+                ? stored.substring(expectedScope.length() + 1) : null;
         CurrentUser.Context user = verifyBinding(binding);
         String token = login(upstreamUsername(user.id()));
         verifyBinding(binding);

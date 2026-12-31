@@ -73,6 +73,10 @@
           <el-form-item v-else label="外部 URL" required>
             <el-input v-model="form.url" maxlength="512" placeholder="https://…" />
           </el-form-item>
+          <el-form-item v-if="form.entryType === 'EXTERNAL'" label="内网地址（选填）">
+            <el-input v-model="form.lanUrl" maxlength="512" placeholder="如 http://192.168.0.119:3426/" />
+            <p class="field-hint">从内网入口访问主站时优先打开此地址；留空沿用上方地址。</p>
+          </el-form-item>
 
           <el-form-item label="图标">
             <el-select v-model="form.icon" placeholder="分类字母">
@@ -156,6 +160,7 @@ const form = reactive({
   name: '',
   entryType: 'EXTERNAL',
   url: '',
+  lanUrl: '',
   description: '',
   icon: '',
   visibleIdentities: [],
@@ -184,6 +189,7 @@ function openForm(row) {
     name: row?.name ?? '',
     entryType: row?.entryType ?? 'EXTERNAL',
     url: row?.url ?? '',
+    lanUrl: row?.lanUrl ?? '',
     description: row?.description ?? '',
     icon: row?.icon ?? '',
     visibleIdentities: [...(row?.visibleIdentities ?? [])],
@@ -210,8 +216,8 @@ async function save() {
     return
   }
   saving.value = true
-  const { id, category, name, entryType, url, description, icon, visibleIdentities, status, sortOrder } = form
-  const payload = { name, entryType, url, description, icon, visibleIdentities, status, sortOrder }
+  const { id, category, name, entryType, url, lanUrl, description, icon, visibleIdentities, status, sortOrder } = form
+  const payload = { name, entryType, url, lanUrl: entryType === 'EXTERNAL' ? lanUrl : '', description, icon, visibleIdentities, status, sortOrder }
   try {
     if (id) await updateService(id, payload)
     else await createService({ ...payload, category })

@@ -216,7 +216,7 @@ import TargetCursor from '@/components/TargetCursor.vue'
 import AboutScreen from '@/views/home/AboutScreen.vue'
 import JournalScreen from '@/views/home/JournalScreen.vue'
 import { createAdminAppSession } from '@/api/admin'
-import { getFileBrowserLaunch, getServiceEntry, getServices } from '@/api/services'
+import { getFileBrowserLaunch, getMagpieLaunch, getServiceEntry, getServices } from '@/api/services'
 import { useViewport } from '@/composables/useViewport'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -600,13 +600,18 @@ async function openService(code) {
       if (isAdminAppPath(destination.href)) {
         await createAdminAppSession()
       }
-      const launch = entry.fileBrowserSso ? await getFileBrowserLaunch({ signal: controller.signal }) : null
+      const launch = entry.fileBrowserSso
+        ? await getFileBrowserLaunch({ signal: controller.signal })
+        : entry.magpieSso
+          ? await getMagpieLaunch({ signal: controller.signal })
+          : null
       if (controller.signal.aborted || entryRequest !== operation || auth.token !== operation.token) return
-      const nativeLogin = entry.fileBrowserSso && typeof window.HundunFileBrowser?.postMessage === 'function'
+      const nativeLogin = entry.fileBrowserSso && !entry.lanMode && window.location.protocol === 'https:'
+        && typeof window.HundunFileBrowser?.postMessage === 'function'
       if (!nativeLogin && (!operation.popup || operation.popup.closed)) {
         throw new Error('新标签页未能打开，请允许本站弹窗后重试。')
       }
-      if (entry.fileBrowserSso) {
+      if (entry.fileBrowserSso || entry.magpieSso) {
         const action = new URL(launch?.action)
         if (action.href !== `${destination.origin}/_hundun/sso` ||
             !/^[A-Za-z0-9_-]{43}$/.test(launch?.code ?? '')) {

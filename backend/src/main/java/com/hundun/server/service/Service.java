@@ -30,6 +30,9 @@ public class Service {
 
     private String url;
 
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String lanUrl;
+
     private ServiceEntryType entryType;
 
     private String icon;

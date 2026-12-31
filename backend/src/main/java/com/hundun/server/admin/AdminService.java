@@ -292,6 +292,7 @@ public class AdminService {
         String code = category + next;
         String status = request.status() == null ? "preparing" : normalizeServiceStatus(code, request.status());
         url = requireServiceUrl(code, category, status, entryType, url);
+        String lanUrl = requireOptionalLanUrl(entryType, request.lanUrl());
 
         int sortOrder = request.sortOrder() != null
                 ? request.sortOrder()
@@ -305,6 +306,7 @@ public class AdminService {
         service.setName(name);
         service.setDescription(description);
         service.setUrl(url);
+        service.setLanUrl(lanUrl);
         service.setEntryType(entryType);
         service.setIcon(icon);
         service.setVisibleIdentities(visibility);
@@ -358,6 +360,13 @@ public class AdminService {
                 service.setUrl(url);
             }
         }
+        if (request.lanUrl() != null) {
+            String lanUrl = requireOptionalLanUrl(service.effectiveEntryType(), request.lanUrl());
+            if (!Objects.equals(lanUrl, service.getLanUrl())) {
+                changes.add("内网地址有改动");
+                service.setLanUrl(lanUrl);
+            }
+        }
         if (!status.equals(service.getStatus())) {
             changes.add("状态 " + service.getStatus() + " → " + status);
             service.setStatus(status);
@@ -398,6 +407,21 @@ public class AdminService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "请填写真实访问地址后再上线");
         }
         return url;
+    }
+
+    private String requireOptionalLanUrl(ServiceEntryType type, String raw) {
+        String value = trimToNull(raw, 512);
+        if (value == null) {
+            return null;
+        }
+        if (type == ServiceEntryType.INTERNAL || value.startsWith("/")) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "内网地址仅适用于外部服务，且需填写完整的 http(s) 地址");
+        }
+        String validated = com.hundun.server.common.UrlValidator.requireWebUrl(value);
+        if (validated.startsWith("/")) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "内网地址需填写完整的 http(s) 地址");
+        }
+        return validated;
     }
 
     private String normalizeServiceIcon(String raw) {

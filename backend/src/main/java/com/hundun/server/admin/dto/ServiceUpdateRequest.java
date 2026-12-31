@@ -9,6 +9,7 @@ public record ServiceUpdateRequest(
         String name,
         String description,
         String url,
+        String lanUrl,
         ServiceEntryType entryType,
         String icon,
         List<String> visibleIdentities,

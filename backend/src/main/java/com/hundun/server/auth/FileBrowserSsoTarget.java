@@ -13,12 +13,14 @@ public class FileBrowserSsoTarget {
 
     private final URI origin;
     private final URI upstream;
+    private final java.util.List<URI> lanOrigins;
 
     public FileBrowserSsoTarget(AppProperties properties) {
         var config = properties.getFileBrowserSso();
         if (config.getOrigin().isBlank() && config.getUpstream().isBlank()) {
             origin = null;
             upstream = null;
+            lanOrigins = java.util.List.of();
             return;
         }
         origin = requireOrigin(config.getOrigin(), true);
@@ -27,6 +29,16 @@ public class FileBrowserSsoTarget {
         if (origin.getHost().equalsIgnoreCase(mainOrigin.getHost())
                 || origin.getHost().equalsIgnoreCase(upstream.getHost())) {
             throw new IllegalArgumentException("FileBrowser SSO requires a separate browser hostname and private upstream");
+        }
+        String configuredLan = config.getLanOrigins();
+        if (configuredLan == null || configuredLan.isBlank()) {
+            lanOrigins = java.util.List.of();
+        } else {
+            lanOrigins = java.util.Arrays.stream(configuredLan.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .map(value -> requireOrigin(value, false))
+                    .toList();
         }
     }
 
@@ -44,6 +56,45 @@ public class FileBrowserSsoTarget {
 
     public URI redeemUrl() {
         return origin.resolve(REDEEM_PATH);
+    }
+
+    public URI lanRedeemUrl(String lanOrigin) {
+        URI lanFileOrigin = lanBrowserOrigin(lanOrigin);
+        return lanFileOrigin == null ? null : lanFileOrigin.resolve(REDEEM_PATH);
+    }
+
+    public boolean matchesLan(String code, String url, String lanOrigin) {
+        if (!SERVICE_CODE.equals(code) || lanOrigin == null || url == null || lanBrowserOrigin(lanOrigin) == null) {
+            return false;
+        }
+        URI fileOrigin = lanBrowserOrigin(lanOrigin);
+        URI destination = URI.create(url);
+        String scheme = destination.getScheme();
+        int port = destination.getPort() == -1
+                ? ("https".equalsIgnoreCase(scheme) ? 443 : 80) : destination.getPort();
+        int expectedPort = fileOrigin.getPort() == -1
+                ? ("https".equalsIgnoreCase(fileOrigin.getScheme()) ? 443 : 80) : fileOrigin.getPort();
+        return fileOrigin.getScheme().equalsIgnoreCase(scheme)
+                && fileOrigin.getHost().equalsIgnoreCase(destination.getHost())
+                && expectedPort == port;
+    }
+
+    public boolean isLanBrowserHost(String host) {
+        if (host == null) return false;
+        return lanOrigins.stream().anyMatch(u -> u.getHost().equalsIgnoreCase(host));
+    }
+
+    public boolean isAllowedLanOrigin(String origin) {
+        return origin != null && lanOrigins.stream().anyMatch(u -> u.toString().equals(origin));
+    }
+
+    public URI lanBrowserOrigin(String lanOrigin) {
+        if (lanOrigin == null || lanOrigin.isBlank() || lanOrigins.isEmpty()) return null;
+        String host = URI.create(lanOrigin).getHost();
+        return lanOrigins.stream()
+                .filter(u -> u.getHost().equalsIgnoreCase(host))
+                .findFirst()
+                .orElse(lanOrigins.get(0));
     }
 
     public URI upstreamLogin() {

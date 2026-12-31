@@ -5,6 +5,7 @@ import com.hundun.server.common.AppProperties;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
+import com.hundun.server.common.LanOriginResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -30,33 +31,51 @@ public class FileBrowserSsoController {
 
     private final FileBrowserSsoService sso;
     private final FileBrowserSsoTarget target;
+    private final LanOriginResolver lanOriginResolver;
     private final String mainOrigin;
     private final Set<String> allowedMainOrigins;
+    private final Set<String> allowedLanRedeemOrigins;
 
-    public FileBrowserSsoController(FileBrowserSsoService sso, FileBrowserSsoTarget target, AppProperties properties) {
+    public FileBrowserSsoController(FileBrowserSsoService sso, FileBrowserSsoTarget target,
+                                    LanOriginResolver lanOriginResolver, AppProperties properties) {
         this.sso = sso;
         this.target = target;
+        this.lanOriginResolver = lanOriginResolver;
         this.mainOrigin = normalizeOrigin(properties.getOrigin());
         this.allowedMainOrigins = allowedOrigins(mainOrigin, properties.getAdditionalOrigins());
+        Set<String> redeemOrigins = new HashSet<>(allowedMainOrigins);
+        String lanOrigins = properties.getFileBrowserSso().getLanOrigins();
+        if (lanOrigins != null && !lanOrigins.isBlank()) {
+            for (String value : lanOrigins.split(",")) {
+                if (!value.isBlank()) {
+                    redeemOrigins.add(normalizeOrigin(value));
+                }
+            }
+        }
+        this.allowedLanRedeemOrigins = Set.copyOf(redeemOrigins);
     }
 
     @PostMapping("/api/services/F2/launch")
     public ApiResponse<FileBrowserSsoService.Launch> launch(HttpServletRequest request) {
-        return ApiResponse.ok(sso.issue(CurrentUser.require(), AuthFilter.extractBearer(request)));
+        String lanOrigin = lanOriginResolver.resolve(request);
+        return ApiResponse.ok(sso.issue(CurrentUser.require(), AuthFilter.extractBearer(request), lanOrigin));
     }
 
     @PostMapping(value = REDEEM, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     public ResponseEntity<Void> redeem(@RequestParam String code, HttpServletRequest request) {
         requireFileHost(request);
+        boolean lanGateway = isLanGateway(request);
         String origin = request.getHeader(HttpHeaders.ORIGIN);
-        if (request.getQueryString() != null || origin == null || !allowedMainOrigins.contains(origin)) {
+        Set<String> allowedOrigins = lanGateway ? allowedLanRedeemOrigins : allowedMainOrigins;
+        if (request.getQueryString() != null || origin == null || !allowedOrigins.contains(origin)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
-        String handle = sso.redeem(code);
-        ResponseCookie cookie = ResponseCookie.from(FileBrowserSsoService.COOKIE_NAME, handle)
-                .secure(true).httpOnly(true).sameSite("Strict").path("/")
+        String handle = sso.redeem(code, lanGateway);
+        ResponseCookie cookie = ResponseCookie.from(
+                        lanGateway ? FileBrowserSsoService.LAN_COOKIE_NAME : FileBrowserSsoService.COOKIE_NAME, handle)
+                .secure(!lanGateway).httpOnly(true).sameSite(lanGateway ? "Lax" : "Strict").path("/")
                 .maxAge(FileBrowserSsoService.SESSION_LIFETIME).build();
-        if (!mainOrigin.equals(origin)) {
+        if (lanGateway || !mainOrigin.equals(origin)) {
             return ResponseEntity.ok()
                     .contentType(MediaType.TEXT_HTML)
                     .header("Refresh", "0; url=/")
@@ -72,10 +91,11 @@ public class FileBrowserSsoController {
     @GetMapping(AUTHORIZE)
     public ResponseEntity<Void> authorize(
             @CookieValue(name = FileBrowserSsoService.COOKIE_NAME, required = false) String cookie,
+            @CookieValue(name = FileBrowserSsoService.LAN_COOKIE_NAME, required = false) String lanCookie,
             HttpServletRequest request) {
         requireFileHost(request);
         try {
-            var credentials = sso.authorize(cookie);
+            var credentials = sso.authorize(isLanGateway(request) ? lanCookie : cookie);
             return ResponseEntity.noContent()
                     .header("X-Hundun-File-User", credentials.username())
                     .header("X-Hundun-File-Token", credentials.token())
@@ -87,10 +107,16 @@ public class FileBrowserSsoController {
     }
 
     private void requireFileHost(HttpServletRequest request) {
-        if (target.browserOrigin() == null || !URI.create(target.browserOrigin()).getHost()
-                .equalsIgnoreCase(request.getServerName())) {
+        boolean publicHost = target.browserOrigin() != null && URI.create(target.browserOrigin()).getHost()
+                .equalsIgnoreCase(request.getServerName());
+        if (!publicHost && !isLanGateway(request)) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
+    }
+
+    private boolean isLanGateway(HttpServletRequest request) {
+        return "1".equals(request.getHeader("X-Hundun-Lan-Gateway"))
+                && target.isLanBrowserHost(request.getServerName());
     }
 
     private static Set<String> allowedOrigins(String mainOrigin, String configured) {

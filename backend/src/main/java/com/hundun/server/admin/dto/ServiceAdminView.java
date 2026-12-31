@@ -12,6 +12,7 @@ public record ServiceAdminView(
         String name,
         String description,
         String url,
+        String lanUrl,
         ServiceEntryType entryType,
         String icon,
         List<String> visibleIdentities,
@@ -21,7 +22,7 @@ public record ServiceAdminView(
 ) {
     public static ServiceAdminView of(Service service) {
         return new ServiceAdminView(service.getId(), service.getCode(), service.getCategory(),
-                service.getName(), service.getDescription(), service.getUrl(), service.effectiveEntryType(),
+                service.getName(), service.getDescription(), service.getUrl(), service.getLanUrl(), service.effectiveEntryType(),
                 service.getIcon(), service.visibleIdentityList(), service.isAdminOnly(), service.getStatus(),
                 service.getSortOrder());
     }

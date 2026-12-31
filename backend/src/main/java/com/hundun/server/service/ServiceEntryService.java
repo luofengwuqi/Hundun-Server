@@ -1,6 +1,7 @@
 package com.hundun.server.service;
 
 import com.hundun.server.auth.FileBrowserSsoTarget;
+import com.hundun.server.auth.MagpieSsoService;
 import com.hundun.server.common.BusinessException;
 import com.hundun.server.common.CurrentUser;
 import com.hundun.server.common.ErrorCode;
@@ -14,13 +15,20 @@ public class ServiceEntryService {
 
     private final ServiceCatalogService catalogService;
     private final FileBrowserSsoTarget fileBrowserSso;
+    private final MagpieSsoService magpieSso;
 
-    public ServiceEntryService(ServiceCatalogService catalogService, FileBrowserSsoTarget fileBrowserSso) {
+    public ServiceEntryService(ServiceCatalogService catalogService, FileBrowserSsoTarget fileBrowserSso,
+                               MagpieSsoService magpieSso) {
         this.catalogService = catalogService;
         this.fileBrowserSso = fileBrowserSso;
+        this.magpieSso = magpieSso;
     }
 
     public ServiceEntry entry(String code, CurrentUser.Context user) {
+        return entry(code, user, null);
+    }
+
+    public ServiceEntry entry(String code, CurrentUser.Context user, String lanOrigin) {
         Service service = catalogService.requireVisibleService(code, user);
         if ("preparing".equalsIgnoreCase(service.getStatus())) {
             throw new BusinessException(ErrorCode.CONFLICT, "该服务还在筹备中");
@@ -28,15 +36,31 @@ public class ServiceEntryService {
         ServiceEntryType entryType = service.effectiveEntryType();
         String url;
         try {
-            url = entryType.requireUrl(service.getUrl(), service.getCategory());
+            String configuredUrl = lanOrigin != null && entryType == ServiceEntryType.EXTERNAL
+                    && service.getLanUrl() != null && !service.getLanUrl().isBlank()
+                    ? service.getLanUrl()
+                    : service.getUrl();
+            url = entryType.requireUrl(configuredUrl, service.getCategory());
         } catch (BusinessException ex) {
             throw new BusinessException(ErrorCode.CONFLICT, "该服务尚未配置有效入口");
         }
         if (entryType.isPlaceholder(url)) {
             throw new BusinessException(ErrorCode.CONFLICT, "该服务尚未配置有效入口");
         }
+        boolean lanMode = lanOrigin != null && entryType == ServiceEntryType.EXTERNAL
+                && service.getLanUrl() != null && url.equals(service.getLanUrl());
+        if (lanMode && fileBrowserSso.matches(service.getCode(), service.getUrl())) {
+            java.net.URI lanFileOrigin = fileBrowserSso.lanBrowserOrigin(lanOrigin);
+            if (lanFileOrigin != null) {
+                url = lanFileOrigin + "/";
+            }
+        }
         return new ServiceEntry(service.getCode(), url, entryType,
-                entryType == ServiceEntryType.EXTERNAL && fileBrowserSso.matches(service.getCode(), url));
+                entryType == ServiceEntryType.EXTERNAL
+                        && (fileBrowserSso.matches(service.getCode(), url)
+                            || fileBrowserSso.matchesLan(service.getCode(), url, lanOrigin)),
+                lanMode,
+                entryType == ServiceEntryType.EXTERNAL && !lanMode && magpieSso.isTarget(service.getCode(), url));
     }
 
     public void requireThoughtAccess(CurrentUser.Context user) {
@@ -54,6 +78,7 @@ public class ServiceEntryService {
         }
     }
 
-    public record ServiceEntry(String code, String url, ServiceEntryType entryType, boolean fileBrowserSso) {
+    public record ServiceEntry(String code, String url, ServiceEntryType entryType, boolean fileBrowserSso,
+                               boolean lanMode, boolean magpieSso) {
     }
 }

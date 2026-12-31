@@ -47,7 +47,9 @@ public class AuthFilter extends OncePerRequestFilter {
             "/api/about",
             "/api/admin/apps/authorize",
             FileBrowserSsoController.REDEEM,
-            FileBrowserSsoController.AUTHORIZE
+            FileBrowserSsoController.AUTHORIZE,
+            MagpieSsoController.REDEEM,
+            MagpieSsoController.AUTHORIZE
     );
 
     private final SessionService sessionService;

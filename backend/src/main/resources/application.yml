@@ -54,6 +54,9 @@ app:
   file-browser-sso:
     origin: ${FILE_BROWSER_SSO_ORIGIN:}
     upstream: ${FILE_BROWSER_SSO_UPSTREAM:}
+    lan-origins: ${FILE_BROWSER_SSO_LAN_ORIGINS:}
+  magpie-sso:
+    origin: ${MAGPIE_SSO_ORIGIN:}
   # 配图上传：落盘目录、对外前缀、单文件上限（IMPLEMENTATION §4 / D023）
   upload:
     dir: ${UPLOAD_DIR:./data/uploads}

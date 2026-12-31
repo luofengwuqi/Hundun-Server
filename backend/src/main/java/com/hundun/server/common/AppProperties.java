@@ -44,10 +44,19 @@ public class AppProperties {
 
     private FileBrowserSso fileBrowserSso = new FileBrowserSso();
 
+    private MagpieSso magpieSso = new MagpieSso();
+
+    @Data
+    public static class MagpieSso {
+        private String origin = "";
+    }
+
     @Data
     public static class FileBrowserSso {
         private String origin = "";
         private String upstream = "";
+        /** 可选：内网 FileBrowser 网关 HTTPS/HTTP 来源（逗号分隔），仅用于内网入口跳转。 */
+        private String lanOrigins = "";
     }
 
     @Data

@@ -257,6 +257,9 @@ MAIL_ENABLED=true
 - 将 [Nginx 示例](../deploy/nginx/file-browser-sso.conf.example) 中的示例域名和端口改为目标设置。现有 HTTPS 隧道转发到该 Nginx 回环监听，HTTP 在入口跳 HTTPS。主站 Nginx 对 `/api/file-browser-sso/redeem` 和 `/api/file-browser-sso/authorize` 返回 `404`，这两条仅从文件站网关进入后端。文件站域名禁止边缘缓存。若主站部署了 `form-action` CSP，允许向精确的文件站 HTTPS 来源提交表单。
 - 主站会话签发 45 秒一次性码，浏览器在新标签用表单提交。文件站返回 30 分钟的 `Secure`、`HttpOnly`、host-only 会话 Cookie。Nginx 每次核验服务授权和主站会话，再覆盖 FileBrowser 的身份和令牌请求头。主站登出、重新登录、账号封禁、删除、服务关闭后，既有文件站会话无法继续通过网关。
 - 若主站另有内网 HTTP 入口，可在 `APP_ADDITIONAL_ORIGINS` 中填写逗号分隔的精确来源（如 `http://192.168.0.119:5578`）。一次性码兑换按 `APP_ORIGIN` 与这些来源的白名单校验 `Origin`。额外来源在文件站落地后由浏览器刷新到首页，使跨站跳转在文件站域名下发送 `SameSite=Strict` Cookie。验收时从内网首页点击文件站卡片，确认新标签打开首页且目录接口返回 200。未列入的来源继续返回 403。
+- 内网独立文件站网关：当 `FILE_BROWSER_SSO_LAN_ORIGINS` 配置了内网文件站来源（如 `http://192.168.0.119:5579,http://192.168.0.120:5579`）且服务配置了 `lan_url` 时，内网请求 `GET /api/services/F2/entry` 返回内网 `url`、`fileBrowserSso=true` 与 `lanMode=true`，`POST /api/services/F2/launch` 返回内网文件站 `/_hundun/sso` 地址。内网网关需传 `X-Hundun-Lan-Gateway: 1`（经文件站 Host），兑换后下发非 `Secure` 的 `HUNDUN_FILES_LAN` Cookie，后续访问只留在内网地址，不跳转 `files.hundun.fashion`。一次性码绑定 `lan`/`pub` 来源，不能跨网关混用。
+- 外部服务 `lan_url`：外部服务可选配置内网地址（`scripts/migrations/015_service_lan_urls.sql`），仅在内网来源（`APP_ADDITIONAL_ORIGINS` 中的 HTTP 来源）请求时优先返回；管理端「服务管理」支持填写与清空。
+- Magpie（A7）网关 SSO：公网 `url` 配为 `https://magpie.hundun.fashion/` 时，`entry` 返回 `magpieSso=true`，前端通过 `POST /api/services/A7/magpie-launch` 换取一次性码并提交到网关 `/_hundun/sso`（后端 `app.magpie-sso.origin` / `MAGPIE_SSO_ORIGIN`）。网关 Nginx 监听 `127.0.0.1:8093`，`auth_request` 调 `/api/magpie-sso/authorize` 校验 `HUNDUN_MAGPIE` Cookie 与 A7 权限，通过后向上游 `127.0.0.1:3426` 注入服务端鉴权 Cookie。内网模式下 Magpie 直接使用 `lan_url` 新标签打开。
 - 候选验收包含匿名请求、未授权用户、两名获授权用户、一次性码重放、私人目录隔离、写入和删除、主站登出。文件站现有用户全部验证后再切 HTTPS 路由。回滚时恢复隧道原上游与 `F2` 原地址，移除两项 SSO 环境变量并恢复旧前后端发布；保留两边数据库和文件，单独核对切换期间的新文件。
 
 #### 历史服务入口盘点

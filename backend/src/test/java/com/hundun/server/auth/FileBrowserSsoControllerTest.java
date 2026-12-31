@@ -2,6 +2,7 @@ package com.hundun.server.auth;
 
 import com.hundun.server.common.AppProperties;
 import com.hundun.server.common.GlobalExceptionHandler;
+import com.hundun.server.common.LanOriginResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -27,16 +28,22 @@ class FileBrowserSsoControllerTest {
     private FileBrowserSsoService sso;
     private FileBrowserSsoTarget target;
     private FileBrowserSsoController controller;
+    private AppProperties props;
 
     @BeforeEach
     void setUp() {
         sso = mock(FileBrowserSsoService.class);
         target = mock(FileBrowserSsoTarget.class);
         when(target.browserOrigin()).thenReturn("https://files.hundun.fashion");
-        when(sso.redeem("code-123")).thenReturn("cookie-handle");
-        controller = new FileBrowserSsoController(sso, target, properties(
-                "https://hundun.fashion",
-                "http://192.168.0.119:5578, http://192.168.0.120:5578/"));
+        when(target.isLanBrowserHost("192.168.0.119")).thenReturn(true);
+        when(target.lanBrowserOrigin("http://192.168.0.119:5578")).thenReturn(java.net.URI.create("http://192.168.0.119:5579"));
+        when(target.lanRedeemUrl("http://192.168.0.119:5578")).thenReturn(java.net.URI.create("http://192.168.0.119:5579/_hundun/sso"));
+        when(sso.redeem(org.mockito.ArgumentMatchers.eq("code-123"), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn("cookie-handle");
+        when(sso.redeem("lan-code-123", true)).thenReturn("lan-cookie-handle");
+        when(sso.authorize("lan-handle-1")).thenReturn(new FileBrowserSsoService.Credentials("hundun-1", "tok"));
+        props = properties("https://hundun.fashion", "http://192.168.0.119:5578, http://192.168.0.120:5578/");
+        props.getFileBrowserSso().setLanOrigins("http://192.168.0.119:5579,http://192.168.0.120:5579");
+        controller = new FileBrowserSsoController(sso, target, new LanOriginResolver(props), props);
     }
 
     @Test
@@ -162,7 +169,54 @@ class FileBrowserSsoControllerTest {
     }
 
     private FileBrowserSsoController controllerFor(String origin, String additionalOrigins) {
-        return new FileBrowserSsoController(sso, target, properties(origin, additionalOrigins));
+        AppProperties p = properties(origin, additionalOrigins);
+        p.getFileBrowserSso().setLanOrigins("http://192.168.0.119:5579");
+        return new FileBrowserSsoController(sso, target, new LanOriginResolver(p), p);
+    }
+
+    @Test
+    void launchUsesLanRedeemUrlWhenFromLanOrigin() {
+        var user = new com.hundun.server.common.CurrentUser.Context(1L, "tester", "t@e.com", null, List.of("ADMIN"));
+        com.hundun.server.common.CurrentUser.set(user);
+        when(sso.issue(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("http://192.168.0.119:5578")))
+                .thenReturn(new FileBrowserSsoService.Launch("http://192.168.0.119:5579/_hundun/sso", "c".repeat(43)));
+        org.springframework.mock.web.MockHttpServletRequest request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.addHeader("Host", "192.168.0.119:5578");
+        try {
+            var result = controller.launch(request);
+            org.junit.jupiter.api.Assertions.assertEquals("http://192.168.0.119:5579/_hundun/sso", result.data().action());
+        } finally {
+            com.hundun.server.common.CurrentUser.clear();
+        }
+    }
+
+    @Test
+    void lanRedeemSetsNonSecureLanCookieAndAuthorizesViaLanGatewayHeader() throws Exception {
+        MockMvc mockMvc = mockMvc();
+        mockMvc.perform(post("/api/file-browser-sso/redeem")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("code", "lan-code-123")
+                        .header("Origin", "http://192.168.0.119:5578")
+                        .header("X-Hundun-Lan-Gateway", "1")
+                        .with(request -> {
+                            request.setServerName("192.168.0.119");
+                            return request;
+                        }))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Refresh", "0; url=/"))
+                .andExpect(header().string("Set-Cookie", containsString("HUNDUN_FILES_LAN=lan-cookie-handle")))
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.not(containsString("Secure"))));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/file-browser-sso/authorize")
+                        .cookie(new jakarta.servlet.http.Cookie("HUNDUN_FILES_LAN", "lan-handle-1"))
+                        .header("X-Hundun-Lan-Gateway", "1")
+                        .with(request -> {
+                            request.setServerName("192.168.0.119");
+                            return request;
+                        }))
+                .andExpect(status().isNoContent());
+        verify(sso).authorize("lan-handle-1");
     }
 
     private MockMvc mockMvc() {

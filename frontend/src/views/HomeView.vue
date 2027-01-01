@@ -1095,6 +1095,9 @@ onBeforeUnmount(() => {
 
 .rest--services {
   --service-list-width: min(46vw, 700px);
+  --service-inset: max(clamp(20px, 8vw, 128px), var(--safe-left));
+  --pager-width: clamp(var(--touch-target), 6.2vw, 72px);
+  --pager-gap: clamp(6px, 0.9vw, 14px);
 }
 
 .rest--services.has-service-help {
@@ -1253,7 +1256,6 @@ onBeforeUnmount(() => {
 
 /* ---------- 第二屏：翻页条 ---------- */
 
-/* 两侧各一根细条，纵向排页码；桌面端贴左右边垂直居中 */
 .pager__btn {
   position: absolute;
   top: 50%;
@@ -1261,41 +1263,38 @@ onBeforeUnmount(() => {
   z-index: 3;
   display: grid;
   place-items: center;
-  gap: 12px;
-  width: 30px;
-  height: 176px;
+  align-content: center;
+  gap: 16px;
+  width: var(--pager-width);
+  height: clamp(200px, 36dvh, 300px);
   padding: 0;
-  border: 1px solid rgba(62, 46, 34, 0.14);
-  background: rgba(251, 242, 223, 0.34);
-  color: rgba(62, 46, 34, 0.64);
+  border: 1px solid var(--line);
+  background: rgba(251, 242, 223, 0.5);
+  color: var(--ink-soft);
   transition:
     color 240ms ease,
     border-color 240ms ease,
     background-color 240ms ease;
 }
 
-/* 贴紧服务列表两侧：跟 .rest 的横向 padding 联动，不贴浏览器窗口边缘 */
 .pager__btn--prev {
-  left: max(12px, calc(clamp(20px, 8vw, 128px) - 40px));
+  left: max(6px, calc(var(--service-inset) - var(--pager-width) - var(--pager-gap)));
 }
 
-/* 下一页贴服务列表的实际右缘。 */
 .pager__btn--next {
-  right: auto;
-  left: calc(clamp(20px, 8vw, 128px) + var(--service-list-width) + 12px);
+  left: calc(var(--service-inset) + var(--service-list-width) + var(--pager-gap));
 }
 
 .pager__chev {
-  font-size: 15px;
+  font-size: 28px;
   line-height: 1;
   transform: translateY(-1px);
 }
 
 .pager__i {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   writing-mode: vertical-rl;
-  opacity: 0.75;
 }
 
 .pager__btn:hover:not(:disabled),
@@ -1306,7 +1305,7 @@ onBeforeUnmount(() => {
 }
 
 .pager__btn:disabled {
-  opacity: 0.26;
+  opacity: 0.4;
   cursor: default;
 }
 

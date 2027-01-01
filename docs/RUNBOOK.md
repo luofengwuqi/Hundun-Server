@@ -85,7 +85,7 @@ cd frontend && npm run build && npm audit
 
 ## 安卓端构建与验证
 
-当前双端已发布 `2026.4.2`（`versionCode=2026040002`）。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。版本号格式固定为 `YYYY.季度.序号`，Gradle 会校验 `version.properties` 中的版本名与构建号公式一致。
+当前双端已发布 `2027.1.2`（`versionCode=2027010002`）。请按机器配置填写 SDK 路径。每次修改 Vue 前端后先重建 `frontend/dist`，Gradle 再将产物复制到 APK 的 `assets/web`。版本号格式固定为 `YYYY.季度.序号`，Gradle 会校验 `version.properties` 中的版本名与构建号公式一致。
 
 ```sh
 export ANDROID_HOME=/path/to/Android/Sdk
@@ -101,6 +101,7 @@ npm --prefix frontend run build
 - 2026-12-24 在配置了 Android SDK 的本机环境中，41 项 JVM 单测通过，[lint 报告](../android/app/build/reports/lint-results-debug.html) 为 0 错误、31 警告。生成的 [Debug APK](../android/app/build/outputs/apk/debug/app-debug.apk) 通过签名校验，版本为 `2026.4.1`（构建 `2026040001`），`minSdk 29`、`targetSdk 36`。构建产物由 `.gitignore` 排除。
 - 默认 Debug 入口是 `https://hundun.fashion/`。联调时先运行隔离站点，再用它的监听端口覆盖入口。本轮真实网页联调使用 `18090`。
 - 主站默认使用包内前端，动态数据走同源服务器。抽屉「刷新主站页面」重新加载当前来源，「切换到在线版」重新从服务器加载整个站点。包内入口缺失时自动走在线版。更新包内前端时先用 `next-version` 提高版本号再重新构建 APK。
+- `2027.1.1` 起，左侧抽屉「访问线路」可选公网或两个固定内网门厅。两种内网地址均使用 HTTP，只在可信局域网启用。若内网改网段或主机地址，同步更新安卓 `SitePolicy`、两个 `network_security_config.xml` 和服务端的来源白名单后再验收。包内版的验证见 [安卓开发交接](ANDROID_APP.md) 第 9.7 节。
 
 ```sh
 ./android/gradlew -p android :app:assembleDebug \
@@ -156,6 +157,8 @@ node scripts/android-release.mjs publish
 
   `v2026.4.1` 已在双端发布，公开下载的 APK 与 `hundun-update.json` 均与本地产物一致。`android/app/build/releases/2026.4.1/` 保存 APK、清单和 `SHA256SUMS`。再次发版时按季度规则递增版本。旧 `1.1.2` Debug 包与正式签名包的签名不同，首次切换需卸载旧包再安装正式包。[GitHub Release](https://github.com/luofengwuqi/Hundun-Server/releases/tag/v2026.4.1) · [Gitee Release](https://gitee.com/luofengwuqi/Hundun-Server/releases/tag/v2026.4.1)
 - `v2026.4.2` 已沿用原签名发布，产物在 `android/app/build/releases/2026.4.2/`。Android 16 模拟器已从 `2026.4.1` 经 Gitee 完成应用内覆盖升级。一加十二和真实账号回归待验。详见 [安卓开发交接](ANDROID_APP.md) 第 9.6 节。
+- `v2027.1.1` 已沿用原签名发布，产物在 `android/app/build/releases/2027.1.1/`。两端公开 APK 和更新清单已核对；本版覆盖升级、内网文件站和 Magpie 的真机验收待做。详见 [安卓开发交接](ANDROID_APP.md) 第 9.7 节。
+- `v2027.1.2` 更新优先走 Gitee，继续双端发布。产物在 `android/app/build/releases/2027.1.2/`；两端公开 APK 和清单已回读核对。详见 [安卓开发交接](ANDROID_APP.md) 第 9.8 节。
 - 旧后端更新目录与接口（`ANDROID_UPDATE_DIR`、`/api/app/update`、`/api/app/download/{versionCode}`）保留作历史兼容，新客户端不再使用；不要再向该目录发布新版本。
 - Android 16 模拟器已从 Gitee 下载并校验 `2026.4.1`，通过系统安装器完成同签名覆盖升级。Android 14/WebView 113 可访问门厅，外站功能需要更新 WebView。真实账号文件站 SSO 与一加十二真机验收仍待执行。验证记录见 [安卓开发交接](ANDROID_APP.md) 第 9 节。
 

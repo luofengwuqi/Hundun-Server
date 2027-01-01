@@ -606,8 +606,13 @@ async function openService(code) {
           ? await getMagpieLaunch({ signal: controller.signal })
           : null
       if (controller.signal.aborted || entryRequest !== operation || auth.token !== operation.token) return
-      const nativeLogin = entry.fileBrowserSso && !entry.lanMode && window.location.protocol === 'https:'
-        && typeof window.HundunFileBrowser?.postMessage === 'function'
+      let nativeLogin = null
+      if ((entry.fileBrowserSso || entry.magpieSso) && typeof window.HundunServiceLogin?.postMessage === 'function') {
+        nativeLogin = window.HundunServiceLogin
+      } else if (entry.fileBrowserSso && !entry.lanMode && window.location.protocol === 'https:'
+        && typeof window.HundunFileBrowser?.postMessage === 'function') {
+        nativeLogin = window.HundunFileBrowser
+      }
       if (!nativeLogin && (!operation.popup || operation.popup.closed)) {
         throw new Error('新标签页未能打开，请允许本站弹窗后重试。')
       }
@@ -615,10 +620,10 @@ async function openService(code) {
         const action = new URL(launch?.action)
         if (action.href !== `${destination.origin}/_hundun/sso` ||
             !/^[A-Za-z0-9_-]{43}$/.test(launch?.code ?? '')) {
-          throw new Error('文件站登录入口暂时不可用。')
+          throw new Error('服务单点登录入口暂时不可用。')
         }
         if (nativeLogin) {
-          window.HundunFileBrowser.postMessage(JSON.stringify({ action: action.href, code: launch.code }))
+          nativeLogin.postMessage(JSON.stringify({ service: code, action: action.href, code: launch.code }))
           operation.popup?.close()
         } else {
           const popupDocument = operation.popup.document

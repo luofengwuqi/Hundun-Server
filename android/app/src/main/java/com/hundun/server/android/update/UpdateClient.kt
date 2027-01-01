@@ -5,6 +5,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 sealed interface UpdateCheckResult {
     data object NoRelease : UpdateCheckResult
@@ -12,50 +14,47 @@ sealed interface UpdateCheckResult {
     data object Failed : UpdateCheckResult
 }
 
-class UpdateClient(
+class UpdateClient internal constructor(
     private val userAgent: String,
+    private val connect: (URI) -> HttpURLConnection,
 ) {
+    constructor(userAgent: String) : this(userAgent, { target ->
+        URL(target.toASCIIString()).openConnection() as HttpURLConnection
+    })
+
     fun check(): UpdateCheckResult {
-        val providers = UpdateProvider.entries
-        val outcomes = arrayOfNulls<ProviderOutcome>(providers.size)
-        val threads = providers.map { provider ->
-            Thread({
-                outcomes[provider.ordinal] = try {
-                    checkProvider(provider)
-                } catch (_: Exception) {
-                    ProviderOutcome.Failed
-                }
-            }, "hundun-update-${provider.name.lowercase()}").apply {
-                isDaemon = true
-                start()
-            }
+        val primary = checkWithinTimeout(UpdateProvider.GITEE)
+        if (primary is UpdateCheckResult.Available) return primary
+
+        val fallback = checkWithinTimeout(UpdateProvider.GITHUB)
+        return if (fallback == UpdateCheckResult.Failed) primary else fallback
+    }
+
+    private fun checkWithinTimeout(provider: UpdateProvider): UpdateCheckResult {
+        if (Thread.currentThread().isInterrupted) return UpdateCheckResult.Failed
+        val task = FutureTask { checkProvider(provider) }
+        Thread(task, "hundun-update-${provider.name.lowercase()}").apply {
+            isDaemon = true
+            start()
         }
-        val deadline = System.currentTimeMillis() + CHECK_TIMEOUT_MS
-        for (thread in threads) {
-            val remaining = deadline - System.currentTimeMillis()
-            if (remaining > 0) {
-                runCatching { thread.join(remaining) }
-            }
-            if (thread.isAlive) thread.interrupt()
-        }
-        val resolved = outcomes.filterNotNull()
-        val candidates = resolved.mapNotNull { (it as? ProviderOutcome.Success)?.download }
-        if (candidates.isNotEmpty()) {
-            return UpdateCheckResult.Available(candidates.maxBy { it.manifest.versionCode })
-        }
-        return if (resolved.any { it is ProviderOutcome.Success }) {
-            UpdateCheckResult.NoRelease
-        } else {
+        return try {
+            task.get(PROVIDER_CHECK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
             UpdateCheckResult.Failed
+        } catch (_: Exception) {
+            UpdateCheckResult.Failed
+        } finally {
+            task.cancel(true)
         }
     }
 
-    private fun checkProvider(provider: UpdateProvider): ProviderOutcome {
+    private fun checkProvider(provider: UpdateProvider): UpdateCheckResult {
         val body = getText(provider, releaseListUrl(provider), MAX_RELEASE_LIST_BYTES)
-            ?: return ProviderOutcome.Failed
+            ?: return UpdateCheckResult.Failed
         val entries = ReleaseListParser.parse(provider, body)
-            ?: return ProviderOutcome.Failed
-        if (entries.isEmpty()) return ProviderOutcome.Success(null)
+            ?: return UpdateCheckResult.Failed
+        if (entries.isEmpty()) return UpdateCheckResult.NoRelease
         for (entry in entries.take(MAX_MANIFEST_ATTEMPTS)) {
             val manifestBody = getFollowingRedirects(
                 provider = provider,
@@ -64,7 +63,7 @@ class UpdateClient(
             ) ?: continue
             val parsed = UpdateManifestParser.parse(manifestBody, entry.versionName)
             if (parsed is UpdateParseResult.Release) {
-                return ProviderOutcome.Success(
+                return UpdateCheckResult.Available(
                     UpdateDownload(
                         provider = provider,
                         manifest = parsed.manifest,
@@ -73,7 +72,7 @@ class UpdateClient(
                 )
             }
         }
-        return ProviderOutcome.Failed
+        return UpdateCheckResult.Failed
     }
 
     private fun releaseListUrl(provider: UpdateProvider): String {
@@ -93,6 +92,7 @@ class UpdateClient(
         var target = runCatching { URI(rawUrl) }.getOrNull() ?: return null
         if (!UpdateDownloadPolicy.isAllowedUrl(provider, rawUrl)) return null
         repeat(UpdateDownloadPolicy.MAX_REDIRECTS + 1) {
+            if (Thread.currentThread().isInterrupted) return null
             var connection: HttpURLConnection? = null
             try {
                 connection = open(provider, target, "application/json")
@@ -136,7 +136,7 @@ class UpdateClient(
     }
 
     private fun open(provider: UpdateProvider, target: URI, accept: String): HttpURLConnection {
-        return (URL(target.toASCIIString()).openConnection() as HttpURLConnection).apply {
+        return connect(target).apply {
             requestMethod = "GET"
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
@@ -160,6 +160,7 @@ class UpdateClient(
             val buffer = ByteArray(4096)
             var total = 0
             while (true) {
+                if (Thread.currentThread().isInterrupted) return null
                 val read = input.read(buffer)
                 if (read == -1) break
                 total += read
@@ -170,16 +171,11 @@ class UpdateClient(
         }
     }
 
-    private sealed interface ProviderOutcome {
-        data class Success(val download: UpdateDownload?) : ProviderOutcome
-        data object Failed : ProviderOutcome
-    }
-
     companion object {
         private const val REPOSITORY = "luofengwuqi/Hundun-Server"
         private const val CONNECT_TIMEOUT_MS = 6_000
         private const val READ_TIMEOUT_MS = 8_000
-        private const val CHECK_TIMEOUT_MS = 25_000L
+        private const val PROVIDER_CHECK_TIMEOUT_MS = 12_000L
         private const val MAX_RELEASES = 10
         private const val MAX_MANIFEST_ATTEMPTS = 3
         private const val MAX_RELEASE_LIST_BYTES = 512 * 1024

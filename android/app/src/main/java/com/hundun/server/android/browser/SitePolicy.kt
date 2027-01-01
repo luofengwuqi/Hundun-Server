@@ -33,8 +33,12 @@ sealed interface ExternalNavigationDecision {
 class SitePolicy private constructor(
     val siteOrigin: String,
     val mainOrigin: WebOrigin,
+    private val publicOrigin: WebOrigin,
     private val allowLocalHttp: Boolean,
 ) {
+    val isLan: Boolean
+        get() = mainOrigin in LAN_SITE_ORIGINS
+
     val siteHomeUrl: String
         get() = siteOrigin
 
@@ -44,17 +48,15 @@ class SitePolicy private constructor(
     fun routeFromMain(rawUrl: String): MainNavigationDecision {
         val uri = parseAllowedWebUri(rawUrl) ?: return MainNavigationDecision.Block
         val origin = originOf(uri) ?: return MainNavigationDecision.Block
-        return if (origin == mainOrigin) {
-            MainNavigationDecision.Allow
-        } else {
-            MainNavigationDecision.OpenExternal(uri.toASCIIString())
+        return when {
+            origin == mainOrigin -> MainNavigationDecision.Allow
+            isPortal(origin) -> MainNavigationDecision.Block
+            else -> MainNavigationDecision.OpenExternal(uri.toASCIIString())
         }
     }
 
     fun routeFromExternal(rawUrl: String): ExternalNavigationDecision {
-        val uri = parseAllowedWebUri(rawUrl) ?: return ExternalNavigationDecision.Block
-        val origin = originOf(uri) ?: return ExternalNavigationDecision.Block
-        return if (origin != mainOrigin) {
+        return if (isAllowedExternalUrl(rawUrl)) {
             ExternalNavigationDecision.Allow
         } else {
             ExternalNavigationDecision.Block
@@ -67,12 +69,16 @@ class SitePolicy private constructor(
         return originOf(uri) == mainOrigin
     }
 
-    fun isAllowedExternalUrl(rawUrl: String?): Boolean {
-        if (rawUrl.isNullOrBlank()) return false
-        val uri = parseAllowedWebUri(rawUrl) ?: return false
-        val origin = originOf(uri) ?: return false
-        return origin != mainOrigin
+    fun isAllowedExternalUrl(rawUrl: String?): Boolean = externalOrigin(rawUrl) != null
+
+    internal fun externalOrigin(rawUrl: String?): WebOrigin? {
+        if (rawUrl.isNullOrBlank()) return null
+        val uri = parseAllowedWebUri(rawUrl) ?: return null
+        return originOf(uri)?.takeUnless(::isPortal)
     }
+
+    internal fun isLanFileGateway(origin: WebOrigin): Boolean =
+        isLan && origin.scheme == "http" && origin.port == 5579 && origin.host in LAN_HOSTS
 
     fun isMainRootUrl(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank()) return false
@@ -84,7 +90,7 @@ class SitePolicy private constructor(
     fun isDownloadAllowed(rawUrl: String, fromMainWebView: Boolean): Boolean {
         val uri = parseAllowedWebUri(rawUrl) ?: return false
         val origin = originOf(uri) ?: return false
-        return if (fromMainWebView) origin == mainOrigin else origin != mainOrigin
+        return if (fromMainWebView) origin == mainOrigin else !isPortal(origin)
     }
 
     fun resolveDownloadRedirect(current: URI, location: String): URI? {
@@ -138,14 +144,21 @@ class SitePolicy private constructor(
 
     private fun isSchemeAllowed(origin: WebOrigin): Boolean {
         if (origin.scheme == "https") return true
-        return allowLocalHttp && origin.scheme == "http" && origin.host in LOCAL_HOSTS
+        return origin.scheme == "http" && when {
+            isLan -> origin.host in LAN_HOSTS
+            else -> allowLocalHttp && origin.host in LOCAL_HOSTS
+        }
     }
+
+    private fun isPortal(origin: WebOrigin): Boolean = origin == publicOrigin || origin in LAN_SITE_ORIGINS
 
     companion object {
         private const val MAX_URL_LENGTH = 65_536
         private val LOCAL_HOSTS = setOf("localhost", "127.0.0.1", "10.0.2.2")
+        private val LAN_HOSTS = setOf("192.168.0.119", "192.168.0.120")
+        val LAN_SITE_ORIGINS = LAN_HOSTS.map { WebOrigin("http", it, 5578) }
 
-        fun parse(rawSiteOrigin: String, allowLocalHttp: Boolean): SitePolicy {
+        fun parse(rawSiteOrigin: String, allowLocalHttp: Boolean, preferredLanOrigin: String? = null): SitePolicy {
             require(rawSiteOrigin.isNotEmpty() && rawSiteOrigin == rawSiteOrigin.trim()) {
                 "门厅源不能为空或包含首尾空白"
             }
@@ -176,8 +189,9 @@ class SitePolicy private constructor(
                 else -> 80
             }
             require(port in 1..65535) { "门厅源端口非法" }
-            val origin = WebOrigin(scheme, host, port)
-            return SitePolicy("${origin.formatted}/", origin, allowLocalHttp)
+            val publicOrigin = WebOrigin(scheme, host, port)
+            val activeOrigin = LAN_SITE_ORIGINS.firstOrNull { it.formatted == preferredLanOrigin } ?: publicOrigin
+            return SitePolicy("${activeOrigin.formatted}/", activeOrigin, publicOrigin, allowLocalHttp)
         }
 
         private fun normalizeHost(rawHost: String?): String? {

@@ -103,11 +103,7 @@ public class FileBrowserSsoService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         long userId = Long.parseLong(binding.substring(0, binding.indexOf(':')));
-        String bearer = redis.opsForValue().get(RedisKeys.token(userId));
-        if (bearer == null || !AdminAppGatewayService.constantTimeEquals(
-                binding.substring(binding.indexOf(':') + 1), AdminAppGatewayService.sha256(bearer))) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
+        String bearer = sessions.boundToken(userId, binding.substring(binding.indexOf(':') + 1));
         CurrentUser.Context user = AuthFilter.authenticate(bearer, sessions, users, identities);
         if (user.id() != userId) throw new BusinessException(ErrorCode.UNAUTHORIZED);
         requireEntitlement(user);

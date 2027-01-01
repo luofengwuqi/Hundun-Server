@@ -8,8 +8,11 @@ public final class RedisKeys {
     private RedisKeys() {
     }
 
-    /** 会话：token:{userId} → 完整 JWT，按主站空闲期限滑动续期。 */
-    public static String token(long userId) {
+    public static String sessions(long userId) {
+        return "sessions:" + userId;
+    }
+
+    public static String legacyToken(long userId) {
         return "token:" + userId;
     }
 

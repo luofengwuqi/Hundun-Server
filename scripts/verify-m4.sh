@@ -48,7 +48,7 @@ cleanup() {
       while IFS= read -r user_id; do
         if [[ "$user_id" =~ ^[0-9]+$ ]]; then
           owned_user_ids+=",$user_id"
-          redis_cli del "token:$user_id" >/dev/null || cleanup_failed=1
+          redis_cli del "sessions:$user_id" "token:$user_id" >/dev/null || cleanup_failed=1
         fi
       done <<< "$user_ids"
       sql "START TRANSACTION;

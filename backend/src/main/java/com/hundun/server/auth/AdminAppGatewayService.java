@@ -29,7 +29,7 @@ import java.util.List;
  *
  * <p>本站前端把 Bearer JWT 放在 localStorage，浏览器导航、静态资源和 WebSocket 不会携带它。
  * 管理端用现有 Bearer 会话换取一个随机的 HttpOnly Cookie；Cookie 只在 /admin/apps 路径发送，
- * 并且绑定到当前最新持有会话的 JWT 哈希。Nginx auth_request 每次请求都回来查 Redis、查用户状态、
+ * 并且绑定到发起交换的主站会话 JWT 哈希。Nginx auth_request 每次请求都回来查 Redis、查用户状态、
  * 查数据库身份，只有当前仍为 ADMIN 的账号才放行。</p>
  */
 @Service
@@ -72,11 +72,6 @@ public class AdminAppGatewayService {
         if (userId != expectedUserId) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        String activeToken = redis.opsForValue().get(RedisKeys.token(userId));
-        if (activeToken == null || !constantTimeEquals(activeToken, bearerToken)) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
-
         String cookieValue = randomToken();
         String binding = userId + ":" + sha256(bearerToken);
         redis.opsForValue().set(keyFor(cookieValue), binding, idleTimeout);
@@ -169,16 +164,10 @@ public class AdminAppGatewayService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         String tokenHash = binding.substring(separator + 1);
-        String activeToken = redis.opsForValue().get(RedisKeys.token(userId));
-        if (activeToken == null || !constantTimeEquals(sha256(activeToken), tokenHash)) {
-            revokeGateway(gatewayKey);
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
-
         long verifiedUserId;
         try {
-            verifiedUserId = sessionService.verify(activeToken);
-        } catch (JwtException | IllegalArgumentException | BusinessException ex) {
+            verifiedUserId = verifyBearer(sessionService.boundToken(userId, tokenHash));
+        } catch (BusinessException ex) {
             revokeGateway(gatewayKey);
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }

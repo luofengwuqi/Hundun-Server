@@ -114,7 +114,7 @@ HundunServer/
 | POST | `/api/auth/login/email` | 公开 | `{email,password}` → `{token,user}` |
 | POST | `/api/auth/email-code/send` | 公开 | `{email}`；SMTP 未开返回 503「暂未开启」 |
 | POST | `/api/auth/login/email-code` | 公开 | `{email,code}` → `{token,user}` |
-| POST | `/api/auth/logout` | 登录 | 删除 Redis 会话 |
+| POST | `/api/auth/logout` | 登录 | 仅吊销当前票据对应的会话 |
 | GET | `/api/me` | 登录 | `{id,username,email,identities:[]}` |
 | GET | `/api/services` | 登录 | 按可见性返回服务列表，`hasHelp` 表示是否提供帮助页 |
 | GET | `/api/services/{code}/entry` | 登录 | 可用 → 200 `{code,url,entryType}`；无权 → 403；下线或不存在 → 404；筹备中或配置无效 → 409（D018、D027） |
@@ -171,11 +171,11 @@ URL 字段统一允许单斜杠开头的站内路径和有效 `http(s)` 地址�
 ## 5. 鉴权与会话
 
 1. 登录成功签发 JWT，载荷含 `id`、用户名 `sub` 与独立的随机 `jti`。绝对期限由 `JWT_EXPIRATION_HOURS` 配置，默认 720 小时（30 天）。已签发票据按自己的 `exp` 到期，重新登录后按新配置签发。`jti` 区分同一秒内的重复登录，验签兼容历史无 `jti` 票据。
-2. 同时向 Redis `token:{id}` 写入当前 JWT，空闲期限由 `SESSION_IDLE_MINUTES` 配置，默认 10080 分钟（7 天）。受保护请求以 Lua 原子比对当前票据并续期。每个账号只保留最近一次登录的票据，JWT 和 Redis 任一先到期都结束会话。
+2. Redis `sessions:<用户 ID>` 按 JWT 摘要分别保存每次登录的票据与空闲截止时间。空闲期限由 `SESSION_IDLE_MINUTES` 配置，默认 10080 分钟（7 天）。受保护请求以 Lua 原子比对并只续期本次请求的票据。手机、电脑等设备可同时登录，互不挤下线；JWT 或空闲期限任一先到期即结束对应会话。部署前已有的 `token:<用户 ID>` 旧票据仍按原规则验证，直至到期或撤销。
 3. 请求进入 Filter：取 `Authorization: Bearer <token>` → 验签 → 比对 Redis → 查库确认用户存在且未禁用 → 身份实时查库写入 ThreadLocal。
-4. 登出 / 禁用 / 删号：删除 `token:{id}`，会话立即失效。
+4. 普通登出仅吊销当前会话；修改登录资料（含密码）、禁用、删号仍立即吊销该账号的所有会话，包括部署前的旧票据。
 5. 当前 Filter 在 Redis / 会话校验异常时拒绝所有受保护 API 请求；健康检查、能力查询、认证接口、公开关于页以及公开帖子读取不要求会话。Redis 不可用行为仍须纳入上线验收。
-6. `/admin` 复用主站会话。`/admin/apps` 的网关 Cookie 对应独立的 Redis 绑定，空闲期限由 `ADMIN_APP_SESSION_IDLE_MINUTES` 配置，默认 30 分钟。网关请求继续核验绑定的主站票据和实时管理员身份。
+6. `/admin` 复用主站会话。`/admin/apps` 的网关 Cookie 对应独立的 Redis 绑定，空闲期限由 `ADMIN_APP_SESSION_IDLE_MINUTES` 配置，默认 30 分钟。管理应用、FileBrowser 和 Magpie 网关分别核验发起授权的那份主站票据与实时权限；其他设备登录不影响已有网关会话。
 
 ## 6. 身份与可见性
 

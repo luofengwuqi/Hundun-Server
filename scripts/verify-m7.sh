@@ -61,7 +61,7 @@ cleanup() {
   if [ "$MYSQL_READY" -eq 1 ] && [ "$OWNED_USER_IDS" != 0 ]; then
     IFS=, read -r -a user_ids <<< "$OWNED_USER_IDS"
     for user_id in "${user_ids[@]:1}"; do
-      redis_cli del "token:$user_id" >/dev/null || cleanup_failed=1
+      redis_cli del "sessions:$user_id" "token:$user_id" >/dev/null || cleanup_failed=1
     done
     sql "START TRANSACTION;
       DELETE FROM post_images WHERE post_id IN (SELECT id FROM posts WHERE author_id IN ($OWNED_USER_IDS));

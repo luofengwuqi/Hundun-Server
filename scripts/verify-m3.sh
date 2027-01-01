@@ -50,8 +50,9 @@ cleanup() {
   set +e
   if [ -f "$MYSQL_DEFAULTS" ]; then
     while IFS= read -r user_id; do
-      if [ -n "$user_id" ]; then redis_cmd del "token:$user_id" >/dev/null; fi
+      if [ -n "$user_id" ]; then redis_cmd del "sessions:$user_id" "token:$user_id" >/dev/null; fi
     done < <(sql "SELECT id FROM users WHERE username LIKE '${RUN}%'")
+    sql "DELETE sg FROM service_grants sg JOIN users u ON u.id = sg.user_id WHERE u.username LIKE '${RUN}%'"
     sql "DELETE i FROM identities i JOIN users u ON u.id = i.user_id WHERE u.username LIKE '${RUN}%'"
     sql "DELETE FROM invite_uses WHERE user_id IN (SELECT id FROM users WHERE username LIKE '${RUN}%')"
     sql "DELETE FROM users WHERE username LIKE '${RUN}%'"
@@ -189,10 +190,20 @@ s=$(req POST /api/auth/login/email-code "{\"email\":\"${RUN}_nobody@example.com\
 check "A15 未注册邮箱验证码登录 → 401 统一文案" 401 "$s" "$(body)" '邮箱或验证码无效'
 
 # ---------- 6. 会话 ----------
+USER_ID=$(sql "SELECT id FROM users WHERE username = '$U1'")
+SESSION_KEY="sessions:$USER_ID"
+LEGACY_KEY="token:$USER_ID"
+TOKEN1_HASH=$(printf '%s' "$TOKEN1" | sha256sum | cut -d ' ' -f1)
+redis_cmd set "$LEGACY_KEY" "$TOKEN1" EX "$EXPECTED_SESSION_TTL" >/dev/null
+redis_cmd hdel "$SESSION_KEY" "$TOKEN1_HASH" >/dev/null
+
 s=$(req POST /api/auth/login/username "{\"username\":\"$U1\",\"password\":\"secret6\"}")
 TOKEN=$(json_field "$(body)" token)
+s=$(req GET /api/me '' "$TOKEN1"); check "部署前已有会话在新设备登录后仍可用" 200 "$s" "$(body)" "$U1"
+s=$(req GET /api/me '' "$TOKEN"); check "另一设备的新会话也可用" 200 "$s" "$(body)" "$U1"
 s=$(req POST /api/auth/logout '' "$TOKEN"); check "登出成功" 200 "$s" "$(body)" '"code":0'
 s=$(req GET /api/me '' "$TOKEN"); check "登出后原 token 立即失效 → 401" 401 "$s" "$(body)" '未登录'
+s=$(req GET /api/me '' "$TOKEN1"); check "只退出当前设备，不影响另一设备" 200 "$s" "$(body)" "$U1"
 
 s=$(req POST /api/auth/login/username "{\"username\":\"$U1\",\"password\":\"secret6\"}")
 TOKEN=$(json_field "$(body)" token)
@@ -200,18 +211,26 @@ sql "UPDATE users SET status = 0 WHERE username = '$U1'"
 s=$(req GET /api/me '' "$TOKEN"); check "A03 禁用账号后原会话 → 403" 403 "$s" "$(body)" '已被禁用'
 sql "UPDATE users SET status = 1 WHERE username = '$U1'"
 s=$(req GET /api/me '' "$TOKEN"); check "禁用即吊销会话：恢复启用后旧 token 仍 → 401" 401 "$s" "$(body)" '未登录'
-check "Redis token:{id} 已删除（实库）" 200 "200" "ttl=$(redis_cmd ttl "token:$(sql "SELECT id FROM users WHERE username = '$U1'")")" 'ttl=-2'
+s=$(req GET /api/me '' "$TOKEN1"); check "恢复启用后另一设备的旧 token 也不复活" 401 "$s" "$(body)" '未登录'
+check "Redis 新旧会话键均已删除（实库）" 200 "200" "keys=$(redis_cmd exists "$SESSION_KEY" "$LEGACY_KEY")" 'keys=0'
 
 # 签发与续期应用同一空闲配置
 s=$(req POST /api/auth/login/username "{\"username\":\"$U1\",\"password\":\"secret6\"}")
 check "重新登录签发新会话" 200 "$s" "$(body)" '"token"'
 TOKEN=$(json_field "$(body)" token)
-SESSION_KEY="token:$(sql "SELECT id FROM users WHERE username = '$U1'")"
 check_session_ttl "登录时设置会话空闲期限" "$SESSION_KEY"
 redis_cmd expire "$SESSION_KEY" 30 >/dev/null
 s=$(req GET /api/me '' "$TOKEN")
 check "到期前仍可访问个人资料" 200 "$s" "$(body)" "$U1"
 check_session_ttl "受保护请求续期至配置的空闲期限" "$SESSION_KEY"
+s=$(req POST /api/auth/login/username "{\"username\":\"$U1\",\"password\":\"secret6\"}")
+OTHER_TOKEN=$(json_field "$(body)" token)
+s=$(req GET /api/me '' "$TOKEN"); check "两个新版会话均可使用：设备一" 200 "$s" "$(body)" "$U1"
+s=$(req GET /api/me '' "$OTHER_TOKEN"); check "两个新版会话均可使用：设备二" 200 "$s" "$(body)" "$U1"
+TOKEN_HASH=$(printf '%s' "$TOKEN" | sha256sum | cut -d ' ' -f1)
+redis_cmd hset "$SESSION_KEY" "$TOKEN_HASH" "1:$TOKEN" >/dev/null
+s=$(req GET /api/me '' "$OTHER_TOKEN"); check "设备二请求不会续期设备一" 200 "$s" "$(body)" "$U1"
+s=$(req GET /api/me '' "$TOKEN"); check "设备一空闲到期 → 401" 401 "$s" "$(body)" '未登录'
 
 # ---------- 7. 限流 ----------
 note "等待 60 秒，让之前登录的 IP 与账号限流窗口自然到期"
